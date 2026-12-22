@@ -210,6 +210,9 @@ html[data-view="film"] .agent-brake[data-own="true"][data-held="false"] { displa
 
 /* A launch film: lines of type and the live stage */
 .scene-word { font:400 15px/23px var(--font-ui); color:var(--text-1); margin:2px 0 0; }
+[contenteditable].scene-say, [contenteditable].scene-word { outline:none; cursor:text; }
+[contenteditable]:empty::before { content:attr(data-ph); color:var(--text-2); }
+.scene i { font-style:italic; }
 textarea.scene-word { width:100%; resize:none; overflow:hidden; border:0; background:none; padding:0; outline:none; display:block; }
 .scene-say em, .scene-word em { font-style:italic; color:var(--text-1); }
 .stepper { display:inline-flex; align-items:center; gap:2px; }

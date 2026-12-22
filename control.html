@@ -9,7 +9,7 @@
      or a plugin of its own. Scripts and styles are this app's own files, loaded off
      disk, and the inline handlers and style attributes they already use stay allowed:
      tightening those is a separate job, and a broken window helps nobody. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob: 'unsafe-inline' 'unsafe-eval'; img-src 'self' file: data: blob: https://images.unsplash.com; media-src 'self' file: data: blob:; connect-src 'self' file: data: blob:; frame-src file:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob: 'unsafe-inline' 'unsafe-eval'; img-src 'self' file: data: blob: https://images.unsplash.com; media-src 'self' file: data: blob:; connect-src 'self' file: data: blob:; frame-src fetch-stage:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Fetch</title>
 <link rel="stylesheet" href="./ui/tokens.css">
 <link rel="stylesheet" href="./ui/components.css">

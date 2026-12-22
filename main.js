@@ -261,7 +261,9 @@ function createWindows() {
   if (!app.isPackaged) control.webContents.on('console-message', (e, lvl, msg) => console.log('[ctl]', msg))
 }
 
+require('./ui/film/motion/served').claim()
 app.whenReady().then(() => {
+  require('./ui/film/motion/served').open()
   // Anonymous install count. Waits 30s so it never competes with launch, and does
   // nothing at all unless a metrics endpoint was configured at build time.
   telemetry.start(loadPrefs)

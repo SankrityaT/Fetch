@@ -173,6 +173,8 @@
     t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask() } }
     $id('talk').onclick = e => { const b = e.target.closest('[data-fix]'); if (b) ask(b.dataset.fix, b.dataset.scene || null); if (e.target.closest('[data-stop]')) act('stop') }
   }
+  // How long it is, and what was asked for only when the two are really apart
+  const lengthSaid = f => { const n = f.fresh ? f.cut.seconds : f.seconds, want = f.brief.seconds; return Math.abs(n - want) <= Math.max(2, want * 0.08) ? clock(n) : `${clock(n)}, aiming for ${clock(want)}` }
   const fit = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px' }
   const span = id => st.film.cut && (st.film.cut.spans || []).find(s => s.id === id)
 
@@ -185,13 +187,14 @@
     if (st.showing === 'film' && !f.cut) st.showing = 'scene'
     paintHead(); paintScript(); paintStage(); paintStrip(); paintTalk()
   }
-  const typing = () => { const a = document.activeElement; return !!a && !!a.closest && !!a.closest('#script') && /INPUT|TEXTAREA/.test(a.tagName) }
+  const field = a => !!a && (/INPUT|TEXTAREA/.test(a.tagName) || a.isContentEditable)
+  const typing = () => { const a = document.activeElement; return !!a && !!a.closest && !!a.closest('#script') && field(a) }
 
   const busyWord = b => ({ shoot: 'Shooting', lift: 'Taking the parts', cut: launch() ? 'Making the film' : 'Making the cut', mend: 'Finding another way', write: 'Writing' })[b.doing] || 'Working'
   function paintHead() {
     const f = st.film, n = $id('filmName'), b = $id('filmNext'), w = !!st.live
     if (document.activeElement !== n) { n.value = f.name; n.size = Math.max(6, Math.min(34, f.name.length + 1)) }
-    $id('filmLen').textContent = f.scenes.length ? `${clock(f.fresh ? f.cut.seconds : f.seconds)} of ${clock(f.brief.seconds)}` : ''
+    $id('filmLen').textContent = f.scenes.length ? lengthSaid(f) : ''
     $id('filmLen').dataset.over = String(f.seconds > f.brief.seconds * 1.25)
     $id('filmUndo').disabled = !f.undo.undo || !!f.busy; $id('filmRedo').disabled = !f.undo.redo || !!f.busy
     const on = f.busy || w
@@ -236,7 +239,7 @@
       if (!row) { row = document.createElement('article'); row.className = 'scene'; row.dataset.id = s.id }
       keep.delete(s.id)
       const sig = JSON.stringify([s, s.id === st.at, f.busy && f.busy.scene === s.id && [f.busy.stepAt, f.busy.doing], !!f.busy, Math.round(t), f.voice.kind, i, f.look])
-      if (row.sig !== sig && !row.contains(document.activeElement === document.body ? null : /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName) ? document.activeElement : null)) { row.sig = sig; drawScene(row, s, t, i) }
+      if (row.sig !== sig && !(field(document.activeElement) && row.contains(document.activeElement))) { row.sig = sig; drawScene(row, s, t, i) }
       if (el.children[i] !== row) el.insertBefore(row, el.children[i] || null)
       if (!row.fitted) { row.fitted = true; row.querySelectorAll('textarea').forEach(fit) }
       t += s.seconds
@@ -252,13 +255,25 @@
     const f = st.film, on = s.id === st.at, m = s.motion, busy = f.busy && f.busy.scene === s.id, kind = m.ground && m.ground.kind, lines = Object.entries(m.words)
     row.dataset.on = String(on); row.dataset.busy = String(!!busy); row.dataset.state = s.state; row.dataset.kind = 'motion'
     row.innerHTML = `<button class="scene-at" data-do="pick" tabindex="-1">${busy ? '<span class="ring spin" style="--p:.3"></span>' : clock(t)}</button><div class="scene-main">
-      ${lines.map(([k, v], n) => (on ? `<textarea class="${n ? 'scene-word' : 'scene-say'}" data-f="word" data-k="${esc(k)}" rows="1" placeholder="No words">${esc(v)}</textarea>` : `<p class="${n ? 'scene-word' : 'scene-say'}">${esc(v).replace(/\*([^*]+)\*/g, '<em>$1</em>')}</p>`)).join('') || `<p class="scene-say soft">${esc(s.title || 'No words')}</p>`}
+      ${lines.map(([k, v], n) => (on ? `<div class="${n ? 'scene-word' : 'scene-say'}" data-f="word" data-k="${esc(k)}" contenteditable="true" role="textbox" aria-label="Words" spellcheck="false" data-ph="No words">${slant(v)}</div>` : `<p class="${n ? 'scene-word' : 'scene-say'}">${slant(v)}</p>`)).join('') || `<p class="scene-say soft">${esc(s.title || 'No words')}</p>`}
       ${lines.length && s.title ? `<p class="scene-does">${esc(s.title)}</p>` : ''}
       ${on ? `<div class="kv"><span>Lasts</span><span class="stepper"><button class="btn btn-sm btn-ghost btn-icon" data-do="less" aria-label="Shorter" ${m.beats <= 2 ? 'disabled' : ''}><span aria-hidden="true">\u2212</span></button><b>${s.seconds.toFixed(1)}s</b><button class="btn btn-sm btn-ghost btn-icon" data-do="more" aria-label="Longer">${icon('plus')}</button></span></div>
       ${kind ? `<div class="kv"><span>Stands on</span><span class="pick-set" data-set="ground">${GROUNDS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${kind === k}">${w}</button>`).join('')}</span></div>` : ''}
       <div class="scene-tail"><span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
     row.fitted = row.isConnected
-    if (row.isConnected) row.querySelectorAll('textarea').forEach(fit)
+    row.querySelectorAll('[contenteditable]').forEach(wordField)
+  }
+  // Words are edited the way they are set: a slanted word is slanted here too, and Command I
+  // turns one on or off. Underneath it is kept as *word*, which is what the film reads.
+  const slant = v => esc(v).replace(/\*([^*]+)\*/g, '<em>$1</em>')
+  const unslant = el => [...el.childNodes].map(n => (n.nodeType === 3 ? n.data.replace(/\*/g, '') : n.nodeName === 'BR' ? ' ' : /^(EM|I)$/.test(n.nodeName) ? n.textContent.replace(/\*/g, '').replace(/^(\s*)([\s\S]*?)(\s*)$/, (m, a, b, c) => a + (b ? `*${b}*` : '') + c) : unslant(n))).join('')
+  function wordField(el) {
+    const read = () => unslant(el).replace(/\s+/g, ' ').trim()
+    Object.defineProperty(el, 'value', { get: read, set: v => { el.innerHTML = slant(v) } }); el.defaultValue = read()
+    el.addEventListener('beforeinput', e => {
+      if (/^insertFrom/.test(e.inputType)) { e.preventDefault(); const t = e.dataTransfer && e.dataTransfer.getData('text/plain'); if (t) document.execCommand('insertText', false, t.replace(/\s+/g, ' ')) } else if (/^format(?!Italic)|^insert(Paragraph|LineBreak)/.test(e.inputType)) e.preventDefault()
+    })
+    el.addEventListener('blur', () => (el.value === el.defaultValue ? repaint() : fieldDone({ target: el })))
   }
   function drawScene(row, s, t, i) {
     if (s.kind === 'motion') return drawShot(row, s, t, i)
@@ -291,7 +306,7 @@
   }
 
   function pick(id, showing = 'scene') { if (typing()) document.activeElement.blur(); st.at = id; st.showing = showing; paint(st.film); if (launch() && showing !== 'film') showShot(id); const r = $id('script').querySelector(`[data-id="${id}"]`); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
-  function edit(id) { pick(id); const t = $id('script').querySelector(`[data-id="${id}"] textarea`); if (t) t.focus() }
+  function edit(id) { pick(id); const t = $id('script').querySelector(`[data-id="${id}"] textarea,[data-id="${id}"] [contenteditable]`); if (t) t.focus() }
   function scriptClick(e) {
     const row = e.target.closest('.scene'), d = e.target.closest('[data-do]'), set = e.target.closest('.pick-set button')
     if (d && d.dataset.do === 'add') return addScene(null)
@@ -377,7 +392,7 @@
   function paintLive(el) {
     if (el.dataset.key !== 'stage') {
       el.dataset.key = 'stage'; Object.assign(live, { key: null, asked: null, plan: null, up: false, on: false })
-      el.innerHTML = '<iframe id="stageLiveFrame" class="stage-live" sandbox="allow-scripts" src="./ui/film/motion/stage.html" tabindex="-1" title="The film"></iframe><div class="stage-tap"></div><p class="stage-none" id="stageWait"><span class="dots"></span></p>'
+      el.innerHTML = '<iframe id="stageLiveFrame" class="stage-live" sandbox="allow-scripts" src="fetch-stage://stage/ui/film/motion/stage.html" tabindex="-1" title="The film"></iframe><div class="stage-tap"></div><p class="stage-none" id="stageWait"><span class="dots"></span></p>'
       live.el = $id('stageLiveFrame'); el.querySelector('.stage-tap').onclick = toggle
       new ResizeObserver(sizeLive).observe(el)
     }
@@ -468,7 +483,8 @@
     $id('talkAsk').hidden = !st.crew
     if (el.sig === sig) return
     el.sig = sig
-    const worked = m => (m.work && m.work.length ? `<details><summary>Worked for ${Math.max(1, Math.round((m.ms || 0) / 1000))}s, ${m.work.length} step${m.work.length === 1 ? '' : 's'}</summary><ul>${m.work.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '')
+    const spent = ms => { const s = Math.max(1, Math.round((ms || 0) / 1000)); return s < 90 ? `${s}s` : `${Math.round(s / 60)} min` }
+    const worked = m => (m.work && m.work.length ? `<details><summary>Worked for ${spent(m.ms)}, ${m.work.length} step${m.work.length === 1 ? '' : 's'}</summary><ul>${m.work.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '')
     el.innerHTML = `${st.talk.slice(-30).map(m => (m.who === 'you' ? `<p class="said-you">${esc(m.text)}</p>` : `<div class="said" ${m.bad ? 'data-bad' : ''}>${worked(m)}${md(m.text)}</div>`)).join('')}
       ${l ? `<div class="said now"><p><span class="dots"></span>${esc(l.line || l.said || 'Thinking')}</p></div>` : ''}
       ${notes.map(n => `<div class="said note"><p>${n.scene ? `<b>${esc((f.scenes.find(s => s.id === n.scene) || {}).title || n.scene)}.</b> ` : ''}${esc(n.say)}</p>${st.crew ? `<button class="btn btn-sm btn-ghost" data-fix="${esc(`${n.say} ${n.fix || 'Fix it.'}`)}" data-scene="${n.scene || ''}">Fix this</button>` : ''}</div>`).join('')}`
