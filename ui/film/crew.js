@@ -184,7 +184,8 @@ const readCold = (id, film, { yields = false } = {}) => cold(id, { yields, line:
 async function eye(id, sceneId, tries = 0) {
   const at = () => { try { const f = Store.get(id), s = f.scenes.find(x => x.id === sceneId); return s && s.take && s.take.check && !s.take.check.looked ? { f, s } : null } catch { return null } }
   const now = at(); if (!now || !ready()) return
-  if (turn || chat.busy()) { if (tries < 60) setTimeout(() => eye(id, sceneId, tries + 1).catch(() => {}), 5000); return }
+  // one at a time, and a film can be twenty minutes in the directing: it waits for as long as that takes
+  if (turn || chat.busy()) { setTimeout(() => eye(id, sceneId, tries).catch(() => {}), 5000).unref?.(); return }
   const mark = now.s.take.at
   const got = await cold(id, { yields: true, line: 'Looking at your take', system: Take.EYE, answer: Take.eyeAnswer,
     gather: async () => { const m = await Take.moments(now.s.take, now.s.trim); return { prompt: Take.eyeAsk(now.f, now.s), pictures: m.files, done: m.done } } }).catch(() => null)
