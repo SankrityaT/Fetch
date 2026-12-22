@@ -7,7 +7,7 @@
 // carried to the next one, or left behind on purpose.
 //
 // And because anybody can say "different" and then do the usual thing, the finished scenes
-// are measured. Every film has a likeness on ten counts, and it is held against the
+// are measured. Every film has a likeness on eleven counts, and it is held against the
 // person's other films and against Fetch's own habits.
 //
 // Pure: no Electron, no filesystem, no DOM.

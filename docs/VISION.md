@@ -28,6 +28,31 @@ next step for the whole film.
    scene is there to prove, so it frames that instead of guessing.
 4. **Finish.** Wide, square and vertical from one script.
 
+## The rule: no two products get the same film
+
+If everybody's video looks the same, none of them is worth posting. So the look of a film comes
+from the product and the brief, and never from Fetch.
+
+- **It is worked out, not picked.** Before any scene, a launch film gets a direction: what this
+  product is like to use, who is watching, what world it already lives in, and what follows from
+  that. The direction covers the structure, pace, camera, transitions, type, colour, places and
+  sound, and one move no other film has. Each has to come from something seen in the product or
+  said in the brief. A new accent colour and font on the same film does not count. Nor does a
+  random choice from a few presets.
+- **It is on the page.** The direction sits above the script in plain words, with what it comes
+  from, so a person can argue with it.
+- **Your own films can match.** Start a new film in the look of one you have, and only the story
+  is new. Or ask for another direction, and the same product is read a different way.
+- **It is measured.** Finished scenes are compared on eleven counts with your other films and
+  with the film Fetch would make by habit. Too close to either is an error, the same as a line
+  nobody can read. `ui/film/motion/direction.js`
+- **It never costs quality.** Whatever the direction, lines stay readable, the frame is composed,
+  and every piece of interface is the product's own.
+
+What this asks of the stage: backgrounds, transitions, frame rate, shutter and band are all the
+film's to choose, and a film can write its own background and its own transition when none fits.
+A fixed list of looks, however long, ends with everybody's video looking the same.
+
 ## Where the others stop
 
 From a survey of the category in December 2026:
@@ -38,6 +63,9 @@ From a survey of the category in December 2026:
 - The shared complaints: one bad shot costs the whole video, steps done in the wrong order undo
   each other, and credits are spent on failures. A film made of separate scenes, on your own
   Mac and your own plan, answers all three.
+
+- Where a tool says what its brand settings change, it is the logo, colours, fonts and tone. The
+  template keeps the story, pacing and motion, so two customers get one film in two paints.
 
 Skipped on purpose: avatars, hosted links, click-through demos, dubbing, enterprise controls.
 
