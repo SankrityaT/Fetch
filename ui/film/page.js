@@ -11,12 +11,17 @@ function install() {
   const ACTS = 'a[href],button,input,select,textarea,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch],[role=combobox],[contenteditable=""],[contenteditable=true],[onclick],[tabindex]:not([tabindex="-1"])'
   const FIELDS = 'input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable=""],[contenteditable=true],[role=textbox],[role=combobox],[role=searchbox]'
 
-  // every element, open shadow roots included
+  // every element, open shadow roots included, and pages of the same site set inside this one
+  const inside = n => { if (n.tagName !== 'IFRAME') return null; try { const d = n.contentDocument; return d && d.body ? d : null } catch { return null } }
   function* all(root = document) {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
     let n = w.nextNode()
-    while (n) { yield n; if (n.shadowRoot) yield* all(n.shadowRoot); n = w.nextNode() }
+    while (n) { yield n; if (n.shadowRoot) yield* all(n.shadowRoot); const d = inside(n); if (d) yield* all(d); n = w.nextNode() }
   }
+  const pages = (d = document) => [d, ...[...d.querySelectorAll('iframe')].map(inside).filter(Boolean).flatMap(pages)]
+  const winOf = el => el.ownerDocument.defaultView || window
+  // how far in from this page's own corner the page an element lives in begins
+  const offset = el => { let x = 0, y = 0; for (let f = winOf(el).frameElement; f; f = winOf(f).frameElement) { const r = f.getBoundingClientRect(); x += r.x + f.clientLeft; y += r.y + f.clientTop } return { x, y } }
   const seen = el => {
     const r = el.getBoundingClientRect()
     if (r.width < 2 || r.height < 2) return false
@@ -24,7 +29,7 @@ function install() {
   }
   const labelOf = el => {
     const by = el.getAttribute('aria-labelledby')
-    if (by) { const t = by.split(/\s+/).map(i => { const n = document.getElementById(i); return n ? n.innerText : '' }).join(' '); if (norm(t)) return norm(t) }
+    if (by) { const t = by.split(/\s+/).map(i => { const n = el.ownerDocument.getElementById(i); return n ? n.innerText : '' }).join(' '); if (norm(t)) return norm(t) }
     const own = el.getAttribute('aria-label'); if (own) return norm(own)
     if (el.labels && el.labels.length) return norm([...el.labels].map(l => l.innerText).join(' '))
     return ''
@@ -46,19 +51,19 @@ function install() {
     if (words.length > 1) { const hit = words.filter(w => bare(a).includes(w)).length / words.length; if (hit >= 0.75) return 40 * hit }
     return 0
   }
-  const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }
+  const boxOf = el => { const r = el.getBoundingClientRect(), o = offset(el); return { x: r.x + o.x, y: r.y + o.y, w: r.width, h: r.height } }
   const inView = r => r.y + r.h > 4 && r.y < innerHeight - 4 && r.x + r.w > 4 && r.x < innerWidth - 4
   // is this element what a click at its middle would really reach
   const reach = el => {
     const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2
-    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return true
-    let n = document.elementFromPoint(x, y)
+    const w = winOf(el); if (x < 0 || y < 0 || x > w.innerWidth || y > w.innerHeight) return true
+    let n = el.ownerDocument.elementFromPoint(x, y)
     while (n && n.shadowRoot) { const d = n.shadowRoot.elementFromPoint(x, y); if (!d || d === n) break; n = d }
     return !n || n === el || el.contains(n) || n.contains(el) || (n.closest && n.closest('label') && n.closest('label').control === el)
   }
 
   function find(want, mode) {
-    if (/^css=/.test(want)) { try { const el = document.querySelector(want.slice(4)); return el && seen(el) ? el : null } catch { return null } }
+    if (/^css=/.test(want)) { try { for (const d of pages()) for (const el of d.querySelectorAll(want.slice(4))) if (seen(el)) return el; return null } catch { return null } }
     let best = null, top = 0
     const consider = (el, s) => {
       if (!s || !seen(el)) return
@@ -92,7 +97,7 @@ function install() {
   // The line of things this one stands in, five cards across a page, as one box: a gentle
   // zoom on the third of them should not cut the first and the fifth in half.
   const rowOf = el => {
-    for (let n = el, i = 0; n && n.parentElement && n !== document.body && i < 5; i++, n = n.parentElement) {
+    for (let n = el, i = 0; n && n.parentElement && n.tagName !== 'BODY' && i < 5; i++, n = n.parentElement) {
       const me = boxOf(n), mates = [...n.parentElement.children].filter(c => c !== n && seen(c)).map(boxOf)
         .filter(r => Math.abs(r.y - me.y) < me.h * 0.25 && Math.abs(r.h - me.h) < me.h * 0.5 && (r.x >= me.x + me.w - 2 || r.x + r.w <= me.x + 2))
       if (!mates.length) continue
@@ -104,21 +109,33 @@ function install() {
 
   const scrollerOf = el => { let n = el && el.parentElement
     while (n) { const s = getComputedStyle(n); if (/(auto|scroll|overlay)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 8) return n; n = n.parentElement || (n.getRootNode && n.getRootNode().host) }
-    return document.scrollingElement || document.documentElement }
-  const isRoot = s => s === document.scrollingElement || s === document.documentElement || s === document.body
+    const d = el ? el.ownerDocument : document; return d.scrollingElement || d.documentElement }
+  const isRoot = s => { const d = s.ownerDocument; return s === d.scrollingElement || s === d.documentElement || s === d.body }
   // An eased scroll drawn by the page itself: leaves rest and settles, a length set by
   // how far it goes, so it reads as a hand on a trackpad and never as a jump.
   function glide(s, to) {
-    const top = () => (isRoot(s) ? scrollY : s.scrollTop), from = top()
-    const max = s.scrollHeight - (isRoot(s) ? innerHeight : s.clientHeight)
+    const w = winOf(s), top = () => (isRoot(s) ? w.scrollY : s.scrollTop), from = top()
+    const max = s.scrollHeight - (isRoot(s) ? w.innerHeight : s.clientHeight)
     to = Math.max(0, Math.min(max, to))
     const dist = to - from
     if (Math.abs(dist) < 3) return Promise.resolve(0)
     const ms = Math.min(1500, 480 + Math.abs(dist) * 0.55), t0 = performance.now()
-    const put = y => (isRoot(s) ? scrollTo({ top: y, behavior: 'instant' }) : s.scrollTo({ top: y, behavior: 'instant' }))
+    const put = y => (isRoot(s) ? w.scrollTo({ top: y, behavior: 'instant' }) : s.scrollTo({ top: y, behavior: 'instant' }))
     return new Promise(done => { const f = now => {
       const k = Math.min(1, (now - t0) / ms), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
       put(from + dist * e); k < 1 ? requestAnimationFrame(f) : done(dist) }; requestAnimationFrame(f) })
+  }
+
+  const active = () => { let el = document.activeElement; for (let n; el && (n = (el.shadowRoot && el.shadowRoot.activeElement) || (inside(el) || {}).activeElement);) el = n; return el }
+  // The element somebody means by a few words: a control for itself, or the card or form the
+  // words belong to when that has an edge of its own. css= is exactly that element.
+  function pick(want) {
+    let el = find(want, 'act') || find(want, 'text')
+    if (el && !/^css=/.test(want)) {
+      const n = el.closest('button,a[href],input,select,textarea'); if (n) el = n
+      else for (let c = el, i = 0; c && c !== c.ownerDocument.body && i < 5; i++, c = c.parentElement) { const r = boxOf(c), s = getComputedStyle(c); if (r.w > innerWidth * 0.94) break; if (parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== 'none' || (parseFloat(s.borderTopLeftRadius) > 3 && !/, 0\)$|transparent/.test(s.backgroundColor))) { el = c; break } }
+    }
+    return el
   }
 
   window.__fetchSet = {
@@ -129,7 +146,7 @@ function install() {
       const el = find(want, 'text') || find(want, 'act')
       if (!el) return null
       let n = el
-      for (let i = 0; n && n !== document.body && i < 6; i++, n = n.parentElement) {
+      for (let i = 0; n && n.tagName !== 'BODY' && i < 6; i++, n = n.parentElement) {
         const r = boxOf(n), s = getComputedStyle(n), area = r.w * r.h / (innerWidth * innerHeight)
         if (area > 0.42 || r.w > innerWidth * 0.94) break
         const edged = parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== 'none' || (parseFloat(s.borderTopLeftRadius) > 3 && !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(s.backgroundColor))
@@ -140,50 +157,69 @@ function install() {
     // The element itself, for lifting off the page (motion/lift.js). `page` is all of it.
     async lift(want) {
       if (!want || want === 'page') return { ...window.__fetchLift(document.body, true), name: document.title }
-      let el = find(want, 'act') || find(want, 'text')
-      if (!/^css=/.test(want)) {
-        // a name for a small thing means the card or the form it belongs to only when it has
-        // an edge of its own; css= is there for exactly this element and no other
-        const n = el && el.closest('button,a[href],input,select,textarea'); if (n) el = n
-        else for (let c = el, i = 0; c && c !== document.body && i < 5; i++, c = c.parentElement) { const r = boxOf(c), s = getComputedStyle(c); if (r.w > innerWidth * 0.94) break; if (parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== 'none' || (parseFloat(s.borderTopLeftRadius) > 3 && !/, 0\)$|transparent/.test(s.backgroundColor))) { el = c; break } }
-      }
+      const el = pick(want)
       if (!el) return null
       // a page often waits for a thing to be looked at before it draws it
       el.scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise(r => setTimeout(r, 900)); await window.__fetchSet.settled()
-      return el ? { ...window.__fetchLift(el), name: nameOf(el).slice(0, 80) } : null
+      const o = offset(el), it = window.__fetchLift(el); it.px = { ...it.px, x: it.px.x + o.x, y: it.px.y + o.y }
+      return { ...it, name: nameOf(el).slice(0, 80) }
+    },
+    // Where a part sits and how it stands, for filming it at work without taking it off the page
+    async spot(want) {
+      if (!want || want === 'page') { const c = getComputedStyle(document.body).backgroundColor; return { x: 0, y: 0, w: innerWidth, h: innerHeight, radius: 0, ground: /, 0\)$|transparent/.test(c) ? null : c } }
+      const el = pick(want); if (!el) return null
+      const r = boxOf(el); if (r.y < 0 || r.y + r.h > innerHeight) { el.scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise(r => setTimeout(r, 400)) }
+      let ground = null; for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/, 0\)$|transparent/.test(c)) { ground = c; break } }
+      return { ...boxOf(el), radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, ground }
+    },
+    // The words showing inside a box, each where it sits and how tall it is set
+    says(b) {
+      const out = []
+      for (const el of all()) {
+        if (/^(SCRIPT|STYLE|NOSCRIPT|IFRAME)$/.test(el.tagName) || out.length >= 160) continue
+        const t = el.matches('input,textarea') ? (el.type === 'password' ? '' : el.value || el.placeholder) : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ')
+        if (!norm(t) || !seen(el)) continue
+        let r = boxOf(el); if (!el.matches('input,textarea')) { const g = document.createRange ? el.ownerDocument.createRange() : null, k = [...el.childNodes].filter(n => n.nodeType === 3 && norm(n.data)); if (g && k.length) { g.setStart(k[0], 0); g.setEnd(k[k.length - 1], k[k.length - 1].data.length); const q = g.getBoundingClientRect(), o = offset(el); if (q.width) r = { x: q.x + o.x, y: q.y + o.y, w: q.width, h: q.height } } }
+        if (r.x + r.w <= b.x + 1 || r.y + r.h <= b.y + 1 || r.x >= b.x + b.w - 1 || r.y >= b.y + b.h - 1) continue
+        // scrolled out of the box it lives in is not showing
+        let cut = false; const mid = { x: r.x + r.w / 2, y: r.y + r.h / 2 }; for (let p = el.parentElement; p && !cut; p = p.parentElement) if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowY)) { const q = boxOf(p); if (q.h > 0 && (mid.y < q.y || mid.y > q.y + q.h)) cut = true }
+        if (!cut) out.push({ t: norm(t).slice(0, 200), x: r.x - b.x, y: r.y - b.y, w: r.w, h: r.h, z: parseFloat(getComputedStyle(el).fontSize) || 14, act: !!el.closest(ACTS) })
+      }
+      return out
     },
     async bring(want, mode, instant) {
       const el = find(want, mode)
       if (!el) return null
-      const r = boxOf(el), s = scrollerOf(el)
+      const b = el.getBoundingClientRect(), r = { x: b.x, y: b.y, w: b.width, h: b.height }, s = scrollerOf(el), w = winOf(el), innerHeight = w.innerHeight
       const room = innerHeight * 0.14
       if (r.y < room || r.y + Math.min(r.h, innerHeight * 0.6) > innerHeight - room) {
         const base = isRoot(s) ? 0 : s.getBoundingClientRect().top, h = isRoot(s) ? innerHeight : s.clientHeight
-        const now = isRoot(s) ? scrollY : s.scrollTop
+        const now = isRoot(s) ? w.scrollY : s.scrollTop
         const to = now + (r.y - base) - Math.max(room, (h - r.h) * 0.42)
-        if (instant) { isRoot(s) ? scrollTo({ top: to, behavior: 'instant' }) : s.scrollTo({ top: to, behavior: 'instant' }) } else await glide(s, to)
+        if (instant) { isRoot(s) ? w.scrollTo({ top: to, behavior: 'instant' }) : s.scrollTo({ top: to, behavior: 'instant' }) } else await glide(s, to)
       }
       return where(el)
     },
     async by(px, instant) {
-      const mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2)
-      const s = scrollerOf(mid), now = isRoot(s) ? scrollY : s.scrollTop
-      if (instant) { isRoot(s) ? scrollBy({ top: px, behavior: 'instant' }) : s.scrollBy({ top: px, behavior: 'instant' }); return px }
+      let mid = document.elementFromPoint(innerWidth / 2, innerHeight / 2); for (let d; mid && (d = inside(mid));) mid = d.elementFromPoint(winOf(d.body).innerWidth / 2, winOf(d.body).innerHeight / 2)
+      const s = scrollerOf(mid), w = winOf(s), now = isRoot(s) ? w.scrollY : s.scrollTop
+      if (instant) { isRoot(s) ? w.scrollBy({ top: px, behavior: 'instant' }) : s.scrollBy({ top: px, behavior: 'instant' }); return px }
       return glide(s, now + px)
     },
     // Did the words arrive? By their letters, since a field may put its own marks between
     holds(text) {
-      let el = document.activeElement
-      while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement
-      if (!el || el === document.body) return false
+      const el = active()
+      if (!el || el === el.ownerDocument.body) return false
       if (el.type === 'password' || el.tagName === 'IFRAME') return true
       const bare = s => low(s).replace(/[^\p{L}\p{N}]+/gu, ''), v = bare('value' in el ? el.value : el.innerText), t = bare(text)
       return !t || v.includes(t.slice(0, 12))
     },
-    clear() { const el = document.activeElement; if (el && 'value' in el && el.value) { el.select && el.select() } return !!el },
+    clear() { const el = active(); if (el && 'value' in el && el.value) { el.select && el.select() } return !!el },
     async settled() {
-      try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]) } catch {}
-      const pics = [...document.images].filter(i => !i.complete && inView(boxOf(i)))
+      // scroll bars are quieted in the page itself by the set, and here in the pages inside it
+      for (const d of pages().slice(1)) if (!d.__quiet) { d.__quiet = true; const s = d.createElement('style'); s.textContent = '::-webkit-scrollbar{display:none!important}*{scrollbar-width:none!important}'; d.documentElement.append(s) }
+      try { await Promise.race([Promise.all(pages().map(d => d.fonts.ready)), new Promise(r => setTimeout(r, 2500))]) } catch {}
+      const pics = pages().flatMap(d => [...d.images]).filter(i => !i.complete && inView(boxOf(i)))
       await Promise.race([Promise.all(pics.map(i => new Promise(r => { i.onload = i.onerror = r }))), new Promise(r => setTimeout(r, 2500))])
       return true
     },
@@ -202,14 +238,14 @@ function install() {
         }
       }
       return { title: document.title, url: location.href, headings: heads, actions: acts, fields,
-        text: norm(document.body && document.body.innerText).slice(0, 3500), height: Math.round(document.documentElement.scrollHeight), view: [innerWidth, innerHeight] }
+        text: norm(pages().map(d => d.body.innerText).join(' . ')).slice(0, 3500), height: Math.round(document.documentElement.scrollHeight), view: [innerWidth, innerHeight] }
     },
     // The product's own ground, ink, accent and faces, as the page is really drawn
     // What it is like, as things that can be measured: a film's direction starts from these
     // and not from what products in general are like.
     character(h, palette, ground) {
       const px = v => parseFloat(v) || 0, mid = l => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length / 2)] : 0), say = []
-      const all = [...document.querySelectorAll('body *')].slice(0, 5000).filter(el => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top < innerHeight * 3 }), cs = new Map(all.map(el => [el, getComputedStyle(el)]))
+      const all = [...all()].filter(e => e.closest('body')).slice(0, 5000).filter(el => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top < innerHeight * 3 }), cs = new Map(all.map(el => [el, getComputedStyle(el)]))
       const press = all.filter(el => /^(BUTTON|A|INPUT|SELECT)$/.test(el.tagName) && cs.get(el).backgroundColor !== 'rgba(0, 0, 0, 0)'), hs = cs.get(h) || getComputedStyle(h), size = px(hs.fontSize)
       if (press.length) { const r = mid(press.map(el => { const b = el.getBoundingClientRect(); return Math.min(1, px(cs.get(el).borderTopLeftRadius) / (Math.min(b.width, b.height) / 2)) })); say.push(r > 0.85 ? 'controls are pills, fully round' : r > 0.3 ? 'controls have soft corners' : r > 0.06 ? 'controls have small, tight corners' : 'controls have hard square corners') }
       const boxes = all.filter(el => el.children.length), edged = boxes.filter(el => px(cs.get(el).borderTopWidth) >= 1 || px(cs.get(el).borderBottomWidth) >= 1), thick = mid(edged.map(el => Math.max(px(cs.get(el).borderTopWidth), px(cs.get(el).borderBottomWidth)))), shade = boxes.filter(el => cs.get(el).boxShadow !== 'none'), hard = shade.filter(el => /\)\s-?[\d.]+px\s-?[\d.]+px\s0px/.test(cs.get(el).boxShadow))
@@ -219,7 +255,7 @@ function install() {
       const faces = new Set(all.filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())).map(el => cs.get(el).fontFamily.split(',')[0].replace(/["']/g, ''))); if (faces.size > 1) say.push(`typefaces in use: ${[...faces].slice(0, 5).join(', ')}`)
       const pics = all.filter(el => /^(IMG|VIDEO|CANVAS|PICTURE)$/.test(el.tagName) || /url\(/.test(cs.get(el).backgroundImage)), area = pics.reduce((n, el) => { const r = el.getBoundingClientRect(); return n + r.width * r.height }, 0) / (innerWidth * innerHeight * 3)
       say.push(area > 0.5 ? 'pictures carry the page' : area > 0.12 ? 'some pictures' : 'almost no pictures: type and interface do the work'); if (all.some(el => cs.get(el).imageRendering === 'pixelated')) say.push('pixel art, drawn on a coarse grid')
-      const text = norm(document.body.innerText).slice(0, 6000), words = text.split(' ').length, sent = text.split(/[.!?]+\s/).filter(x => x.split(' ').length > 2), per = words / Math.max(1, document.body.scrollHeight / innerHeight)
+      const text = norm(pages().map(d => d.body.innerText).join(' . ')).slice(0, 6000), words = text.split(' ').length, sent = text.split(/[.!?]+\s/).filter(x => x.split(' ').length > 2), per = words / Math.max(1, document.body.scrollHeight / innerHeight)
       say.push(per > 170 ? 'dense: a lot on screen at once' : per > 70 ? 'moderately full pages' : 'very little on screen at once')
       if (sent.length > 4) say.push(`sentences run about ${Math.round(sent.reduce((n, x) => n + x.split(' ').length, 0) / sent.length)} words${/!/.test(text) ? ', some exclaimed' : ''}${(text.match(/\byou(r)?\b/gi) || []).length > words / 45 ? ', spoken straight to "you"' : ''}`)
       const rgb = k => k.match(/[0-9A-F]{2}/g).map(x => parseInt(x, 16)), sat = k => { const c = rgb(k), a = Math.max(...c), b = Math.min(...c); return a ? (a - b) / a : 0 }, loud = palette.filter(k => sat(k) > 0.45 && Math.max(...rgb(k)) > 70)
@@ -243,10 +279,10 @@ function install() {
         if (ground) break
       }
       ground = ground || [255, 255, 255]
-      const h = [...document.querySelectorAll('h1,h2')].find(seen) || document.body
+      const h = pages().flatMap(d => [...d.querySelectorAll('h1,h2')]).find(seen) || document.body
       const ink = any(getComputedStyle(h).color) || (ground[0] > 128 ? [20, 20, 20] : [245, 245, 245])
       const tally = new Map()
-      for (const el of document.querySelectorAll('a,button,[role=button],input[type=submit]')) {
+      for (const el of pages().flatMap(d => [...d.querySelectorAll('a,button,[role=button],input[type=submit]')])) {
         if (!seen(el)) continue
         const s = getComputedStyle(el), r = boxOf(el)
         for (const [c, w] of [[any(s.backgroundColor), Math.min(4, r.w * r.h / 4000) + 1], [any(s.color), 0.4]])
@@ -255,7 +291,7 @@ function install() {
       const accent = [...tally].sort((a, b) => b[1] - a[1])[0]
       // everything else it paints with, most of it first, so a film can be lit in the product's own colours
       const area = new Map()
-      for (const el of [...document.querySelectorAll('*')].slice(0, 4000)) { const r = el.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue; const cs = getComputedStyle(el), a = Math.sqrt(Math.min(r.width, innerWidth) * Math.min(r.height, innerHeight))
+      for (const el of [...all()].slice(0, 4000)) { const r = el.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue; const cs = getComputedStyle(el), a = Math.sqrt(Math.min(r.width, innerWidth) * Math.min(r.height, innerHeight))
         for (const c of [any(cs.backgroundColor), ...((cs.backgroundImage.match(/rgba?\([^)]+\)/g) || []).slice(0, 4).map(any))]) if (c) { const k = hex(c); area.set(k, (area.get(k) || 0) + a * (1 + sat(c) * 5)) } }
       const palette = []; for (const [k] of [...area].sort((a, b) => b[1] - a[1])) { const p = k.match(/[0-9A-F]{2}/g).map(x => parseInt(x, 16)); if (palette.every(q => Math.hypot(...q.match(/[0-9A-F]{2}/g).map((x, i) => parseInt(x, 16) - p[i])) > 34)) palette.push(k); if (palette.length >= 9) break }
       const face = el => (getComputedStyle(el).fontFamily || '').split(',')[0].replace(/["']/g, '').trim()

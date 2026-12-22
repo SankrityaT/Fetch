@@ -94,28 +94,37 @@ async function look(id, url) {
  * the steps that lead to it. The parts are kept with the film.
  */
 async function lift(id, parts) {
-  const problems = [], groups = new Map(), dir = path.join(Store.dirOf(id), 'pieces')
+  const problems = [], asks = [], filmed = [], groups = new Map(), dir = path.join(Store.dirOf(id), 'pieces')
   for (const x of (Array.isArray(parts) ? parts : []).slice(0, 16)) {
     const name = String((x && x.name) || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
     if (!name || !x.what) { problems.push('each part has a name and what it is'); continue }
     const steps = []
     for (const s of x.steps || []) { const c = Doc.cleanStep(typeof s === 'string' ? Doc.readStep(s) || { do: s } : s); if (c.error) problems.push(`${name}: ${c.error}`); else { delete c.step.allowed; steps.push(c.step) } }
-    const k = JSON.stringify(steps); if (!groups.has(k)) groups.set(k, { steps, wants: [] }); groups.get(k).wants.push({ name, what: String(x.what), steps })
+    const run = [], view = Array.isArray(x.view) && x.view.length === 2 ? x.view.map(Number) : null
+    for (const s of x.run || []) { const c = Doc.cleanStep(typeof s === 'string' ? Doc.readStep(s) || { do: s } : s); if (c.error) problems.push(`${name}: ${c.error}`); else { delete c.step.allowed; run.push(c.step) } }
+    if (run.length) { filmed.push({ name, what: String(x.what), steps, run, hold: +x.hold || 0, view }); continue }
+    const k = JSON.stringify([steps, view]); if (!groups.has(k)) groups.set(k, { steps, view, wants: [] }); groups.get(k).wants.push({ name, what: String(x.what), steps, view })
   }
   const got = []
   for (const g of groups.values()) {
-    try { got.push(...await Set_.lift(Store.get(id), g.wants, { steps: g.steps, dir })) } catch (e) { if (e.stopped) throw e; problems.push(`${g.wants.map(w => w.name).join(', ')}: ${e.message}`) }
+    try { got.push(...await Set_.lift(Store.get(id), g.wants, { steps: g.steps, view: g.view, dir })) } catch (e) { if (e.stopped) throw e; if (e.ask) asks.push({ on: e.on, what: g.wants[0].name }); problems.push(`${g.wants.map(w => w.name).join(', ')}: ${e.message}`) }
+  }
+  // Filmed at work, one at a time: each is a take of its own
+  for (const w of filmed) {
+    try { got.push(await Set_.reel(Store.get(id), w, { dir, onStep: say => step(id, { doing: 'lift', say }) })) } catch (e) { if (e.stopped) throw e; if (e.ask) asks.push({ on: e.on, what: w.name }); problems.push(`${w.name}: ${e.message}${e.near ? ` On the page then: ${e.near.can_press.slice(0, 14).join(', ')}.` : ''}`) }
   }
   const fine = got.filter(p => !p.missing)
   for (const p of got) if (p.missing) problems.push(`nothing on that page matches "${p.missing}" for ${p.name}`)
   if (fine.length) Store.change(id, f => {
-    const names = new Set(fine.map(p => p.name)); f.pieces = [...f.pieces.filter(p => !names.has(p.name)), ...fine.map(p => ({ name: p.name, what: p.what, steps: (([...groups.values()].flatMap(g => g.wants).find(w => w.name === p.name)) || {}).steps || [], file: path.join(dir, `${p.name}.json`), pic: p.pic, w: p.w, h: p.h, ground: p.ground, radius: p.radius, parts: p.parts, at: p.at }))]; return f
+    const names = new Set(fine.map(p => p.name)), asked = n => filmed.find(w => w.name === n) || [...groups.values()].flatMap(g => g.wants).find(w => w.name === n) || {}; f.pieces = [...f.pieces.filter(p => !names.has(p.name)), ...fine.map(p => ({ name: p.name, what: p.what, steps: asked(p.name).steps || [], ...(asked(p.name).view ? { view: asked(p.name).view } : {}), ...(p.roll ? { run: asked(p.name).run, hold: asked(p.name).hold, seconds: p.roll.seconds } : {}), file: path.join(dir, `${p.name}.json`), pic: p.pic, w: p.w, h: p.h, ground: p.ground, radius: p.radius, parts: p.parts, at: p.at }))]; return f
   }, { quiet: true, why: 'gathered parts' })
+  // What it stopped at is the person's to answer, on the film's own page
+  if (asks.length || (Store.get(id).asks || []).length) Store.change(id, f => { f.asks = [...new Map(asks.filter(a => a.on).map(a => [a.on, a])).values()]; return f }, { quiet: true, why: 'asked' })
   return { pieces: fine, problems }
 }
 
 /** The same parts off the product as it is today, so the film can be made again for it. */
-const relift = id => working(id, 'shoot', async () => { const f = Store.get(id); step(id, { doing: 'lift', say: 'Taking the parts again' }); const r = await lift(id, f.pieces.map(p => ({ name: p.name, what: p.what, steps: p.steps }))); if (r.problems.length) throw new Error(r.problems.join('. ')); return { parts: r.pieces.length } })
+const relift = id => working(id, 'shoot', async () => { const f = Store.get(id); step(id, { doing: 'lift', say: 'Taking the parts again' }); const r = await lift(id, f.pieces.map(p => ({ name: p.name, what: p.what, steps: p.steps, run: p.run, hold: p.hold, view: p.view }))); if (r.problems.length) throw new Error(r.problems.join('. ')); return { parts: r.pieces.length } })
 /** The film for the live stage, once it is known to draw. */
 // The pictures of the scenes, and the one that stands for the film: said to the page only when they changed
 function pictured(id, got) {
@@ -386,7 +395,7 @@ function another(id, { ask = null } = {}) {
   const from = Store.get(id), base = (from.product.name || from.name).replace(/ · .*$/, ''), made = Store.create({ kind: 'launch', name: `${base} · another direction`, ask: from.brief.ask }), dir = path.join(Store.dirOf(made.id), 'pieces')
   fs.mkdirSync(dir, { recursive: true })
   // the parts are the product's and hold good; each film keeps its own copy
-  const pieces = from.pieces.map(p => { const o = { ...p }; for (const k of ['file', 'pic']) if (p[k] && fs.existsSync(p[k])) { o[k] = path.join(dir, path.basename(p[k])); fs.copyFileSync(p[k], o[k], fs.constants.COPYFILE_FICLONE) } return o })
+  const pieces = from.pieces.map(p => { const o = { ...p }; for (const k of ['file', 'pic']) if (p[k] && fs.existsSync(p[k])) { o[k] = path.join(dir, path.basename(p[k])); fs.copyFileSync(p[k], o[k], fs.constants.COPYFILE_FICLONE) } for (const x of p.run ? fs.readdirSync(path.dirname(p.file)) : []) if (x.startsWith(`${p.name}-`) && /^[a-z0-9]+\.roll$/.test(x.slice(p.name.length + 1))) fs.cpSync(path.join(path.dirname(p.file), x), path.join(dir, x), { recursive: true, mode: fs.constants.COPYFILE_FICLONE }); return o })
   Facts.carry(Store.dirOf(id), Store.dirOf(made.id))
   Store.change(made.id, f => ({ ...f, aspect: from.aspect, product: from.product, pieces, brief: { ...from.brief, ...(ask ? { ask } : {}), like: null, unlike: [from.id, ...(from.brief.unlike || [])].slice(0, 4) } }), { quiet: true })
   return made.id

@@ -17,6 +17,7 @@ const path = require('path')
 const { app, BrowserWindow, session, screen, nativeImage } = require('electron')
 const Page = require('./page')
 const Lift = require('./motion/lift')
+const Roll = require('./motion/roll')
 const Doc = require('./doc')
 const proc = require('../../processor')
 
@@ -39,7 +40,10 @@ const PHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWe
 
 const wait = ms => new Promise(r => setTimeout(r, Math.max(0, ms)))
 const RISKY = /\b(delete|remove|erase|destroy|pay|buy|purchase|place order|order now|check ?out|subscribe|unsubscribe|transfer|withdraw|send|publish|post|tweet|deploy|merge|invite|cancel (?:plan|subscription|account)|close account|log ?out|sign ?out)\b/i
-const risky = step => step.do === 'click' && !step.allowed && RISKY.test(step.on || '')
+// A name the person has said yes to, in this film, is not asked about again
+const plain = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const cleared = (s, step, name) => step.allowed || (s.yes || []).some(y => plain(y) === plain(step.on) || plain(y) === plain(name))
+const risky = step => step.do === 'click' && RISKY.test(step.on || '')
 
 let stage = null            // { win, film, view, k, at, idle, allowed }
 let recorder = null
@@ -85,9 +89,19 @@ function restless() {
   if (stage.idle.unref) stage.idle.unref()
 }
 
-async function open(film, aspect = film.aspect) {
-  const view = VIEWS[aspect] || VIEWS['16:9']
-  if (stage && stage.film === film.id && stage.view === view && !stage.win.isDestroyed()) { restless(); return stage }
+// A page laid out at a size of its own: a side panel at the width it lives at, filmed as
+// sharp as the encoder takes. Sides are kept to sixteens for the encoder's sake.
+const sized = new Map()
+function viewOf(film, size) {
+  const own = VIEWS[film.aspect] || VIEWS['16:9']
+  if (!Array.isArray(size) || !(size[0] > 0) || !(size[1] > 0)) return own
+  const w = 16 * Math.round(Math.max(320, Math.min(1920, size[0])) / 16), h = 16 * Math.round(Math.max(320, Math.min(1280, size[1])) / 16), k = `${w}x${h}`
+  if (!sized.has(k)) sized.set(k, { w, h, sharp: [3, 2, 1].find(n => w * n <= 4096 && h * n <= 2304), ...(w < 500 ? { phone: true } : {}) })
+  return sized.get(k)
+}
+async function open(film, size) {
+  const view = viewOf(film, size)
+  if (stage && stage.film === film.id && stage.view === view && !stage.win.isDestroyed()) { restless(); stage.yes = (film.brief && film.brief.yes) || []; return stage }
   if (stage) { const s = stage; stage = null; clearTimeout(s.idle); try { s.win.destroy() } catch {} }
   // zoom, so the page is laid out at its own size and drawn at the sharpness asked for
   // whatever display this Mac has
@@ -103,7 +117,7 @@ async function open(film, aspect = film.aspect) {
     webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, zoomFactor: k, spellcheck: false },
   })
   win.webContents.setAudioMuted(true)
-  const s = stage = { win, wc: win.webContents, film: film.id, view, k, at: { x: view.w * 0.62, y: view.h * 0.66 }, done: null, home: null, free: false, strayed: null }
+  const s = stage = { win, wc: win.webContents, film: film.id, yes: (film.brief && film.brief.yes) || [], view, k, at: { x: view.w * 0.62, y: view.h * 0.66 }, done: null, home: null, free: false, strayed: null }
   // a person closing the sign-in window is done with it, not asking for the set to go
   win.on('close', e => { if (stage === s && win.isVisible()) { e.preventDefault(); win.hide(); s.free = false } })
   win.on('closed', () => { if (stage === s) stage = null })
@@ -163,7 +177,8 @@ async function glide(s, to, quick) {
     const ms = Math.min(820, 300 + dist * 0.55), t0 = Date.now()
     for (let k = 0; k < 1;) {
       k = Math.min(1, (Date.now() - t0) / ms)
-      await mouse(s, 'mouseMoved', from.x + (to.x - from.x) * ease(k), from.y + (to.y - from.y) * ease(k))
+      const p = { x: from.x + (to.x - from.x) * ease(k), y: from.y + (to.y - from.y) * ease(k) }
+      await mouse(s, 'mouseMoved', p.x, p.y); if (s.trace) s.trace(p)
       await wait(12)
     }
   }
@@ -210,7 +225,7 @@ async function act(s, step, log, { quick = false, home }) {
       break
     }
     case 'click': case 'hover': {
-      if (step.do === 'click' && risky(step)) throw Object.assign(new Error(`"${step.on}" could change something real, so it needs your yes.`), { ask: true })
+      if (risky(step) && !cleared(s, step)) throw Object.assign(new Error(`"${step.on}" could change something real, so it needs your yes.`), { ask: true, on: step.on })
       const t = now()
       const hit = await until(s, () => page(s, `bring(${q(step.on)}, "act", ${quick})`))
       if (!hit) throw new Error(`Nothing called "${step.on}" is on the page.`)
@@ -225,7 +240,7 @@ async function act(s, step, log, { quick = false, home }) {
       if (!quick) await wait(140)
       if (step.do === 'click') {
         // A name can be changed under a script: what is under the pointer now is judged too
-        if (!step.allowed && RISKY.test(at.name || '')) throw Object.assign(new Error(`"${at.name}" could change something real, so it needs your yes.`), { ask: true })
+        if (RISKY.test(at.name || '') && !cleared(s, step, at.name)) throw Object.assign(new Error(`"${at.name}" could change something real, so it needs your yes.`), { ask: true, on: at.name })
         s.strayed = null
         note({ click: now() }); log.point(p, true)
         await mouse(s, 'mousePressed', p.x, p.y, { button: 'left', clickCount: 1 }); await wait(quick ? 10 : 70)
@@ -371,7 +386,7 @@ function roll1(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
       if (e.stopped) throw e
       await still(s, pic).catch(() => {})
       s.done = null
-      return { file: null, failed: { step, why: e.message, ...(e.ask ? { ask: true } : {}), ...(where ? { where } : {}) }, near: await nearby(s), still: fs.existsSync(pic) ? pic : null, at: Date.now(), key, aspect: film.aspect }
+      return { file: null, failed: { step, why: e.message, ...(e.ask ? { ask: true, on: e.on } : {}), ...(where ? { where } : {}) }, near: await nearby(s), still: fs.existsSync(pic) ? pic : null, at: Date.now(), key, aspect: film.aspect }
     }
 
     // to the mark: the page this scene begins on
@@ -474,10 +489,10 @@ function rehearse(film, steps, { file, from = null } = {}) {
  * Lift parts of the product as it stands once some steps have run. Each comes back whole:
  * its own elements, styles, pictures and typefaces, and what can be moved inside it.
  */
-function lift(film, wants, { steps = [], dir } = {}) {
+function lift(film, wants, { steps = [], dir, view } = {}) {
   return alone(async () => {
     stopping = false
-    const home = address(film.product.url), s = await open(film)
+    const home = address(film.product.url), s = await open(film, view)
     s.home = home; s.free = false; s.done = null
     const quiet = { clock: () => 0, events: [], point() {} }, list = steps.slice()
     if (!list[0] || list[0].do !== 'open') list.unshift({ do: 'open' })
@@ -504,6 +519,48 @@ function lift(film, wants, { steps = [], dir } = {}) {
     }
     restless()
     return out
+  })
+}
+
+/**
+ * A part of the product filmed while it works: the steps that lead to it done quickly and
+ * unseen, then the ones worth watching done at a person's pace with the camera running.
+ * What comes back is a part like any other, with moving pictures in it (motion/roll.js).
+ */
+function reel(film, want, { dir, onStep = () => {} } = {}) {
+  return alone(async () => {
+    stopping = false
+    const home = address(film.product.url), s = await open(film, want.view)
+    s.home = home; s.free = false; s.done = null
+    if (s.win.isVisible()) s.win.hide()
+    const quiet = { clock: () => 0, events: [], point() {} }, list = (want.steps || []).slice()
+    if (!list[0] || list[0].do !== 'open') list.unshift({ do: 'open' })
+    for (const st of list) await act(s, st, quiet, { quick: true, home })
+    await wait(500); await page(s, 'settled()').catch(() => {})
+    const spot = await page(s, `spot(${q(want.what)})`)
+    if (!spot) return { name: want.name, missing: want.what }
+    const v = s.view, z = v.sharp, x = Math.max(0, Math.floor(spot.x)), y = Math.max(0, Math.floor(spot.y))
+    const w = 2 * Math.floor((Math.min(v.w, spot.x + spot.w) - x) / 2), h = 2 * Math.floor((Math.min(v.h, spot.y + spot.h) - y) / 2), box = { x, y, w, h }
+    if (w < 24 || h < 16) throw new Error(`"${want.what}" is too small, or out of view, to film.`)
+    s.at = { x: Math.min(v.w - 8, x + w * 0.7), y: Math.min(v.h - 8, y + h * 0.85) }
+    await mouse(s, 'mouseMoved', s.at.x, s.at.y)
+    const before = await page(s, `says(${q(box)})`).catch(() => []), heard = new Set(before.map(t => t.t)), raw = path.join(dir, `.${want.name}-${Date.now().toString(36)}.mkv`), file = raw.replace(/\.mkv$/, '.mp4')
+    fs.mkdirSync(dir, { recursive: true })
+    const roll = await rolling(s, raw, 2 * Math.round(v.w * z / 2), 2 * Math.round(v.h * z / 2)), clock = () => Math.max(0, (Date.now() - roll.at) / 1000)
+    const points = [], log = { clock, events: [], point: (p, click) => points.push({ t: +clock().toFixed(3), x: +(p.x - x).toFixed(1), y: +(p.y - y).toFixed(1), ...(click ? { click: true } : {}) }) }
+    log.point(s.at, false); s.trace = p => log.point(p, false)
+    let ran = 0, listening = true
+    // everything it says on the way is evidence for what the film may claim
+    const ear = (async () => { while (listening) { for (const t of await page(s, `says(${q(box)})`).catch(() => [])) heard.add(t.t); await wait(900) } })()
+    try {
+      await wait(500)
+      for (let n = 0; n < want.run.length; n++) { onStep(Doc.sayStep(want.run[n])); await act(s, want.run[n], log, { home }) }
+      await wait(1000 * Math.max(0.6, Math.min(12, want.hold || 1.2)))
+    } catch (e) { listening = false; s.trace = null; await roll.stop().catch(() => {}); try { fs.unlinkSync(raw) } catch {} ; if (!e.stopped) e.near = await nearby(s); throw e }
+    const after = await page(s, `says(${q(box)})`).catch(() => [])
+    listening = false; s.trace = null; await ear; ran = clock(); await roll.stop().catch(() => {})
+    await finish(raw, file); restless()
+    try { return await Roll.keep({ file, dir, name: want.name, box, view: v, sharp: z, points, events: log.events, before, after, heard: [...heard], ran, radius: want.what && want.what !== 'page' ? spot.radius : 0, ground: spot.ground, what: want.what }) } finally { try { fs.unlinkSync(file) } catch {} }
   })
 }
 
@@ -534,4 +591,4 @@ async function peek() {
 
 const stop = () => { stopping = true }
 
-module.exports = { address, sameSite, risky, shoot, scout, rehearse, lift, signIn, forgetSignIns, stop, peek, closeStage, rolling, finish, alone, VIEWS, runUp }
+module.exports = { address, sameSite, risky: s => risky(s) && !s.allowed, shoot, reel, scout, rehearse, lift, signIn, forgetSignIns, stop, peek, closeStage, rolling, finish, alone, VIEWS, runUp }

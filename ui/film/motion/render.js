@@ -8,6 +8,7 @@ const { pathToFileURL } = require('url')
 const { Worker } = require('worker_threads')
 const { BrowserWindow, screen, session, nativeImage } = require('electron')
 const proc = require('../../../processor')
+const Served = require('./served')
 
 const FPS = 60, FOOT = 8, SHUTTER = 0.55, MOST = 28
 const FRAME = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }
@@ -22,7 +23,8 @@ function room() {
   const ses = session.fromPartition('fetch-stage')
   if (!ses.__fetchShut) {
     ses.__fetchShut = true
-    ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !(/^(data|blob):/.test(d.url) || d.url.startsWith(HOME + 'ui/film/motion/') || d.url.startsWith(HOME + 'assets/')) }))
+    Served.open(ses.protocol)
+    ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !(/^(data|blob):/.test(d.url) || d.url.startsWith(`${Served.SCHEME}://stage/reel/`) || d.url.startsWith(HOME + 'ui/film/motion/') || d.url.startsWith(HOME + 'assets/')) }))
     ses.setPermissionRequestHandler((wc, p, cb) => cb(false))
   }
   return ses

@@ -182,7 +182,7 @@
     new ResizeObserver(() => { const k = $id('talk'); if (k && k.toEnd) k.scrollTop = k.scrollHeight }).observe($id('talk'))
     $id('talk').addEventListener('scroll', e => { const k = e.currentTarget; k.toEnd = k.scrollTop + k.clientHeight > k.scrollHeight - 24 }, { passive: true })
     talkBox = Ask.mount($id('talkAsk'), { key: `film.${st.id}`, can: ['scene', 'recording', 'film', 'project'], finish: 'compact', placeholder: 'Tell Biscuit what to change', onSend: told, onStop: () => act('stop') })
-    $id('talk').onclick = e => { const b = e.target.closest('[data-fix]'); if (b) ask(b.dataset.fix, b.dataset.scene || null); if (e.target.closest('[data-stop]')) act('stop'); const m = e.target.closest('.said-more'); if (m) { const s = m.closest('.said'), on = s.dataset.long === 'true'; s.dataset.long = String(!on); m.textContent = on ? 'Less' : 'More' } }
+    $id('talk').onclick = e => { const b = e.target.closest('[data-fix]'); if (b) ask(b.dataset.fix, b.dataset.scene || null); if (e.target.closest('[data-stop]')) act('stop'); const y = e.target.closest('[data-yes]'); if (y) act('yes', y.dataset.yes).then(() => ask(`Yes, press "${y.dataset.yes}" when you film. Carry on from where you stopped.`)); const m = e.target.closest('.said-more'); if (m) { const s = m.closest('.said'), on = s.dataset.long === 'true'; s.dataset.long = String(!on); m.textContent = on ? 'Less' : 'More' } }
   }
   // How long it is, and what was asked for only when the two are really apart
   const lengthSaid = f => { const n = f.fresh ? f.cut.seconds : f.seconds, want = f.brief.seconds; return Math.abs(n - want) <= Math.max(2, want * 0.08) ? clock(n) : `${clock(n)}, aiming for ${clock(want)}` }
@@ -532,7 +532,8 @@
   function paintTalk() {
     const el = $id('talk'), f = st.film, l = st.live
     const notes = f.busy || l ? [] : [...doubts(f), ...(f.fresh ? f.notes.filter(n => n.level !== 'info') : [])]
-    const sig = JSON.stringify([st.talk.length, l, st.reading, notes, !!st.crew])
+    const asks = f.busy || l ? [] : f.asks || []
+    const sig = JSON.stringify([st.talk.length, l, st.reading, notes, asks, !!st.crew])
     $id('talkAsk').hidden = !st.crew; paintBox()
     if (el.sig === sig) return
     el.sig = sig
@@ -540,6 +541,7 @@
     const worked = m => (m.work && m.work.length ? `<details><summary>Worked for ${spent(m.ms)}, ${m.work.length} step${m.work.length === 1 ? '' : 's'}</summary><ul>${m.work.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '')
     el.innerHTML = `${st.talk.slice(-30).map(m => (m.who === 'you' ? `<p class="said-you">${esc(m.text)}</p>${m.along ? `<p class="said-along">With ${esc(m.along.join(', '))}</p>` : ''}` : `<div class="said" ${m.bad ? 'data-bad' : ''} ${String(m.text).length > 230 ? 'data-long="true"' : ''}><img src="${dog(m.bad ? 'sad' : 'idle')}" alt="Biscuit"><div class="said-in">${worked(m)}<div class="said-text">${md(m.text)}</div>${String(m.text).length > 230 ? '<button class="said-more">More</button>' : ''}</div></div>`)).join('')}
       ${l ? `<div class="said now"><img src="${dog('thinking')}" alt="Biscuit"><div class="said-in"><p><span class="dots"></span>${esc(l.line || l.said || 'Thinking')}</p></div></div>` : st.reading ? `<div class="said now"><img src="${dog('thinking')}" alt="Biscuit"><div class="said-in"><p><span class="dots"></span>Checking your words against the product</p></div></div>` : ''}
+      ${asks.map(a => `<div class="said note"><p>Fetch stopped before pressing <b>${esc(a.on)}</b>, because it could change something real.</p><button class="btn btn-sm" data-yes="${esc(a.on)}">Yes, press it</button></div>`).join('')}
       ${notes.map(n => `<div class="said note"><p>${n.scene ? `<b>${esc((f.scenes.find(s => s.id === n.scene) || {}).title || n.scene)}.</b> ` : ''}${esc(n.say)}</p>${st.crew ? `<button class="btn btn-sm btn-ghost" data-fix="${esc(`${n.say} ${n.fix || 'Fix it.'}`)}" data-scene="${n.scene || ''}">Fix this</button>` : ''}</div>`).join('')}`
     el.toEnd = true; el.scrollTop = el.scrollHeight        // long things are folded, so the end is the newest thing whole
   }

@@ -7,6 +7,7 @@ const Doc = require('../doc')
 const proc = require('../../../processor')
 const Render = require('./render')
 const Sound = require('./sound')
+const Served = require('./served')
 
 const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /** The words put where they go. *One word* in a line is the one that is set apart. */
@@ -23,7 +24,7 @@ function piece(p) {
 function build(film) {
   const [w, h] = Render.FRAME[film.aspect], beat = 60 / film.bpm, c = film.product.colours || {}, fonts = new Set(), pieces = {}
   const body = film.scenes.map(s => (s.motion && s.motion.html) || '').join('\n')
-  for (const p of film.pieces) { if (!body.includes(p.name)) continue; const it = piece(p); if (!it) continue; pieces[p.name] = { html: it.html, w: it.w, h: it.h }; for (const f of (it.fontCss || '').split('\n')) if (f) fonts.add(f) }
+  for (const p of film.pieces) { if (!body.includes(p.name)) continue; const it = piece(p); if (!it) continue; pieces[p.name] = { html: it.html, w: it.w, h: it.h, ...(it.roll ? { roll: { ...it.roll, dir: undefined, url: Served.reel(path.join(path.dirname(p.file), it.roll.dir)) } } : {}) }; for (const f of (it.fontCss || '').split('\n')) if (f) fonts.add(f) }
   // the product's own typeface, whether or not a part of it is set in it
   for (const p of film.pieces) { const it = piece(p); if (it) for (const f of (it.fontCss || '').split('\n')) if (f && film.product.font && f.includes(`"${film.product.font}"`)) fonts.add(f) }
   const own = film.product.font && !/^(-apple-system|system-ui|blinkmacsystemfont|ui-|sans-serif|serif)/i.test(film.product.font) ? `'${film.product.font}',` : ''

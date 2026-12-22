@@ -226,6 +226,33 @@
     drop: { gap: 0.03, dur: 0.5, to: { opacity: 0, y: 420, rotate: 18 } },
   }
 
+  // ── the product at work ──────────────────────────────────────────────────
+  // Footage in a film that is worked out from the time alone is a picture for each instant
+  // (roll.js). The one wanted is drawn if it has arrived; whoever is writing a file waits for
+  // it, and whoever is watching live sees the last one there was while the next few load.
+  const LIVE = window.parent !== window, AHEAD = LIVE ? 26 : 3, KEEP = LIVE ? 60 : 12
+  let reels = new Map(), due = [], dry = false
+  function pic(r, k) {
+    let p = r.pics.get(k); if (p) { r.pics.delete(k); r.pics.set(k, p); return p }
+    p = { map: null, wait: null }; r.pics.set(k, p)
+    p.wait = new Promise(done => { const i = new Image(); i.onload = () => createImageBitmap(i).then(m => { if (r.pics.get(k) === p) p.map = m; else m.close(); done() }, done); i.onerror = () => { if (!r.lost) { r.lost = true; notes.push({ level: 'error', say: `Footage for "${r.name}" is missing. Film it again.` }) } done() }; i.src = `${r.url}${String(k).padStart(5, '0')}.jpg` })
+    for (const [o, x] of r.pics) { if (r.pics.size <= KEEP) break; if (o === k) continue; if (x.map) x.map.close(); r.pics.delete(o) }
+    return p
+  }
+  const shows = (r, t) => { const i = Math.max(0, Math.min(r.n - 1, Math.floor(t * r.fps + 1e-4))), m = r.marks; let a = 0, b = m.length - 1; while (a < b) { const c = (a + b + 1) >> 1; if (m[c][0] <= i) a = c; else b = c - 1 } return a }
+  // where a placing of it has got to, at this moment of its scene
+  function wound(v, t) { let g = v.plays[0]; for (const x of v.plays) if (x.t0 <= t + 1e-9) g = x
+    return t <= g.t0 ? g.from : t >= g.t1 ? g.to : g.from + (t - g.t0) * g.speed }
+  function put(v, p) { if (!p.map) return; for (const c of v.on) { if (c.width !== p.map.width) { c.width = p.map.width; c.height = p.map.height } c.getContext('2d').drawImage(p.map, 0, 0) } v.up = p }
+  function wind(v, t) {
+    const r = v.reel, u = wound(v, t), m = shows(r, u), k = r.marks[m][1]; v.now = u; v.want = k
+    for (const w of v.words) w.el.style.visibility = (w.start ? u < v.first : u > r.seconds - 1.2) ? '' : 'hidden'
+    if (dry) return
+    const p = pic(r, k)
+    if (p.map) { if (v.up !== p) put(v, p) } else due.push(p.wait.then(() => { if (v.want === k) put(v, p) }))
+    for (let i = 1; i <= AHEAD && m + i < r.marks.length; i++) pic(r, r.marks[m + i][1])
+  }
+
   // ── what a shot is written against ───────────────────────────────────────
   function kit(shot) {
     const T = shot.start
@@ -303,6 +330,14 @@
       cursor: (q, o = {}) => { shot.hand.push({ t0: o.at || 0, t1: (o.at || 0) + (o.dur ?? 0.7), el: typeof q === 'string' ? one(q) : null, pt: Array.isArray(q) ? q : null, ease: ease(o.ease && o.ease !== 'glide' ? o.ease : 'hand'), dx: o.dx || 0, dy: o.dy || 0 }); return s },
       cursorOut: (t = 0, dur = 0.2) => { shot.handOut = [t, dur]; return s },
       click: (q, t = 0, o = {}) => { const el = q ? one(q) : null; if (el) { lay(el, 'press', t - 0.07, 0.09, undefined, 1, 'settle'); lay(el, 'press', t + 0.05, 0.45, undefined, 0, 'spring') } shot.clicks.push(t); if (o.sound !== false) cues.push({ t: T + t, name: 'click', gain: o.gain ?? 1 }); return s },
+      /** Footage: which stretch of it plays, when, and how fast. Calls follow one another; between them it holds. */
+      play: (q, o = {}) => { for (const el of all(q)) {
+        const v = shot.reels.find(x => el.contains(x.box) || x.box.contains(el)); if (!v) { notes.push({ shot: shot.id, level: 'error', say: `${JSON.stringify(q)} is not footage, so it cannot play. Film it first: film_lift with run.` }); continue }
+        const r = v.reel, at = x => (typeof x === 'number' ? x : null), t0 = o.at || 0, from = clamp(at(o.from) ?? (v.plays.length ? v.plays[v.plays.length - 1].to : 0), 0, r.seconds), to = clamp(at(o.to) ?? r.seconds, from, r.seconds), speed = o.dur ? Math.max(0.05, (to - from) / o.dur) : o.speed || 1
+        const g = { t0, t1: t0 + (to - from) / speed, from, to, speed }; v.plays.push(g); if (o.pointer === false) v.hand = false
+        if (o.sound !== false) for (const p of r.points) if (p.click && p.t >= from && p.t < to) cues.push({ t: T + t0 + (p.t - from) / speed, name: 'click', gain: 0.8 })
+        if (o.sound !== false && speed < 2.5) for (const e of r.steps) if (e.does === 'type') { const a = Math.max(from, e.at + 0.55), b = Math.min(to, e.done - 0.35); for (let i = 0, x = a; x < b; i++, x += 0.085 * speed * (0.8 + ((i * 7919) % 11) / 22)) cues.push({ t: T + t0 + (x - from) / speed, name: 'key', gain: 0.4, n: i }) }
+      } return s },
       /** A light passing over something's surface. */
       shine: (q, o = {}) => { for (const el of all(q)) shot.after.push(() => shine(el, o, lay)); return s },
       /** The lens finds one thing and lets go of the rest of what is around it. */
@@ -333,7 +368,7 @@
   function shine(el, o, lay) {
     const at = o.at || 0, dur = o.dur ?? 1.1, e = o.ease || 'glide', R = el.getBoundingClientRect()
     let solid = null
-    for (let n = el; n; n = n.children.length ? [...n.children].find(c => { const r = c.getBoundingClientRect(); return r.width > R.width * 0.96 && r.height > R.height * 0.96 }) : null) { const c = getComputedStyle(n); if (solidity(c.backgroundColor) > 0.9 || (/^(IMG|CANVAS)$/.test(n.tagName) && n.src && /jpe?g/.test(n.src.slice(0, 30)))) { solid = n; break } }
+    for (let n = el; n; n = n.children.length ? [...n.children].find(c => { const r = c.getBoundingClientRect(); return r.width > R.width * 0.96 && r.height > R.height * 0.96 }) : null) { const c = getComputedStyle(n); if (solidity(c.backgroundColor) > 0.9 || (n.tagName === 'CANVAS' && n.dataset.roll != null) || (/^(IMG|CANVAS)$/.test(n.tagName) && n.src && /jpe?g/.test(n.src.slice(0, 30)))) { solid = n; break } }
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative'
     const h = document.createElement('div'); h.className = 'fx-shine'
     if (solid) {
@@ -447,13 +482,14 @@
     c.removeAttribute('data-carry'); c.style.visibility = 'visible'; c.style.transform = `scale(${k})`; c.style.transformOrigin = '0 0'; c.style.margin = '0'; c.style.position = 'absolute'; c.style.left = c.style.top = '0'; c.style.width = o.offsetWidth + 'px'; c.style.height = o.offsetHeight + 'px'
     g.className = 'ghost'; g.style.cssText = `position:absolute;left:0;top:0;width:${r.w}px;height:${r.h}px;display:none;transform-origin:50% 50%`
     // its own styles were written for its shot, so the copy lives there, above everything
+    const reel = [...o.querySelectorAll('canvas[data-roll]')]; [...c.querySelectorAll('canvas[data-roll]')].forEach((n, i) => { const v = reel[i] && reel[i].__reel; if (v) { v.on.push(n); v.up = null } })
     g.append(c); const host = o.closest('.shot'); (host.__ghosts || (host.__ghosts = (() => { const d = document.createElement('div'); d.className = 'over'; host.append(d); return d })())).append(g)
     return g
   }
 
   // ── putting it up ────────────────────────────────────────────────────────
   async function load(f) {
-    film = f; HOUSE = f.ease && EASE[f.ease] ? f.ease : 'arrive'; W = f.w; H = f.h; FPS = f.fps || 60; notes = []; cues = []; shots = []
+    reels = new Map(); due = []; film = f; HOUSE = f.ease && EASE[f.ease] ? f.ease : 'arrive'; W = f.w; H = f.h; FPS = f.fps || 60; notes = []; cues = []; shots = []
     const cur = $('cursor'), P = f.pointer || 'arrow'; cur.__was = cur.__was || cur.innerHTML; cur.dataset.kind = P
     cur.innerHTML = P === 'dot' ? '<circle cx="4.5" cy="3.5" r="4.4" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".5"/>' : P === 'square' ? '<path shape-rendering="crispEdges" fill="#fff" stroke="#000" stroke-width="1.4" d="M4 2h2v2h2v2h2v2h2v2h2v2h2v2h2v2h-6v2h2v4h2v2h-4v-4h-2v-2h-2v2h-2z"/>' : P === 'none' ? '' : cur.__was
     const root = $('film'), host = $('shots'); root.style.width = W + 'px'; root.style.height = H + 'px'; $('tick').style.top = H + 'px'
@@ -471,12 +507,13 @@
       el.append(groundWrap, worldWrap, over); host.append(el)
       // what the camera does not move: a line that stays while the product goes by
       for (const n of [...world.querySelectorAll('[data-fixed]')]) over.append(n)
-      for (const p of el.querySelectorAll('piece,[data-piece]')) dress(p, f.pieces || {}, d.id)
+      const placed = []
+      for (const p of el.querySelectorAll('piece,[data-piece]')) dress(p, f.pieces || {}, d.id, placed)
       for (const x of el.querySelectorAll('script,iframe,link,meta')) x.remove()
       css += `\n@scope (#shot-${d.id}) { ${(d.css || '').replace(/@import[^;]+;/g, '')} }`
       const kind = d.enter && TURN[d.enter.kind] != null ? d.enter.kind : 'cut'
       shots.push({ id: d.id, el, world, worldWrap, groundWrap, start: t, dur: Math.round(d.seconds * FPS) / FPS, js: d.js || '', enter: { ...(d.enter || {}), kind, dur: kind === 'cut' ? 0 : Math.min(d.enter.dur || TURN[kind], d.seconds * 0.8) },
-        tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], after: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over })
+        tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], after: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over, reels: placed })
       if (lit) { try { shots[shots.length - 1].paint = Grounds.make(groundWrap, lit, W, H) } catch (e) { notes.push({ shot: d.id, level: 'error', say: `Its ground could not be drawn: ${String(e.message || e).slice(0, 240)}` }) } }
       t = Math.round((t + d.seconds) * FPS) / FPS
     }
@@ -489,7 +526,8 @@
     await Promise.all([...document.images].map(i => (i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r }))))
     for (const s of shots) {
       s.groundColour = d2(s)
-      try { new Function('s', s.js)(kit(s)); for (const f of s.after) f() } catch (e) { notes.push({ shot: s.id, level: 'error', say: `Its js stopped: ${e.message}` }) }
+      const k = kit(s)
+      try { new Function('s', s.js)(k); for (const v of s.reels) if (!v.plays.length) k.play(v.box); for (const f of s.after) f() } catch (e) { notes.push({ shot: s.id, level: 'error', say: `Its js stopped: ${e.message}` }) }
     }
     for (const s of shots) { settle(s); s.lens.sort((a, b) => a.t0 - b.t0); for (const l of s.lines) l.words = (l.el.innerText || '').trim().split(/\s+/).length }
     for (const s of shots) if (s.enter.kind !== 'cut' && s !== shots[0]) cues.push({ t: s.start, name: 'turn', kind: s.enter.kind, dur: s.enter.dur, gain: 1, auto: true })
@@ -498,7 +536,7 @@
     return { seconds: t, shots: shots.map(s => ({ id: s.id, start: s.start, dur: s.dur, enter: s.enter.kind, turn: s.enter.dur })), cues: cues.sort((a, b) => a.t - b.t), notes }
   }
   const d2 = s => { const c = getComputedStyle(s.groundWrap); return /, 0\)$|transparent/.test(c.backgroundColor) ? ((c.backgroundImage.match(/(#[0-9a-f]{3,8}|rgba?\([^)]+\)|okl[a-z]+\([^)]+\))/gi) || []).pop() || '#000') : c.backgroundColor }
-  function dress(p, pieces, id) {
+  function dress(p, pieces, id, placed) {
     const name = p.dataset.piece || p.getAttribute('name'), it = pieces[name]
     if (!it) { notes.push({ shot: id, level: 'error', say: `There is no piece called "${name}". There are: ${Object.keys(pieces).join(', ') || 'none yet'}.` }); return }
     const box = document.createElement('div'); for (const a of p.attributes) if (a.name !== 'name') box.setAttribute(a.name, a.value)
@@ -508,6 +546,11 @@
     const inner = document.createElement('div'); inner.className = 'piece-in'; inner.style.cssText = `width:${it.w}px;height:${it.h}px;zoom:${k};position:relative`
     inner.innerHTML = it.html
     box.append(inner); p.replaceWith(box)
+    const c = it.roll && inner.querySelector('canvas[data-roll]'); if (!c) return
+    if (!reels.has(name)) reels.set(name, { ...it.roll, name, pics: new Map() })
+    const r = reels.get(name), moves = r.steps.length ? r.steps[0].at : r.seconds
+    c.width = Math.round(it.w * r.sharp); c.height = Math.round(it.h * r.sharp); c.__reel = { reel: r, box, w: it.w, h: it.h, on: [c], plays: [], first: moves, hand: true, mark: inner.querySelector('[data-hand]'), words: [...inner.querySelectorAll('[data-when]')].map(el => ({ el, start: el.dataset.when === 'start' })) }
+    placed.push(c.__reel)
   }
 
   function seek(t) {
@@ -529,6 +572,7 @@
       const d = held(l)
       if (s.paint) s.paint(d)
       pose(s, d)
+      for (const v of s.reels) wind(v, d)
       for (const f of s.fx) { try { f(d) } catch (e) { if (!s.broke) { s.broke = true; notes.push({ shot: s.id, level: 'error', say: `A function in its js stopped: ${e.message}` }) } } }
       const c = lens(s, l); s.scaleNow = c.s
       s.world.style.transform = `translate(${W / 2}px,${H / 2}px) ${s.deep ? `perspective(${s.deep}px) ` : ''}scale(${c.s}) rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotate(${c.r}deg) translate(${-c.x}px,${-c.y}px)`
@@ -539,7 +583,8 @@
   }
   function hand(s, t) {
     const c = $('cursor'), l = t - s.start, h = s.hand
-    if (!h.length || l < h[0].t0 - 0.001 || (s.handOut && l > s.handOut[0] + s.handOut[1])) { c.style.display = 'none'; return }
+    if (!h.length) return handIn(s, l, c)
+    if (l < h[0].t0 - 0.001 || (s.handOut && l > s.handOut[0] + s.handOut[1])) { c.style.display = 'none'; return }
     let i = h.length - 1; while (i > 0 && h[i].t0 > l) i--
     const to = spot(h[i]), near = h[0].near ?? 1, from = i ? spot(h[i - 1]) : { x: mix(to.x, W * 0.86, near), y: mix(to.y, H + 60, near) }, p = h[i].ease(clamp((l - h[i].t0) / Math.max(0.01, h[i].t1 - h[i].t0)))
     // a wrist, so the way there bows a little
@@ -549,11 +594,30 @@
     Object.assign(c.style, { display: 'block', opacity: String(s.handOut ? 1 - clamp((l - s.handOut[0]) / s.handOut[1]) : 1), transform: `translate(${mix(from.x, to.x, p) + Math.cos(n) * bow - 18 * size}px,${mix(from.y, to.y, p) + Math.sin(n) * bow - 13 * size}px) scale(${k * size})` })
   }
 
+  // The hand that was there when it was filmed, drawn as this film draws hands: in view on its
+  // way to something and for a moment after, and gone while the product gets on with it.
+  function handIn(s, l, c) {
+    c.style.display = 'none'
+    for (const v of s.reels) {
+      const P = v.reel.points, u = v.now; if (!v.hand || u == null || !P.some(p => p.click)) continue
+      const next = P.find(p => p.click && p.t >= u), was = [...P].reverse().find(p => p.click && p.t < u), typing = v.reel.steps.some(e => e.does === 'type' && u > e.at + 0.5 && u < e.done)
+      const show = typing ? 0 : Math.max(next ? clamp((1.15 - (next.t - u)) / 0.2) : 0, was ? clamp((0.9 - (u - was.t)) / 0.25) : 0); if (show < 0.01) continue
+      let i = P.length - 1; while (i > 0 && P[i].t > u) i--
+      const a = P[i], b = P[i + 1] && P[i + 1].t - a.t < 0.12 ? P[i + 1] : a, k = b === a ? 0 : clamp((u - a.t) / (b.t - a.t))
+      v.mark.style.left = mix(a.x, b.x, k) + 'px'; v.mark.style.top = mix(a.y, b.y, k) + 'px'
+      const r = v.mark.getBoundingClientRect(); if (r.x < -40 || r.y < -40 || r.x > W || r.y > H) continue
+      let z = 1; for (const p of P) if (p.click) { const d = (u - p.t); if (d > -0.09 && d < 0.3) z = d < 0 ? mix(1, 0.8, (d + 0.09) / 0.09) : mix(0.8, 1, EASE.spring(d / 0.3)) }
+      const size = Math.min(W, H) / 1080
+      Object.assign(c.style, { display: 'block', opacity: String(show), transform: `translate(${r.x - 18 * size}px,${r.y - 13 * size}px) scale(${z * size})` }); return
+    }
+  }
+
   // ── the shutter ──────────────────────────────────────────────────────────
   // How far anything on screen goes while the shutter is open, so a still frame is drawn
   // once and a fast one as many times as it takes to be smooth.
   function travel(t, open) {
     const live = () => { const out = []; for (const s of shots) { if (s.el.style.display === 'none') continue; out.push(s.el, s.worldWrap, s.world); for (const el of s.tracks.keys()) if (el.getBoundingClientRect) out.push(el); for (const c of s.el.querySelectorAll('[data-carry]')) out.push(c) } if ($('cover').style.display !== 'none') out.push($('cover')); if ($('cursor').style.display !== 'none') out.push($('cursor')); return out }
+    dry = true; try {
     seek(t); const l = live(), a = l.map(e => e.getBoundingClientRect())
     seek(t + open); let d = 0
     l.forEach((e, i) => { const p = a[i], q = e.getBoundingClientRect(); if (!p.width || !q.width) return
@@ -561,7 +625,7 @@
       if (+getComputedStyle(e).opacity < 0.03) return
       const o = v => clamp(v, -W * 0.5, W * 1.5)
       d = Math.max(d, Math.abs(o(q.left) - o(p.left)), Math.abs(o(q.right) - o(p.right)), Math.abs(o(q.top) - o(p.top)), Math.abs(o(q.bottom) - o(p.bottom))) })
-    return d
+    return d } finally { dry = false }
   }
   // Every picture carries its number in a strip under the film, so the one taken is known to
   // be the one asked for and nothing has to wait and hope.
@@ -656,7 +720,8 @@
     seek(0)
     return [...said.values()]
   }
-  window.stage = { load, seek: (t, n) => { seek(t); mark(n || 0); return true }, travel, check, now: () => ({ seconds: film.seconds, cues, notes }) }
+  const arrived = async () => { while (due.length) { const l = due; due = []; await Promise.all(l) } }
+  window.stage = { load, seek: (t, n) => { due = []; seek(t); if (due.length && !LIVE) return arrived().then(() => { mark(n || 0); return true }); mark(n || 0); return true }, travel, check: () => { dry = true; try { return check() } finally { dry = false } }, now: () => ({ seconds: film.seconds, cues, notes }) }
 })()
 // Shown live inside the studio: the page there says what to play and hears where it is up
 // to. It sits in a frame with an origin of its own, so nothing a shot does reaches the app.

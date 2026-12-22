@@ -24,6 +24,8 @@ function install() {
   })
 
   window.__fetchLift = function lift(root, whole) {
+    // a part may live in a page set inside this one: what is asked of the page is asked of its own
+    const document = root.ownerDocument, { location, innerWidth, innerHeight } = document.defaultView
     // where it comes to rest, not half way through arriving
     for (const a of document.getAnimations()) { try { a.effect.getComputedTiming().iterations === Infinity ? a.pause() : a.finish() } catch {} }
     const plain = document.createElement('div'); plain.style.cssText = 'all:initial;display:block;position:absolute;left:-9999px'; document.documentElement.append(plain)

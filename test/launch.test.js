@@ -75,6 +75,16 @@ ok('a drawing written into a stylesheet is lifted whole, addresses inside it and
   assert.equal(back, decodeURIComponent(svg)); assert.deepEqual(seen, ['http://a.example/b (1).png']); assert.ok(out.endsWith(', linear-gradient(red, blue)'))
   assert.equal(at('url("data:image/svg+xml,<a b=\\"c\\"/>")', to), 'url("data:image/svg+xml,<a b=%22c%22/>")')
 })
+ok('footage is a picture for each instant: what is showing, when it is still, what it says', () => {
+  const Roll = require('../ui/film/motion/roll'), px = v => Buffer.alloc(4, v)
+  // shimmer over a still page is not a change, a slow fade is, and it is measured from what was kept
+  assert.deepEqual(Roll.changes(Buffer.concat([10, 12, 11, 13, 15, 17, 90, 90].map(px)), 4).map(m => m[0]), [0, 4, 6])
+  assert.deepEqual(Roll.lulls([[0, 0], [90, 90]], 100), [[0, 1.5]])
+  const r = { n: 100, fps: 60, marks: [[0, 0], [30, 30], [90, 90]] }
+  assert.deepEqual([0, 0.49, 0.5, 1.4, 1.5, 9].map(t => Roll.pictureAt(r, t)), [0, 0, 30, 30, 90, 90])
+  const at = (t, x) => ({ t, x, y: 0, w: 50, h: 12, z: 12 }), it = Roll.html({ w: 100, h: 60, after: [at('Sent <now>', 1)], before: [at('Send', 1), at('Sent <now>', 1)], heard: ['Send', 'Working'], radius: 8 })
+  assert.deepEqual(it.parts, ['sent-now', 'send']); assert.match(it.html, /Sent &lt;now>/); assert.match(it.html, /<div hidden><span>Working<\/span><\/div>/)
+})
 ;(async () => {
   const raw = { html: '<img src="fetch-lift:0:"><i style="background:url(\'fetch-lift:1:\')"></i>', urls: ['http://a.example/a.png', 'http://a.example/gone.png'], faces: [], sheets: [], fams: [], chars: [], parts: [] }
   const it = await Lift.whole(raw, async u => { if (/gone/.test(u)) throw new Error('404'); return { body: Buffer.from('x'), type: 'image/png' } })

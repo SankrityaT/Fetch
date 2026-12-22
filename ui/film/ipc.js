@@ -83,6 +83,8 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     remove: (id, s) => { edit(id, f => Doc.remove(f, s), 'took a scene out'); Crew.soon(id) },
     move: (id, s, to) => { edit(id, f => Doc.move(f, s, to), 'moved a scene'); Crew.soon(id) },
     allow(id, s, n) { edit(id, f => { const x = f.scenes.find(y => y.id === s); if (x && x.steps[n]) x.steps[n].allowed = true; return f }, 'allowed a step') },
+    // Yes to one named thing Fetch stopped at, for this film. Only the person can say it.
+    yes(id, on) { Store.change(id, f => { f.brief.yes = [...new Set([...(f.brief.yes || []), String(on).slice(0, 120)])]; f.asks = (f.asks || []).filter(a => a.on !== on); return f }, { why: 'said yes' }) },
     auto: (id, s) => { Store.change(id, f => { const x = f.scenes.find(y => y.id === s); if (x) x.hand = null; return f }) },
     undo: id => { Store.back(id) }, redo: id => { Store.forward(id) },
     go: id => Service.go(id), shoot: (id, s) => Service.shoot(id, s), cut: id => Service.cut(id), stop: id => Service.stop(id) || Crew.stop(id),

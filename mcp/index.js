@@ -1767,10 +1767,13 @@ export function build() {
     'film_lift',
     {
       description: 'For a launch film: take real parts of the product off its pages, as the live elements with their own styles, to build shots from. Each comes back with the names of what is inside it, which a shot can move, type into and press. ' +
-        'Name a part by the words on it (the card or form it belongs to is taken), by css=selector for exactly that element, or page for the whole view.',
-      inputSchema: z.object({ film: filmId, parts: z.array(z.object({ name: z.string().describe('What shots will call it: form, week, total.'), what: z.string(), steps: z.array(stepShape).optional().describe('What to do first, from the front page, so the part is in the state worth showing.') })).min(1).max(16) }),
+        'Name a part by the words on it (the card or form it belongs to is taken), by css=selector for exactly that element, or page for the whole view. ' +
+        'Give a part run and it is filmed instead, at work, while those steps are done at a person\'s pace: real footage a shot places like any other part and plays with s.play. It answers with when each step happened and when nothing was changing.',
+      inputSchema: z.object({ film: filmId, parts: z.array(z.object({ name: z.string().describe('What shots will call it: form, week, total.'), what: z.string(), steps: z.array(stepShape).optional().describe('What to do first, from the front page, so the part is in the state worth showing.'),
+        run: z.array(stepShape).max(12).optional().describe('Film the part while these are done. End with a see for the result, so filming waits for it.'), hold: z.number().optional().describe('Seconds to go on filming after the last step. 1.2 unless said.'),
+        view: z.array(z.number()).length(2).optional().describe('Lay the page out at this width and height first, in its own pixels: a panel at its real narrow width films sharper and larger. Left out, the page is as wide as a desktop window.') })).min(1).max(16) }),
     },
-    async args => pictured(await drive('film.lift', args, { timeoutMs: 240000 })))
+    async args => pictured(await drive('film.lift', args, { timeoutMs: 15 * 60 * 1000 })))
 
   server.registerTool(
     'film_shoot',

@@ -77,7 +77,7 @@ const ready = () => !!pick()
 
 // What the crew is doing, in words for a person: said while it happens, then folded away
 const DOING = {
-  film_look: i => (i && i.url ? `Looking at ${i.url}` : 'Looking at the product'), film_try: () => 'Trying the steps', film_lift: i => (i && i.parts && i.parts.length ? `Taking ${i.parts.length === 1 ? 'a part' : `${i.parts.length} parts`} of the product` : 'Taking parts of the product'),
+  film_look: i => (i && i.url ? `Looking at ${i.url}` : 'Looking at the product'), film_try: () => 'Trying the steps', film_lift: i => (i && i.parts && i.parts.some(p => p && p.run && p.run.length) ? 'Filming the product at work' : i && i.parts && i.parts.length ? `Taking ${i.parts.length === 1 ? 'a part' : `${i.parts.length} parts`} of the product` : 'Taking parts of the product'),
   film_write: i => (i && i.scenes && i.scenes.some(s => s && s.html) ? 'Composing' : i && i.replace ? 'Writing the script' : 'Changing the script'),
   film_set: () => 'Setting the film up', film_get: () => 'Reading the film', film_shoot: () => 'Shooting', film_cut: () => 'Making the cut', film_watch: () => 'Watching it back',
   film_use: () => 'Putting your recording in',
@@ -108,7 +108,7 @@ function pointed(id, { refs = [], words = [] } = {}) {
 function state(id) {
   const f = Store.get(id)
   if (f.kind === 'launch') return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, copy: copyOf(f.product), about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font, character: f.product.character || undefined }, audience: f.brief.audience || undefined, direction: f.direction || 'none yet', meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
-    parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}`), scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes, not_exactly_true: Facts.open(f), typed_by_the_person: Facts.theirs(f) })
+    parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}${p.run ? ` footage ${p.seconds}s` : ''}`), may_press: (f.brief.yes || []).length ? f.brief.yes : undefined, scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes, not_exactly_true: Facts.open(f), typed_by_the_person: Facts.theirs(f) })
   return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, copy: copyOf(f.product), about: f.product.about }, meant_seconds: f.brief.seconds, audience: f.brief.audience || undefined, aspect: f.aspect, voice: f.voice.kind,
     seconds_now: Doc.totalSeconds(f), scenes: f.scenes.map(s => ({ id: s.id, kind: s.kind, title: s.title, say: s.say, state: Doc.stateOf(s, f), ...(s.take && s.take.failed ? { failed: s.take.failed } : {}), ...(s.take && s.take.check && s.take.check.notes.length ? { their_take: s.take.check.notes.map(n => n.say) } : {}) })), notes: f.notes })
 }

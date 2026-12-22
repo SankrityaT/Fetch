@@ -12,6 +12,7 @@ const Doc = require('./doc')
 const Store = require('./store')
 const Set_ = require('./set')
 const Service = require('./service')
+const Roll = require('./motion/roll')
 const Direction = require('./motion/direction')
 const Crew = require('./crew')
 const proc = require('../../processor')
@@ -102,7 +103,7 @@ module.exports = ({ askPerson, prefs }) => {
       const f = film(args); await mayOpen(f, ctx)
       const r = await Service.lift(f.id, args.parts), dir = path.join(Store.dirOf(f.id), 'pieces'), pics = r.pieces.filter(p => p.pic && fs.existsSync(p.pic)), out = path.join(dir, 'parts.jpg')
       if (pics.length) await proc.run(proc.FFMPEG, ['-y', '-v', 'error', ...pics.flatMap(p => ['-i', p.pic]), '-filter_complex', `${pics.map((p, i) => `[${i}:v]scale=620:400:force_original_aspect_ratio=decrease,pad=640:420:(ow-iw)/2:(oh-ih)/2:color=0x9a9a9a,setsar=1[v${i}]`).join(';')};${pics.map((p, i) => `[v${i}]`).join('')}${pics.length > 1 ? `xstack=inputs=${pics.length}:layout=${pics.map((p, i) => `${(i % 3) * 640}_${Math.floor(i / 3) * 420}`).join('|')}:fill=0x9a9a9a` : 'null'}[o]`, '-map', '[o]', '-frames:v', '1', '-q:v', '4', out]).catch(() => {})
-      return { pieces: r.pieces.map(p => ({ name: p.name, w: p.w, h: p.h, stands_on: p.ground, radius: p.radius, inside: p.parts.slice(0, 46) })), ...(r.problems.length ? { problems: r.problems } : {}), ...(pics.length ? { read: `left to right, 3 to a row: ${pics.map(p => p.name).join(', ')}`, image: out } : {}) }
+      return { pieces: r.pieces.map(p => ({ name: p.name, w: p.w, h: p.h, stands_on: p.ground, radius: p.radius, inside: p.parts.slice(0, 46), ...(p.roll ? { footage: { seconds: p.roll.seconds, steps: p.roll.steps, nothing_changes: p.roll.still, sharp_to_scale: p.roll.sharp, ...(p.roll.short ? { lost: `The Mac was busy and the last ${p.roll.short}s were not caught. Film it again.` } : {}), picture: `six moments of it, at ${Roll.moments(p.roll).join(', ')} seconds` } } : {}) })), ...(r.problems.length ? { problems: r.problems } : {}), ...(pics.length ? { read: `left to right, 3 to a row: ${pics.map(p => p.name).join(', ')}`, image: out } : {}) }
     },
     async 'film.shoot'(args = {}, ctx) {
       const f = film(args); await mayOpen(f, ctx)
