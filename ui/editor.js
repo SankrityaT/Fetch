@@ -186,6 +186,15 @@ const EDITOR_HTML = `
             <div style="flex:1"></div><button class="btn btn-sm" id="setOut">Set to playhead</button></div>
           <button class="btn btn-sm btn-ghost insp-after" id="trimReset">Reset to full clip</button>
         </div>
+        <!-- THE WORDS: what was said, taken out the way text is -->
+        <div id="saidBox"><div class="insp-sec">What was said</div>
+          <div class="said-text" id="saidText" tabindex="0" role="textbox" aria-multiline="true" aria-readonly="true" aria-label="What was said. Select words and press Delete to take them out"></div>
+          <div class="said-acts">
+            <button class="btn btn-sm" id="saidCut" disabled>Take out</button>
+            <button class="btn btn-sm btn-ghost" id="saidSlips" hidden></button>
+          </div>
+          <p class="micro dimmer insp-hint" id="saidHint"></p>
+        </div>
         <div><div class="insp-sec">Tool</div>
           <div class="seg" id="toolSwitch" style="width:100%">
             <button data-tool="select" aria-selected="true" style="flex:1">
@@ -651,6 +660,7 @@ async function openInEditor(src) {
   // the chat's edit suggestions are picked from the saved edit, which only exists now
   window.dispatchEvent(new CustomEvent('fetch:editor-ready', { detail: { src } }))
 
+  readSaid()
   runJob({ op: 'waveform', src, opts: { buckets: 1200 } }, 'Waveform').then(r => {
     if (r && r.peaks) { ed.peaks = r.peaks; drawWave() }
   })
@@ -1069,7 +1079,7 @@ function wireEditor() {
   v.onpause = () => $('edPlay').innerHTML = ico('play-fill', 'icon')
   v.ontimeupdate = () => {
     keepToEdit(v)
-    paintPlayhead(); paintTime(); highlightCue(); paintCaption(); syncCam(); highlightBeat()
+    paintPlayhead(); paintTime(); highlightCue(); followSaid(); paintCaption(); syncCam(); highlightBeat()
   }
 
   // trim
@@ -1202,12 +1212,14 @@ function wireEditor() {
     if (r) {
       ed.cues = r.cues || []; renderCues(); paintCaption(); dragCaption()
         ed.beats = r.beats || []; renderBeats(); highlightBeat()
-        upgradeName()
+        upgradeName(); readSaid(); heardSaid()
       if ($('burnCaps') && ed.cues.length) $('burnCaps').checked = true
       toast(Fmt.join(`${r.words} words`, r.rtfx ? `${Fmt.mult(+r.rtfx, 1)} realtime` : ''), 'ok')
     }
     paintTranscribeBtn()
   }
+
+  wireSaid()
 
   // audio
   bindRange('gain', v2 => {}, v2 => Fmt.db(v2))
@@ -1797,10 +1809,86 @@ function renderCuts() {
       ed.cuts.splice(+b.dataset.i, 1); renderCuts(); paintTrim()
     })
   }
+  paintSaid()
   const removed = ed.cuts.reduce((t, [a, b]) => t + (b - a), 0)
   const span = Math.max(0, (ed.out - ed.in) - removed)
   const chip = $('edOutLen')
   if (chip) chip.textContent = `${Fmt.clock(span)} out`
+}
+
+// ── editing by the words ─────────────────────────────────────────────────────
+// What was said, as text. Selecting some of it and pressing Delete takes those seconds out
+// of the video, and pressing a struck out part puts it back. The cuts are the timeline's own
+// cuts, so either place shows what the other did, and Undo covers both. ui/words.js works out
+// which seconds a word is.
+const Words = require('./ui/words')
+const said = { src: null, ws: [], line: null, asked: null, on: -1, writing: false }
+function readSaid() {
+  if (said.src !== ed.src) Object.assign(said, { src: ed.src, line: null, asked: null })
+  let doc = null; try { doc = JSON.parse(fs.readFileSync(sidecarIn(ed.src, '.words.json'), 'utf8')) } catch {}
+  said.ws = Words.list(doc); said.on = -1; drawSaid()
+}
+// How loud every instant is, fetched the first time somebody is about to cut by it
+function heardSaid() {
+  const src = ed.src; if (said.asked === src || !said.ws.length) return
+  said.asked = src; runJob({ op: 'soundline', src, opts: {} }, 'Soundline').then(r => { if (r && r.db && said.src === src) said.line = r })
+}
+function drawSaid() {
+  const box = $('saidText'); if (!box) return
+  if (said.src !== ed.src) return
+  box.hidden = !said.ws.length
+  box.innerHTML = said.ws.map((w, i) => `${i && said.ws[i - 1].gap > 0.9 ? '<span class="said-gap" aria-hidden="true"></span>' : ''}<span class="said-w" data-i="${i}">${escHtml(w.w)}</span>`).join(' ')
+  paintSaid()
+}
+function paintSaid() {
+  const box = $('saidText'); if (!box || said.src !== ed.src) return
+  const cuts = ed.cuts, some = said.ws.length
+  box.querySelectorAll('.said-w').forEach((n, i) => { const w = said.ws[i]
+    n.dataset.out = String(Words.out(w, cuts)); n.dataset.off = String(w.a < ed.in - 0.05 || w.a >= ed.out) })
+  const slips = some ? Words.slips(said.ws, cuts).length : 0, b = $('saidSlips')
+  b.hidden = !slips; b.textContent = `Take out ${slips} stumble${slips === 1 ? '' : 's'}`
+  const cut = $('saidCut'); cut.disabled = !!some && !saidPicked(); cut.textContent = some ? 'Take out' : said.writing ? 'Listening' : 'Write it out'; if (said.writing) cut.disabled = true
+  $('saidHint').textContent = some ? 'Select words and press Delete. Press a struck out word to put it back.' : 'Write out what was said on this Mac, then cut the video by deleting words.'
+}
+// The words the selection touches, first and last, or nothing
+function saidPicked() {
+  const box = $('saidText'), s = getSelection(); if (!box || !s || !s.rangeCount || s.isCollapsed) return null
+  const r = s.getRangeAt(0); if (!box.contains(r.commonAncestorContainer)) return null
+  const got = [...box.querySelectorAll('.said-w')].filter(n => { if (!r.intersectsNode(n)) return false
+    // a selection that stops at a word's edge has not picked that word
+    const x = document.createRange(); x.selectNodeContents(n); return r.compareBoundaryPoints(Range.END_TO_START, x) < 0 && r.compareBoundaryPoints(Range.START_TO_END, x) > 0 })
+  return got.length ? [+got[0].dataset.i, +got[got.length - 1].dataset.i] : null
+}
+function takeOutSaid(runs) {
+  if (!runs.length) return
+  let cuts = ed.cuts; for (const [i, j] of runs) cuts = Words.add(cuts, Words.span(said.ws, i, j, said.line))
+  // nothing left is not an edit
+  if (cuts.some(([a, b]) => a <= ed.in + 0.05 && b >= ed.out - 0.05)) return toast('That would take out the whole recording', 'bad')
+  ed.cuts = cuts; getSelection().removeAllRanges(); paintTrim(); paintCaption()
+}
+function followSaid() {
+  const box = $('saidText'); if (!box || box.hidden || said.src !== ed.src) return
+  let i = -1; for (let lo = 0, hi = said.ws.length - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (said.ws[m].a <= ed.cur + 0.02) { i = m; lo = m + 1 } else hi = m - 1 }
+  if (i >= 0 && ed.cur > said.ws[i].b + 0.3) i = -1
+  if (i === said.on) return
+  const was = box.querySelector('.said-w[data-now]'); if (was) delete was.dataset.now
+  said.on = i; const n = i < 0 ? null : box.querySelector(`.said-w[data-i="${i}"]`); if (!n) return
+  n.dataset.now = ''; if ($('edVideo') && !$('edVideo').paused) { const y = n.offsetTop - box.offsetTop; if (y < box.scrollTop + 8 || y > box.scrollTop + box.clientHeight - 40) box.scrollTop = y - box.clientHeight / 3 }
+}
+function wireSaid() {
+  const box = $('saidText')
+  box.onpointerdown = heardSaid; box.onfocus = heardSaid
+  box.onclick = e => { const n = e.target.closest('.said-w'); if (!n || saidPicked()) return
+    const i = +n.dataset.i; if (!Words.out(said.ws[i], ed.cuts)) return seek(said.ws[i].a)
+    const [a, b] = Words.run(said.ws, i, ed.cuts), hole = ed.cuts.find(([x, y]) => said.ws[i].a + 0.06 >= x && said.ws[i].a < y)
+    ed.cuts = Words.back(ed.cuts, hole || Words.span(said.ws, a, b, said.line)); paintTrim(); paintCaption() }
+  box.onkeydown = e => { if (e.key !== 'Delete' && e.key !== 'Backspace') return
+    e.preventDefault(); e.stopPropagation(); const p = saidPicked(); if (p) takeOutSaid([p]) }
+  document.addEventListener('selectionchange', () => { const b = $('saidCut'); if (b && said.ws.length) b.disabled = !saidPicked() })
+  $('saidCut').onpointerdown = e => e.preventDefault()          // the press must not lose the selection
+  $('saidCut').onclick = async () => { if (said.ws.length) { const p = saidPicked(); if (p) takeOutSaid([p]); return }
+    said.writing = true; paintSaid(); try { await $('doTranscribe').onclick() } finally { said.writing = false; paintSaid() } }
+  $('saidSlips').onclick = () => takeOutSaid(Words.slips(said.ws, ed.cuts))
 }
 
 function paintTrim() {
@@ -2769,13 +2857,13 @@ function capPhrases() {
   // in the band under a framed video a phrase has the whole width, one line, as exported
   const st = ed.capStyle || {}
   const band = !!(ed.backdrop && (!st.position || st.position === 'bottom') && st.fx == null)
-  const key = ed.src + '#' + band + '#' + ed.cues.length + ':' + ed.cues.map(c => c.start + c.text).join('|')
+  const key = ed.src + '#' + band + '#' + ed.cues.length + ':' + ed.cues.map(c => c.start + c.text).join('|') + '#' + ed.cuts.join('|')
   if (ovCaps && key === ovCaps.key) return ovCaps.phrases
   let words = null
   try { words = JSON.parse(fs.readFileSync(sidecarIn(ed.src, '.words.json'), 'utf8')) } catch {}
   // on the voice, as the export times them (Overlays.spokenWords)
   const o = band ? { wrapAt: ovLib().BAND_WRAP } : {}
-  ovCaps = { key, phrases: ovLib().phraseTimes(ovLib().captionPhrases(ovLib().spokenWords(ed.cues, words), o)) }
+  ovCaps = { key, phrases: ovLib().phraseTimes(ovLib().captionPhrases(ovLib().spokenWords(ed.cues, words).filter(w => !ed.cuts.some(([a, b]) => w.start >= a && w.start < b)), o)) }
   return ovCaps.phrases
 }
 

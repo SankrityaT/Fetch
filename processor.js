@@ -1503,6 +1503,30 @@ async function waveform(srcArg, opts, onProgress, jobId) {
   } finally { done() }
 }
 
+// How loud the take is every hundredth of a second, in whole decibels. Taking a word out asks
+// it for the quietest instant beside the word, which is where a join belongs.
+async function soundline(srcArg, opts, onProgress, jobId) {
+  const { src, meta, done } = await ensureSeekable(srcArg, jobId)
+  try {
+    if (!meta.hasAudio) return { step: 0.01, db: [] }
+    const rate = 8000, per = 80, db = []
+    let sum = 0, n = 0, odd = null
+    await new Promise((resolve, reject) => {
+      const p = spawn(FFMPEG, ['-v', 'quiet', '-i', src, ...alignArgs(meta), '-vn', '-ac', '1', '-ar', String(rate), '-f', 's16le', '-'])
+      register(jobId, p)
+      p.stdout.on('data', d => {
+        if (odd) { d = Buffer.concat([odd, d]); odd = null }
+        if (d.length % 2) { odd = d.subarray(d.length - 1); d = d.subarray(0, d.length - 1) }
+        for (let i = 0; i < d.length; i += 2) { const v = d.readInt16LE(i) / 32768; sum += v * v
+          if (++n === per) { db.push(Math.max(-90, Math.round(10 * Math.log10(sum / per + 1e-9)))); sum = n = 0 } }
+      })
+      p.on('error', e => { unregister(jobId, p); reject(e) })
+      p.on('close', () => { unregister(jobId, p); resolve() })
+    })
+    return { step: 0.01, db }
+  } finally { done() }
+}
+
 // ---- how loud it really is ---------------------------------------------
 //
 // Gain is per clip now, and decibels are no use to anyone who cannot hear the take.
@@ -2803,8 +2827,20 @@ const CLIP_XF = 0.02
 // level after, and one is faded into the other. Both sides are the same audio, so it is
 // a ramp of the level and not a mix of two moments, and the piece is the same length to
 // the sample, which is what the pinning in rateAudio exists to hold.
-function clipAudioParts(ak, src = '[0:a]', tag = 'ca', lead = 0) {
+//
+// `soft` rounds off the join where something was taken out: a cut between two words lands
+// inside sound far more often than one in a silence, and two waves that do not meet are a
+// click. Six thousandths of a second each side is too short to hear as a fade.
+const JOIN_XF = 0.006
+function clipAudioParts(ak, src = '[0:a]', tag = 'ca', lead = 0, soft = false) {
   const parts = []
+  const joins = (seg, i) => {
+    if (!soft) return []
+    const a = ak[i - 1], b = ak[i + 1], span = Timeline.outSpan(seg)
+    if (span < 4 * JOIN_XF) return []
+    return [...(a && seg[0] - a.seg[1] > 0.001 ? [`afade=t=in:st=0:d=${JOIN_XF}`] : []),
+      ...(b && b.seg[0] - seg[1] > 0.001 ? [`afade=t=out:st=${(span - JOIN_XF).toFixed(6)}:d=${JOIN_XF}`] : [])]
+  }
   ak.forEach(({ seg, from, ...own }, i) => {
     // a piece shorter than the ramp would end part way through it and never reach its
     // own level, so it switches, as it did before any of this
@@ -2813,7 +2849,7 @@ function clipAudioParts(ak, src = '[0:a]', tag = 'ca', lead = 0) {
     // a sound that began late is padded to its place first (aligned) or the first piece
     // would start it early by the lead
     const head = `${src}${aligned(lead)}atrim=${seg[0].toFixed(6)}:${seg[1].toFixed(6)},` +
-      ['asetpts=PTS-STARTPTS', ...rateAudio(seg, { ...own, level: !ramp })].join(',')
+      ['asetpts=PTS-STARTPTS', ...rateAudio(seg, { ...own, level: !ramp }), ...joins(seg, i)].join(',')
     if (!ramp) { parts.push(`${head}[${tag}${i}]`); return }
     const vol = o => (o.mute ? 'volume=0,' : o.gain ? `volume=${o.gain}dB,` : '')
     parts.push(`${head}[${tag}${i}s]`,
@@ -3012,7 +3048,7 @@ async function renderAudio(srcArg, opts, keep, span, meta, out, jobId) {
   const parts = []
   if (meta.hasAudio) {
     const ak = audioKeep(keep, opts.speedAudio, perClip)
-    parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead))
+    parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead, true))
     parts.push(ak.map((_, i) => `[ca${i}]`).join('') + `concat=n=${ak.length}:v=0:a=1[cuta]`)
   }
   const fadeIn = +opts.fadeIn > 0 ? +opts.fadeIn : 0
@@ -3349,7 +3385,7 @@ async function applyEdit(srcArg, opts, onProgress, jobId) {
         parts.push(`${VSRC}trim=${seg[0].toFixed(3)}:${seg[1].toFixed(3)},${ratePts(seg)}[cv${i}]`)
       })
       const ak = meta.hasAudio ? audioKeep(keep, opts.speedAudio, perClip) : []
-      parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead))
+      parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead, true))
       parts.push(keep.map((_, i) => `[cv${i}]`).join('') + `concat=n=${keep.length}:v=1:a=0[cutv]`)
       if (meta.hasAudio) parts.push(ak.map((_, i) => `[ca${i}]`).join('') + `concat=n=${ak.length}:v=0:a=1[cuta]`)
       cutGraph = parts.join(';')
@@ -3645,7 +3681,7 @@ module.exports = {
   frameAt, findOnScreen, boxSamples, previewFrame, frameGutter, audioGraph,
   backdropList, userBackdropDir, musicList, filmstrip,
   toMp4, convert, removeSilence, enhanceAudio, trim, transcribe, burnCaptions, toGif,
-  thumbnail, waveform, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
+  thumbnail, waveform, soundline, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
   probeMeta, probeAudioEnd, readCues, writeCues, cancel, runningJobs, formatList, FFMPEG, flattenAudio, alignArgs,
   sidecarOut, sidecarIn, migrateSidecars,
   setTakesRoot, takeDir, deliverablePath, exportDest, renameTake, readNameNote, writeNameNote, takeName,
