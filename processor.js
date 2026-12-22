@@ -628,7 +628,7 @@ async function hearJoins(srcArg, opts = {}, onProgress, jobId) {
     const words = JSON.parse(fs.readFileSync(own + '.json', 'utf8')).wordTimings || []
     // a word after a silence is given a time inside the silence, so half of each belongs to what follows it
     for (const t of tries) t.said = words.filter(w => w.startTime >= t.a - GAP * 0.55 && w.startTime < t.b + GAP * 0.45).map(w => w.word).join(' ')
-    return { cuts: opts.joins.map((j, n) => Words.heard(tries.filter(t => t.n === n), j.words, j.cut)) }
+    return { cuts: opts.joins.map((j, n) => Words.heard(tries.filter(t => t.n === n), j.words, j.cut, j.ends, j.at)) }
   } finally { for (const x of ['.wav', '.json']) try { fs.unlinkSync(own + x) } catch {} done() }
 }
 
