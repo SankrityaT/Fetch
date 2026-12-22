@@ -7,17 +7,8 @@ const os = require('os')
 // own profile dir. The shared ~/Library/Application Support/Electron profile is
 // used by other dev Electron apps and its GPU/capture state can get poisoned
 app.setPath('userData', path.join(app.getPath('appData'), 'Fetch'))
-// Development only: a whole separate Fetch in a folder of its own (settings, socket and
-// recordings), so working on it never touches the one a person uses
-if (!app.isPackaged && process.env.FETCH_PROFILE) {
-  const own = path.resolve(process.env.FETCH_PROFILE)
-  fs.mkdirSync(path.join(own, 'Movies'), { recursive: true })
-  app.setPath('userData', own); app.setPath('videos', path.join(own, 'Movies'))
-  // and never asks for the installed app's key: that is a Keychain prompt on somebody's screen
-  app.setName('Fetch Dev'); app.commandLine.appendSwitch('use-mock-keychain')
-  process.env.FETCH_CHAT_DIR = own
-  process.env.FETCH_SOCKET = path.join(own, 'agent.sock')
-}
+// Run from source it is a separate Fetch altogether, and never asks for the installed one's key
+require('./ui/dev-profile')(app)
 
 // Window enumeration helper. Module scope on purpose: both the whenReady IPC handlers
 // and native-start (registered at module level) need it. Declaring it inside whenReady

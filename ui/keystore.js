@@ -40,7 +40,10 @@ const sec = args => new Promise((resolve, reject) => {
     resolve(String(stdout).trim())
   })
 })
-const legacy = service => ({
+// A Fetch run from source (ui/dev-profile.js) has no business with either end of this: it
+// would move the installed app's key into its own folder and delete the original.
+const nothing = { async get() { return null }, async set() { throw new Error('keychain') }, async clear() {} }
+const legacy = service => (process.env.FETCH_PROFILE ? nothing : {
   async get() {
     try { return (await sec(['find-generic-password', '-a', ACCOUNT, '-s', service, '-w'])) || null }
     catch { return null }
