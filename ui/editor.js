@@ -234,6 +234,11 @@ const EDITOR_HTML = `
             ${ico('plus', 'icon-sm')} Zoom at the playhead</button>
         </div>
 
+        <div id="hideBox"><div class="insp-sec">Private things</div>
+          <input class="input input-sm" id="hideWords" placeholder="Names to hide too, with commas" aria-label="Names or words to hide too">
+          <button class="btn btn-sm btn-block insp-after" id="hideFind">${ico('magic-wand', 'icon-sm')} Find and hide them</button>
+          <p class="micro dimmer insp-hint">Reads the whole recording on this Mac for email addresses, phone numbers, cards, keys and passwords.</p>
+        </div>
         <div><div class="insp-sec">Marks</div>
           <div class="chips mark-add" id="markAdd">
             <button class="chip" data-kind="redact" data-tip="Destroys the area, for anything private">Redact</button>
@@ -757,7 +762,7 @@ function applyShotMode() {
   const look = document.querySelector('#inspTabs button[data-tab="look"]')
   if (look) look.click()
   // a zoom is a move, and a move needs two moments. Framing a still is the Crop tab.
-  const zooms = $('focusZooms'); if (zooms) zooms.hidden = true
+  for (const n of ['focusZooms', 'hideBox']) if ($(n)) $(n).hidden = true
   const timing = $('objTiming'); if (timing) timing.hidden = true
   const txtTiming = $('txtTiming'); if (txtTiming) txtTiming.hidden = true
   const hint = $('markHint')
@@ -1875,7 +1880,21 @@ function followSaid() {
   said.on = i; const n = i < 0 ? null : box.querySelector(`.said-w[data-i="${i}"]`); if (!n) return
   n.dataset.now = ''; if ($('edVideo') && !$('edVideo').paused) { const y = n.offsetTop - box.offsetTop; if (y < box.scrollTop + 8 || y > box.scrollTop + box.clientHeight - 40) box.scrollTop = y - box.clientHeight / 3 }
 }
+// Everything private that shows anywhere in the recording, each under a redaction of its own
+async function hidePrivate() {
+  const b = $('hideFind'), src = ed.src, was = b.innerHTML, words = $('hideWords').value.split(',').map(s => s.trim()).filter(Boolean)
+  b.disabled = true; b.textContent = 'Reading the recording'
+  const r = await runJob({ op: 'private', src, opts: { crop: ed.crop || null, words } }, 'Find private things')
+  b.disabled = false; b.innerHTML = was
+  if (!r || ed.src !== src) return
+  const P = require('./ui/private'), add = P.fresh(r.marks, ed.marks)
+  if (!add.length) return toast(r.marks.length ? 'Everything it found is hidden already' : 'Nothing private was found. Look it over yourself before you share it.', 'ok')
+  for (const m of add) ed.marks = [...(ed.marks || []), { id: mintObjId('marks', 'M'), ...TrackEdit.blankMark('redact', { start: m.start, end: m.end }), x: m.x, y: m.y, w: m.w, h: m.h }]
+  ed.marks.sort((a, b) => a.start - b.start); afterEdit(); paintOverlays()
+  toast(`Hid ${escHtml(P.said(add))}. Look it over before you share it.`, 'ok')
+}
 function wireSaid() {
+  $('hideFind').onclick = hidePrivate
   const box = $('saidText')
   box.onpointerdown = heardSaid; box.onfocus = heardSaid
   box.onclick = e => { const n = e.target.closest('.said-w'); if (!n || saidPicked()) return

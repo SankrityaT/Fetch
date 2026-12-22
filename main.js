@@ -2342,6 +2342,7 @@ ipcMain.handle('edit-job', async (e, payload) => {
         case 'thumb':      result = await proc.thumbnail(payload.src, payload.atSec, onP, id); break
         case 'waveform':   result = await proc.waveform(payload.src, o, onP, id); break
       case 'soundline':  result = await proc.soundline(payload.src, o, onP, id); break
+      case 'private':    result = await proc.findPrivate(payload.src, o, onP, id); break
       case 'filmstrip':  result = await proc.filmstrip(payload.src, o, onP, id); break
         case 'export':     result = await require('./ui/render-host').exportEdit(payload.src, o, onP, id); break
         // A shot is drawn from the same plan an export is, and lands where an export

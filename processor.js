@@ -1446,6 +1446,45 @@ async function boxSamples(srcArg, box, start, end, crop = null, fps = 10) {
   } finally { done() }
 }
 
+// ---- private things, over the whole take ---------------------------------
+// Two passes. A tiny grey copy, four a second, says when the picture changed at all; then one
+// frame is read, on this Mac, for each stretch that stayed the same, and one a second where it
+// keeps moving. ui/private.js turns what was read into redactions.
+async function findPrivate(srcArg, opts = {}, onProgress, jobId) {
+  const Private = require('./ui/private')
+  const { src, meta, done } = await ensureSeekable(srcArg, jobId)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-private-'))
+  try {
+    const dur = meta.duration || 0; if (!dur || !meta.width) return { marks: [], read: 0 }
+    const c = opts.crop && opts.crop.w > 0 && opts.crop.h > 0 ? opts.crop : null, crop = c ? `crop=iw*${c.w}:ih*${c.h}:iw*${c.x}:ih*${c.y},` : ''
+    const W = 160, H = 100, FPS = 4, size = W * H, changed = [0]
+    let last = null, held = Buffer.alloc(0), n = 0
+    await new Promise((resolve, reject) => {
+      const p = spawn(FFMPEG, ['-v', 'error', '-i', src, '-vf', `fps=${FPS},${crop}scale=${W}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-']); register(jobId, p)
+      p.stdout.on('data', d => { held = Buffer.concat([held, d])
+        while (held.length >= size) { const now = Buffer.from(held.subarray(0, size)); held = held.subarray(size)
+          if (last) { let diff = 0; for (let i = 0; i < size; i++) if (Math.abs(now[i] - last[i]) > 14) diff++; if (diff > 6) changed.push(n / FPS) }
+          last = now; n++ } })
+      p.on('error', e => { unregister(jobId, p); reject(e) }); p.on('close', code => { unregister(jobId, p); code ? reject(new Error('the recording could not be looked through')) : resolve() })
+    })
+    if (onProgress) onProgress(0.1)
+    // stretches that start at a change, none shorter than a second and none longer than six
+    const spans = []
+    for (const t of [...changed, dur]) { const s = spans[spans.length - 1]; if (!s) { spans.push([t, dur]); continue } if (t - s[0] >= 1 || t === dur) { s[1] = t; if (t < dur - 0.1) spans.push([t, dur]) } }
+    const all = spans.flatMap(([a, b]) => { const k = Math.max(1, Math.ceil((b - a) / 6)); return Array.from({ length: k }, (_, i) => [a + (b - a) * i / k, a + (b - a) * (i + 1) / k]) })
+    const frames = new Array(all.length); let at = 0, got = 0
+    const one = async () => { while (at < all.length) { const i = at++, [a, b] = all[i]
+      // the end of a stretch is the picture it settled into; a change at its very edge is the next one's
+      const t = Math.max(0, Math.min(dur - 0.05, b - Math.min(0.2, (b - a) / 3))), file = path.join(dir, `${i}.jpg`)
+      await run(FFMPEG, ['-y', '-v', 'error', '-ss', t.toFixed(3), '-i', src, '-frames:v', '1', '-vf', `${crop}scale='min(1920,iw)':-2`, '-q:v', '2', file], null, jobId)
+      const raw = fs.existsSync(file) ? JSON.parse(await runOut(elementsBin(), [file])) : { texts: [] }
+      frames[i] = { at: t, from: Math.max(0, a - 0.25), to: Math.min(dur, b + 0.05), texts: raw.texts || [] }; try { fs.unlinkSync(file) } catch {}
+      if (onProgress) onProgress(0.1 + 0.9 * ++got / all.length) } }
+    await Promise.all([one(), one()])
+    return { marks: Private.marks(frames, { words: opts.words || [] }), read: all.length }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); done() }
+}
+
 // ---- filmstrip for the timeline's video lane ---------------------------
 // One tiled PNG of evenly spaced frames, cached next to the clip so the timeline
 // does not re-render it on every open.
@@ -3681,7 +3720,7 @@ module.exports = {
   frameAt, findOnScreen, boxSamples, previewFrame, frameGutter, audioGraph,
   backdropList, userBackdropDir, musicList, filmstrip,
   toMp4, convert, removeSilence, enhanceAudio, trim, transcribe, burnCaptions, toGif,
-  thumbnail, waveform, soundline, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
+  thumbnail, waveform, soundline, findPrivate, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
   probeMeta, probeAudioEnd, readCues, writeCues, cancel, runningJobs, formatList, FFMPEG, flattenAudio, alignArgs,
   sidecarOut, sidecarIn, migrateSidecars,
   setTakesRoot, takeDir, deliverablePath, exportDest, renameTake, readNameNote, writeNameNote, takeName,
