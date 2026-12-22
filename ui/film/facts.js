@@ -38,9 +38,9 @@ function lines(film) {
   })
 }
 // Moves when a line does, or what it is said beside
-const key = film => crypto.createHash('sha1').update(JSON.stringify(lines(film))).digest('hex').slice(0, 12)
+const key = film => crypto.createHash('sha1').update(JSON.stringify([2, lines(film)])).digest('hex').slice(0, 12)
 
-const READER = `You check the claims in a short film about a product before it is published in the owner's name. You did not write it and you owe it nothing. You are given the lines, and the evidence: the text of the product's own screens and pages, and what the owner said. Judge from that alone. Use no tools.
+const READER = `You check the claims in a short film about a product before it is published in the owner's name. You did not write it and you owe it nothing. You are given the lines, and the evidence: the text of the product's own screens and pages, what the owner said, and pictures of the film itself. Judge from that alone. Use no tools.
 
 For each line decide which it is:
 - true: a careful reader who then used the product would find it exactly so. A line that claims nothing, an invitation, a mood, a name, an instruction that works, is true.
@@ -54,12 +54,13 @@ Be strict about these, because they are how good lines go wrong:
 - Numbers, names, prices, platforms, people.
 - Two lines side by side that together say more than either.
 Where what the owner said and what the screen shows differ, the screen is right about what the product does today. Where only the owner said it and no screen touches it, it counts as evidence.
+The pictures are the film, and the artwork and screens in them are the product's own. A line that only says what is to be seen in the picture beside it, what is there, how many, what colour, is judged by the picture: look and count. If the film says a wrong thing on purpose and then corrects it in view, read the lines together and judge what a viewer is left believing. Words in a picture that are too small to make out prove nothing either way.
 Do not judge style, and do not fault a line for leaving things out unless leaving it out misleads.
 
 Answer with a JSON array and nothing else, one entry for each line, in order: {"n": the line's number, "verdict": "true" | "stretch" | "unseen", "why": one short plain sentence naming what the evidence shows, "say": for a line that is not true, the nearest line that is exactly true, no longer than the original}.`
 
 /** What the reader is handed. */
-function ask(film, dir) {
+function ask(film, dir, pages = []) {
   const parts = (film.pieces || []).map(p => ({ name: p.name, at: p.at || undefined, says: tidy(words((load(p.file, null) || {}).html), 700) })).filter(p => p.says)
   return `THE PRODUCT: ${film.product.name || 'unnamed'}. ${tidy(film.product.about, 400)}
 
@@ -73,7 +74,11 @@ THE PRODUCT'S PAGES, as text:
 ${load(file(dir), []).map(p => `[${p.url}] ${p.text}`).join('\n').slice(0, 26000) || 'none kept'}
 
 THE LINES, in the order they are seen, each with the screens beside it:
-${lines(film).map((l, i) => `${i + 1}. "${l.line}"${l.shows.length ? ` (with ${l.shows.join(', ')})` : ''}`).join('\n')}`
+${lines(film).map((l, i) => `${i + 1}. "${l.line}"${l.shows.length ? ` (with ${l.shows.join(', ')})` : ''}`).join('\n')}${pages.length ? `
+
+THE PICTURES, one row for each scene, four moments of it from left to right:
+${pages.map((p, i) => `Picture ${i + 1}, from the top: ${p.scenes.join(', ')}`).join('\n')}
+The lines belong to these scenes, in order: ${lines(film).map((l, i) => `${i + 1} is ${l.scene}`).join(', ')}.` : ''}`
 }
 
 /** The lines it would not put its name to, or null when it gave no usable answer. */

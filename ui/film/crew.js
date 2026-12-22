@@ -117,15 +117,20 @@ function run(id, prompt, { quiet = false, attachments = [] } = {}) {
   })
 }
 /** One reading by somebody with no part in it: a thread of its own, no tools, and nothing kept. */
-function readCold(id, film) {
-  const p = pick(); if (!p || turn || chat.busy()) return Promise.resolve(null)
+async function readCold(id, film) {
+  const p = pick(); if (!p || turn || chat.busy()) return null
   turn = { id, at: Date.now(), said: '', line: 'Checking every line against the product', work: [], quiet: true }
   send(id)
+  const mine = turn
+  // it reads the words and looks at the film: half of what a line can say is about a picture
+  const pages = await require('./motion/film').pages(film, Store.dirOf(id)).catch(() => [])
+  if (turn !== mine) return null
+  if (mine.stopped) { turn = null; send(id); throw Object.assign(new Error('Stopped.'), { stopped: true }) }
   return new Promise((ok, no) => {
-    const mine = turn, end = (fn, v) => { if (turn === mine) turn = null; send(id); fn(v) }
+    const end = (fn, v) => { if (turn === mine) turn = null; send(id); fn(v) }
     let text = ''
     try {
-      chat.send({ ...p, thread: { sessions: { claude: null, codex: null }, allowed: [], system: Facts.READER, save: () => {} }, prompt: Facts.ask(film, Store.dirOf(id)) }, ev => {
+      chat.send({ ...p, thread: { sessions: { claude: null, codex: null }, allowed: [], system: Facts.READER, save: () => {} }, prompt: Facts.ask(film, Store.dirOf(id), pages), attachments: pages.map(p => p.file) }, ev => {
         if (ev.kind === 'text') text = ev.text
         if (ev.kind === 'done') return ev.cancelled ? end(no, Object.assign(new Error('Stopped.'), { stopped: true })) : end(ok, ev.ok ? Facts.answer(film, text) : null)
       })
@@ -163,6 +168,6 @@ const write = (id, ask) => { note(id, { who: 'you', text: ask })
   return run(id, `Write this film. What the person asked for:\n${ask}\n\n${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, write the scenes for the person to film themselves (by "you"), and say that an address would let Fetch film it.'} Name the film with film_set, a few words a person would recognise it by. Write the script, then stop.`) }
 const ask = (id, text, { scene = null, attachments = [] } = {}) => { note(id, { who: 'you', text, scene }); return held(id, run(id, `${scene ? `About scene ${scene}. ` : ''}${text}`, { attachments })) }
 const mend = (id, failed) => run(id, `The set could not do these steps. Mend the script so it can, changing as little as possible, then stop. Fetch shoots again by itself.\n${JSON.stringify(failed)}`, { quiet: true })
-function stop(id) { if (turn && (!id || turn.id === id)) { chat.cancel(); return true } return false }
+function stop(id) { if (turn && (!id || turn.id === id)) { turn.stopped = true; chat.cancel(); return true } return false }
 
 module.exports = { setUp, ready, pick, write, ask, mend, stop, talk, said, state, busy: id => !!turn && (!id || turn.id === id), send, TOOLS, DOCTRINE }

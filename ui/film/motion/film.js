@@ -57,6 +57,20 @@ async function sheet(film, dir, { scenes = null, joins = false } = {}) {
   return { image: out, seconds: r.plan.seconds, rows: shown.map(s => ({ scene: s.id, starts: +s.start.toFixed(2), seconds: +s.dur.toFixed(2), enter: s.enter })), per_row: per, notes: r.notes }
 }
 
+/**
+ * The film as somebody who only reads would need to see it: four moments of every scene, one
+ * scene to a row, four rows to a picture so that a face and a small word both survive.
+ */
+async function pages(film, dir) {
+  const d = path.join(dir, 'motion'), PER = 4, tall = film.aspect === '9:16', shown = film.scenes.filter(s => s.motion)
+  fs.mkdirSync(d, { recursive: true })
+  for (const x of fs.readdirSync(d)) if (/^page-.*\.jpg$/.test(x)) { try { fs.unlinkSync(path.join(d, x)) } catch {} }
+  const r = await Render.look(build(film), p => p.shots.flatMap(s => [0.2, 0.45, 0.7, 0.93].map(k => s.start + s.dur * k)), { width: tall ? 250 : 480, check: false }), out = []
+  const rows = Math.max(4, Math.ceil(shown.length / 8))
+  for (let i = 0; i < shown.length; i += rows) out.push({ scenes: shown.slice(i, i + rows).map(s => s.id), file: await grid(r.pics.slice(i * PER, (i + rows) * PER), PER, path.join(d, `page-${i}.jpg`), d) })
+  return out
+}
+
 /** One still for each scene, at the moment it is most itself, for the page to show. */
 async function stills(film, dir) {
   const d = path.join(dir, 'motion'); fs.mkdirSync(d, { recursive: true })
@@ -88,4 +102,4 @@ async function make(film, dir, out, { on = () => {} } = {}) {
   return { file: out, seconds: r.plan.seconds, spans: r.plan.shots.map(s => ({ id: s.id, start: s.start, end: s.start + s.dur })), drew: r.drew, keys, notes: bad }
 }
 
-module.exports = { build, sheet, stills, make, segment, fill, stop: Render.stop }
+module.exports = { build, sheet, pages, stills, make, segment, fill, stop: Render.stop }

@@ -34,6 +34,11 @@ ok('a part brings the typefaces it is set in and no others', () => {
   const got = Lift.facesFor([face('Inter', 400, 'U+0000-00FF'), face('Inter', 400, 'U+0400-04FF'), face('Inter', 700, 'U+0000-00FF'), face('Lobster', 400)], ['Inter, sans-serif|600|normal'], [72, 105])
   assert.equal(got.length, 1); assert.equal(got[0].weight, '700')
 })
+ok('the reader is told which pictures are which scene, and a changed line is read again', () => {
+  const Facts = require('../ui/film/facts'), f = film(shot(), shot({ words: { line: 'Three lamps' } })), q = Facts.ask(f, '/nowhere', [{ scenes: ['S1', 'S2'], file: 'x.jpg' }])
+  assert.match(q, /Picture 1, from the top: S1, S2/); assert.match(q, /2 is S2/); assert.doesNotMatch(Facts.ask(f, '/nowhere'), /PICTURES/)
+  assert.notEqual(Facts.key(f), Facts.key(Doc.write(f, [{ id: 'S2', words: { line: 'Two lamps' } }]).film))
+})
 ok('a claim is held to what the product shows, and to whole answers only', () => {
   const Facts = require('../ui/film/facts'), fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'facts-'))
   const piece = require('path').join(dir, 'changed.json'); fs.writeFileSync(piece, JSON.stringify({ html: '<div style="background:url(&quot;data:image/svg+xml,&lt;svg><path d=1/>&lt;/svg>&quot;)">Stopped before booking</div><button>Ask me again</button>' }))

@@ -238,6 +238,25 @@
       /** Arrive from these values to how it is laid out. */
       from: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.7, p[k], undefined, k === 'opacity' && !o.ease && HOUSE !== 'linear' ? 'settle' : o.ease, true) }),
       set: (q, p, t = 0) => each(q, { at: t }, (el, a) => { for (const k in p) lay(el, k, a, 0, p[k], p[k], 'linear', t <= 0) }),
+      /** One state of a part becoming the next: the box grows from the first to the second and what is in it crosses over. */
+      turn: (qa, qb, o = {}) => { const a = one(qa), b = one(qb); if (!a || !b) return s
+        const t0 = o.at || 0, d = o.dur ?? 0.55, e = ease(o.ease || 'glide'), za = +getComputedStyle(a).zIndex || 0
+        const RIM = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'], round = n => RIM.map(k => parseFloat(getComputedStyle(n)[k]) || 0)
+        const box = q => { const l = [q, ...q.querySelectorAll('*')].filter(n => n.offsetWidth && solidity(getComputedStyle(n).backgroundColor) > 0.8); return l.sort((x, y) => y.offsetWidth * y.offsetHeight - x.offsetWidth * x.offsetHeight)[0] || q.querySelector('.piece') || q }
+        const A = box(a), B = box(b), ra = round(A), rb = round(B)
+        if (getComputedStyle(b).position === 'static') b.style.position = 'relative'
+        b.style.zIndex = za + 1
+        ;(shot.turns = shot.turns || []).push({ a, b, t0, t1: t0 + d })
+        // the edge of the box as it is now, said in the element's own measure, with room for its shadow at either end
+        const hold = (el, m, r, air) => { const w = el.getBoundingClientRect(), k = (el.offsetWidth && w.width / el.offsetWidth) || 1, z = v => (v / k).toFixed(2)
+          el.style.clipPath = `inset(${z(m.t - w.top - air)}px ${z(w.right - m.r - air)}px ${z(w.bottom - m.b - air)}px ${z(m.l - w.left - air)}px round ${r.map(v => v.toFixed(1) + 'px').join(' ')})` }
+        shot.fx.push(t => {
+          b.style.opacity = t < t0 ? 0 : t >= t0 + d ? '' : clamp((t - t0) / (d * 0.5)); a.style.visibility = t >= t0 + d ? 'hidden' : ''
+          if (t < t0 || t >= t0 + d) { a.style.clipPath = b.style.clipPath = ''; return }
+          const p = e(clamp((t - t0) / d)), x = A.getBoundingClientRect(), y = B.getBoundingClientRect(), air = 90 * Math.pow(Math.abs(2 * clamp(p) - 1), 6)
+          const m = { l: mix(x.left, y.left, p), r: mix(x.right, y.right, p), t: mix(x.top, y.top, p), b: mix(x.bottom, y.bottom, p) }, r = ra.map((v, i) => mix(v, rb[i], p))
+          hold(a, m, r, air); hold(b, m, r, air) })
+        return s },
       /** A line arriving word by word: blur, rise, lift, ink, slam, pop, swing, cut, wipe, grow, stamp, tumble, slide. */
       words: (q, o = {}) => { const w = WORDS[o.style] || WORDS.blur
         for (const el of all(q)) { const l = split(el, o.by || 'words'); if (w.mask) for (const x of l) if (!x.parentNode.classList.contains('fx-mask')) { const m = document.createElement('span'); m.className = 'fx-mask'; x.replaceWith(m); m.append(x) }
@@ -609,6 +628,11 @@
         else if (up[i] < need) said.set(l, { shot: s.id, say: `"${words.slice(0, 48)}" can be read for ${up[i].toFixed(1)}s and takes ${need.toFixed(1)}s.` })
         if (z < Math.min(W, H) * 0.026 && s.fxsize !== 0) said.set('z' + i + s.id, { shot: s.id, say: `"${words.slice(0, 40)}" is ${Math.round(z)}px tall, too small to read on a phone.` }) })
       for (const say of framing(s, read)) said.set(say, { shot: s.id, say })
+      // one state of the product swapped for the next between two frames, where everything else in the film glides
+      if (HOUSE !== 'snap' && (!film.step || film.step >= FPS)) { const at1 = v => [...s.tracks].filter(([el, m]) => el.querySelector && el.querySelector('.piece') && m.has('opacity') && m.get('opacity').segs.some(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v)).map(([el, m]) => [el, m.get('opacity').segs.find(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v).t0]), off = at1(0)
+        for (const [el, t] of at1(1)) { const was = off.find(([o, u]) => o !== el && Math.abs(u - t) < 0.06); if (!was) continue
+          seek(s.start + t + 0.05); const big = n => { const l = [...n.querySelectorAll('.piece *')].map(x => x.getBoundingClientRect()).filter(r => r.width); return l.length ? Math.max(...l.map(r => r.height)) : 0 }
+          if (Math.abs(big(el) - big(was[0])) > H * 0.02) said.set('swap' + s.id + t, { shot: s.id, say: `The product jumps from one state to the next in a single frame at ${t.toFixed(1)}s. Let it grow: s.turn('the first', 'the second', { at }).` }) } }
       // a stretch where nothing at all happens
       let quiet = 0, worst = 0
       for (let t = 0; t < s.dur; t += 0.2) { quiet = travel(s.start + t, 0.1) < 0.4 && !s.fx.length ? quiet + 0.2 : 0; worst = Math.max(worst, quiet) }
