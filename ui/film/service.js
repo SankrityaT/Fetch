@@ -32,7 +32,7 @@ Store.onChange(f => tell(f.id))
 function view(id) {
   const film = Store.get(id), dir = Store.dirOf(id)
   const scenes = film.scenes.map(s => ({ ...s, state: Doc.stateOf(s, film), seconds: Doc.secondsOf(s, film), stepsSaid: s.steps.map(Doc.sayStep), voiced: Voice.current(film, s), part: partOf(film, s, dir) }))
-  return { ...film, scenes, dir, seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), busy: jobs.get(id) || null, claims: Facts.open(film), undo: Store.canUndo(id),
+  return { ...film, scenes, dir, seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), busy: jobs.get(id) || null, claims: Facts.open(film), unread: Facts.unread(film), undo: Store.canUndo(id),
     fresh: !!(film.cut && film.cut.key === Doc.cutKey(film) && fs.existsSync(film.cut.file)) }
 }
 function partOf(film, s, dir) { const p = Cut.partOf(film, s, dir); return fs.existsSync(p) ? p : null }

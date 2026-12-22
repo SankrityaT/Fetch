@@ -62,7 +62,8 @@ function note(id, m) {
   try { fs.writeFileSync(file(id, 'talk.json'), JSON.stringify(list)) } catch {}
   send(id)
 }
-const send = id => deps.send && deps.send('film-talk', { id, talk: talk(id), live: turn && turn.id === id ? { line: turn.line, said: turn.said, at: turn.at } : null })
+// a reading that gives way is said as such, so the page never closes the chat for it
+const send = id => deps.send && deps.send('film-talk', { id, talk: talk(id), reading: !!(turn && turn.id === id && turn.yields), live: turn && turn.id === id && !turn.yields ? { line: turn.line, said: turn.said, at: turn.at } : null })
 
 function pick() {
   const p = deps.pick && deps.pick()
@@ -83,13 +84,20 @@ const DOING = {
 function state(id) {
   const f = Store.get(id)
   if (f.kind === 'launch') return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font, character: f.product.character || undefined }, audience: f.brief.audience || undefined, direction: f.direction || 'none yet', meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
-    parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}`), scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes, not_exactly_true: Facts.open(f) })
+    parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}`), scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes, not_exactly_true: Facts.open(f), typed_by_the_person: Facts.theirs(f) })
   return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about }, meant_seconds: f.brief.seconds, audience: f.brief.audience || undefined, aspect: f.aspect, voice: f.voice.kind,
     seconds_now: Doc.totalSeconds(f), scenes: f.scenes.map(s => ({ id: s.id, kind: s.kind, title: s.title, say: s.say, state: Doc.stateOf(s, f), ...(s.take && s.take.failed ? { failed: s.take.failed } : {}) })), notes: f.notes })
 }
 
+/** A reading nobody asked for makes room the moment somebody asks for something. */
+async function clear() {
+  const t = turn; if (!t || !t.yields) return
+  t.stopped = true; if (t.sent) chat.cancel()
+  for (let i = 0; i < 100 && turn === t; i++) await new Promise(r => setTimeout(r, 100))
+}
 /** One turn. Resolves when the crew has finished, with what it said. */
-function run(id, prompt, { quiet = false, attachments = [] } = {}) {
+async function run(id, prompt, { quiet = false, attachments = [] } = {}) {
+  await clear()
   const p = pick()
   if (!p) return Promise.reject(new Error('No agent is on this Mac yet. Install Claude Code or Codex, or write the script yourself.'))
   if (turn || chat.busy()) return Promise.reject(new Error('The agent is busy with something else. Wait for it, or stop it.'))
@@ -117,9 +125,9 @@ function run(id, prompt, { quiet = false, attachments = [] } = {}) {
   })
 }
 /** One reading by somebody with no part in it: a thread of its own, no tools, and nothing kept. */
-async function readCold(id, film) {
+async function readCold(id, film, { yields = false } = {}) {
   const p = pick(); if (!p || turn || chat.busy()) return null
-  turn = { id, at: Date.now(), said: '', line: 'Checking every line against the product', work: [], quiet: true }
+  turn = { id, at: Date.now(), said: '', line: 'Checking every line against the product', work: [], quiet: true, yields }
   send(id)
   const mine = turn
   // it reads the words and looks at the film: half of what a line can say is about a picture
@@ -129,6 +137,7 @@ async function readCold(id, film) {
   return new Promise((ok, no) => {
     const end = (fn, v) => { if (turn === mine) turn = null; send(id); fn(v) }
     let text = ''
+    mine.sent = true
     try {
       chat.send({ ...p, thread: { sessions: { claude: null, codex: null }, allowed: [], system: Facts.READER, save: () => {} }, prompt: Facts.ask(film, Store.dirOf(id), pages), attachments: pages.map(p => p.file) }, ev => {
         if (ev.kind === 'text') text = ev.text
@@ -147,9 +156,32 @@ async function claims(id) {
     if (f.kind !== 'launch' || !Facts.lines(f).length || (f.claims && f.claims.key === key)) return
     const open = await readCold(id, f); if (!open) return
     Store.change(id, x => ({ ...x, claims: { key, open, at: Date.now() } }), { quiet: true, why: 'read' })
-    if (!open.length || again) return
-    await run(id, Facts.tell(open))
+    // a line the person typed is theirs to change: it is shown to them, not rewritten behind them
+    const own = Facts.theirs(Store.get(id)), mine = open.filter(o => !own[o.scene]); if (!mine.length || again) return
+    await run(id, Facts.tell(mine))
   }
+}
+/**
+ * The same reading when the person changed the words. It only reads: what it doubts is said
+ * beside the film. Answers true once the lines as they stand have been read.
+ */
+async function check(id) {
+  for (let i = 0; i < 2; i++) {
+    const f = Store.get(id), key = Facts.key(f); if (!Facts.unread(f)) return true
+    const open = await readCold(id, f, { yields: true }).catch(() => null); if (!open) return false
+    if (Facts.key(Store.get(id)) !== key) continue          // changed again while it was being read
+    Store.change(id, x => ({ ...x, claims: { key, open, at: Date.now() } }), { quiet: true, why: 'read' })
+  }
+  return !Facts.unread(Store.get(id))
+}
+// Once they have stopped typing, and only when the crew has nothing better to do
+const due = new Map()
+function soon(id, ms = 6000) {
+  clearTimeout(due.get(id))
+  due.set(id, setTimeout(() => { due.delete(id)
+    try { if (!ready() || !Facts.unread(Store.get(id))) return } catch { return }
+    if (turn || chat.busy()) return soon(id, 15000)
+    check(id).catch(e => console.error('[film] check:', e.message)) }, ms))
 }
 const held = async (id, going) => { const r = await going; try { await claims(id) } catch (e) { if (!e.stopped) console.error('[film] claims:', e.message) } return r }
 
@@ -170,4 +202,4 @@ const ask = (id, text, { scene = null, attachments = [] } = {}) => { note(id, { 
 const mend = (id, failed) => run(id, `The set could not do these steps. Mend the script so it can, changing as little as possible, then stop. Fetch shoots again by itself.\n${JSON.stringify(failed)}`, { quiet: true })
 function stop(id) { if (turn && (!id || turn.id === id)) { turn.stopped = true; chat.cancel(); return true } return false }
 
-module.exports = { setUp, ready, pick, write, ask, mend, stop, talk, said, state, busy: id => !!turn && (!id || turn.id === id), send, TOOLS, DOCTRINE }
+module.exports = { check, soon, setUp, ready, pick, write, ask, mend, stop, talk, said, state, busy: id => !!turn && (!id || turn.id === id), send, TOOLS, DOCTRINE }

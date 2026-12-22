@@ -39,14 +39,21 @@ ok('the reader is told which pictures are which scene, and a changed line is rea
   assert.match(q, /Picture 1, from the top: S1, S2/); assert.match(q, /2 is S2/); assert.doesNotMatch(Facts.ask(f, '/nowhere'), /PICTURES/)
   assert.notEqual(Facts.key(f), Facts.key(Doc.write(f, [{ id: 'S2', words: { line: 'Two lamps' } }]).film))
 })
+ok('words the person typed are known as theirs until they say something else, and are read again', () => {
+  const Facts = require('../ui/film/facts'), f = film(shot(), shot()), one = [{ id: 'S1', words: { line: 'It never sleeps' } }], g = Facts.typed(Doc.write(f, one).film, one)
+  assert.deepEqual(Facts.theirs(g), { S1: { line: 'It never sleeps' } }); assert.deepEqual(Facts.theirs(Doc.normalize(JSON.parse(JSON.stringify(g)))), Facts.theirs(g))
+  const read = { ...f, claims: { key: Facts.key(f), open: [] } }; assert.ok(Facts.unread(f)); assert.ok(!Facts.unread(read)); assert.ok(Facts.unread({ ...g, claims: read.claims }))
+  assert.deepEqual(Facts.theirs(Doc.write(g, [{ id: 'S1', words: { line: 'It rests' } }]).film), {})
+  assert.ok(!Facts.unread(Doc.blank({ kind: 'launch' })))
+})
 ok('a claim is held to what the product shows, and to whole answers only', () => {
   const Facts = require('../ui/film/facts'), fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'facts-'))
-  const piece = require('path').join(dir, 'changed.json'); fs.writeFileSync(piece, JSON.stringify({ html: '<div style="background:url(&quot;data:image/svg+xml,&lt;svg><path d=1/>&lt;/svg>&quot;)">Stopped before booking</div><button>Ask me again</button>' }))
+  const piece = require('path').join(dir, 'changed.json'); fs.writeFileSync(piece, JSON.stringify({ html: '<div style="background:url(&quot;data:image/svg+xml,&lt;svg><path d=1/>&lt;/svg>&quot;)">Paused before sending</div><button>Look it over</button>' }))
   Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'It asks &amp; waits' }); Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'Newer words' })
   const f = { product: { name: 'Marlow', about: '' }, brief: { ask: 'It stops.' }, pieces: [{ name: 'changed', file: piece }], scenes: [
     { id: 'S1', motion: { html: '<div>{{line}}</div><piece name=\'changed\'></piece>', words: { line: 'If the page changes, it *stops* and asks again.' } } }, { id: 'S2', motion: { html: '<div>Now on the Mac</div>', words: {} } }] }
   assert.deepEqual(Facts.lines(f).map(l => [l.scene, l.line, l.shows]), [['S1', 'If the page changes, it stops and asks again.', ['changed']], ['S2', 'Now on the Mac', []]])
-  const said = Facts.ask(f, dir); assert.match(said, /\[changed\] Stopped before booking Ask me again/); assert.match(said, /Newer words/); assert.ok(!/asks & waits/.test(said))
+  const said = Facts.ask(f, dir); assert.match(said, /\[changed\] Paused before sending Look it over/); assert.match(said, /Newer words/); assert.ok(!/asks & waits/.test(said))
   const got = Facts.answer(f, 'Here: [{"n":1,"verdict":"stretch","why":"The card offers a button.","say":"If the page changes, it stops."},{"n":2,"verdict":"true","why":""}]')
   assert.equal(got.length, 1); assert.equal(got[0].scene, 'S1')
   assert.equal(Facts.answer(f, '[{"n":1,"verdict":"true"}]'), null)                 // the second line was never read

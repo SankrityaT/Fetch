@@ -15,7 +15,7 @@
   const url = (f, v) => (f ? `${pathToFileURL(f).href}${v ? `?v=${v}` : ''}` : '')
   const say = (m, k, ms) => toast(esc(m), k, ms)
 
-  const st = { list: [], id: null, film: null, at: null, showing: 'scene', talk: [], live: null, crew: null, voices: null, peek: null, playing: false }
+  const st = { list: [], id: null, film: null, at: null, showing: 'scene', talk: [], live: null, reading: false, crew: null, voices: null, peek: null, playing: false }
   const scene = () => st.film && st.film.scenes.find(s => s.id === st.at)
   const SHAPES = { '16:9': ['Wide', 16 / 9], '1:1': ['Square', 1], '9:16': ['Tall', 9 / 16] }
   const SHOTS = [['wide', 'Wide'], ['push', 'Move in'], ['close', 'Close'], ['proof', 'Lift out']]
@@ -134,7 +134,7 @@
   async function open(id) {
     if ($id('homeWrite')) $id('homeWrite').blur()
     window.side.opened(id)
-    if (st.id !== id) { Object.assign(st, { id, film: null, at: null, showing: 'scene', talk: [], live: null, peek: null }); $id('filmMount').innerHTML = '' }
+    if (st.id !== id) { Object.assign(st, { id, film: null, at: null, showing: 'scene', talk: [], live: null, reading: false, peek: null }); $id('filmMount').innerHTML = '' }
     show('film')
     const f = await act('get')
     if (!f) return show('films')
@@ -526,14 +526,14 @@
   function paintTalk() {
     const el = $id('talk'), f = st.film, l = st.live
     const notes = f.busy || l ? [] : [...doubts(f), ...(f.fresh ? f.notes.filter(n => n.level !== 'info') : [])]
-    const sig = JSON.stringify([st.talk.length, l, notes, !!st.crew])
+    const sig = JSON.stringify([st.talk.length, l, st.reading, notes, !!st.crew])
     $id('talkAsk').hidden = !st.crew
     if (el.sig === sig) return
     el.sig = sig
     const spent = ms => { const s = Math.max(1, Math.round((ms || 0) / 1000)); return s < 90 ? `${s}s` : `${Math.round(s / 60)} min` }
     const worked = m => (m.work && m.work.length ? `<details><summary>Worked for ${spent(m.ms)}, ${m.work.length} step${m.work.length === 1 ? '' : 's'}</summary><ul>${m.work.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '')
     el.innerHTML = `${st.talk.slice(-30).map(m => (m.who === 'you' ? `<p class="said-you">${esc(m.text)}</p>` : `<div class="said" ${m.bad ? 'data-bad' : ''} ${String(m.text).length > 230 ? 'data-long="true"' : ''}><img src="${dog(m.bad ? 'sad' : 'idle')}" alt="Biscuit"><div class="said-in">${worked(m)}<div class="said-text">${md(m.text)}</div>${String(m.text).length > 230 ? '<button class="said-more">More</button>' : ''}</div></div>`)).join('')}
-      ${l ? `<div class="said now"><img src="${dog('thinking')}" alt="Biscuit"><div class="said-in"><p><span class="dots"></span>${esc(l.line || l.said || 'Thinking')}</p></div></div>` : ''}
+      ${l ? `<div class="said now"><img src="${dog('thinking')}" alt="Biscuit"><div class="said-in"><p><span class="dots"></span>${esc(l.line || l.said || 'Thinking')}</p></div></div>` : st.reading ? `<div class="said now"><img src="${dog('thinking')}" alt="Biscuit"><div class="said-in"><p><span class="dots"></span>Checking your words against the product</p></div></div>` : ''}
       ${notes.map(n => `<div class="said note"><p>${n.scene ? `<b>${esc((f.scenes.find(s => s.id === n.scene) || {}).title || n.scene)}.</b> ` : ''}${esc(n.say)}</p>${st.crew ? `<button class="btn btn-sm btn-ghost" data-fix="${esc(`${n.say} ${n.fix || 'Fix it.'}`)}" data-scene="${n.scene || ''}">Fix this</button>` : ''}</div>`).join('')}`
     el.toEnd = true; el.scrollTop = el.scrollHeight        // long things are folded, so the end is the newest thing whole
   }
@@ -671,6 +671,14 @@
       if (b.dataset.out === 'show') return act('reveal')
       if (b.dataset.out === 'again' && launch(f)) { if (await act('relift')) after(await act('go')); return }
       if (b.dataset.out === 'again') { const ids = f.scenes.filter(s => s.kind === 'screen' && s.by === 'fetch').map(s => s.id); const r = await act('shoot', ids); if (r && !r.failed.length) after(await act('go')); return }
+      // Lines changed since they were last read are read before the film leaves. What is doubted
+      // is said once, over the same button, and the person decides.
+      if (b.dataset.out === 'mp4' && f.unread && st.crew) {
+        say('Checking the changed words against the product first.', 'ok', 4000)
+        const id = st.id; await act('check'); if (st.id !== id || view() !== 'film') return
+        const now = await act('get'); if (now) paint(now)
+        if (now && doubts(now).length) return exportSheet()
+      }
       const file = await act('export', b.dataset.out)
       if (file) say(`Saved to ${file.replace(/^\/Users\/[^/]+/, '~')}`, 'ok')
     }
@@ -678,7 +686,7 @@
 
   // ── wiring ───────────────────────────────────────────────────────────────
   ipcRenderer.on('film', (e, f) => { if (f.id !== st.id) return refreshSoon(); const was = st.film && st.film.busy; if (!f.busy) st.peek = null; if (view() === 'film' || $id('script')) paint(f); if (st.draw) st.draw(); if (!!was !== !!f.busy) refreshSoon() })
-  ipcRenderer.on('film-talk', (e, t) => { if (t.id !== st.id) return; st.talk = t.talk; st.live = t.live; if (st.film) paint(st.film) })
+  ipcRenderer.on('film-talk', (e, t) => { if (t.id !== st.id) return; st.talk = t.talk; st.live = t.live; st.reading = !!t.reading; if (st.film) paint(st.film) })
   ipcRenderer.on('film-peek', (e, p) => { if (p.id !== st.id) return; st.peek = p.pic; const i = $id('stageLive'); if (i) i.src = p.pic })
   let soon = null
   const refreshSoon = () => { clearTimeout(soon); soon = setTimeout(refresh, 200) }

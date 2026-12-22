@@ -11,6 +11,7 @@ const Set_ = require('./set')
 const Service = require('./service')
 const Voice = require('./voice')
 const Crew = require('./crew')
+const Facts = require('./facts')
 
 let prompter = null
 
@@ -52,11 +53,11 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     write(id, scenes, opts) {
       const r = Doc.write(Store.get(id), scenes, opts)
       if (r.problems.length) throw new Error(r.problems.map(p => p.replace(/^S\d+: /, '')).join('. '))
-      edit(id, () => r.film, 'wrote')
+      edit(id, () => Facts.typed(r.film, scenes), 'wrote'); Crew.soon(id)
       return r.changed
     },
-    remove: (id, s) => { edit(id, f => Doc.remove(f, s), 'took a scene out') },
-    move: (id, s, to) => { edit(id, f => Doc.move(f, s, to), 'moved a scene') },
+    remove: (id, s) => { edit(id, f => Doc.remove(f, s), 'took a scene out'); Crew.soon(id) },
+    move: (id, s, to) => { edit(id, f => Doc.move(f, s, to), 'moved a scene'); Crew.soon(id) },
     allow(id, s, n) { edit(id, f => { const x = f.scenes.find(y => y.id === s); if (x && x.steps[n]) x.steps[n].allowed = true; return f }, 'allowed a step') },
     auto: (id, s) => { Store.change(id, f => { const x = f.scenes.find(y => y.id === s); if (x) x.hand = null; return f }) },
     undo: id => { Store.back(id) }, redo: id => { Store.forward(id) },
@@ -67,6 +68,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
       await Crew.write(id, ask)
       return whole && Store.get(id).scenes.length ? Service.go(id) : { stopped: 'written' }
     },
+    check: id => Crew.check(id),
     ask: (id, text, o) => Crew.ask(id, text, o),
     attach: (id, s, file) => Service.attach(id, s, file),
     async pickFile(id, s) {

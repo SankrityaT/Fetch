@@ -93,8 +93,24 @@ function answer(film, text) {
 /** What is still open, while the lines are the ones that were read. */
 const open = film => (film.claims && film.claims.key === key(film) ? film.claims.open : [])
 
+/** Whether there are lines nobody has read yet as they now stand. */
+const unread = film => film.kind === 'launch' && lines(film).length > 0 && !(film.claims && film.claims.key === key(film))
+
+// Words the person typed themselves are theirs. Doubt about one is said to them and never
+// handed to the director to rewrite. A slot counts while it still says what they typed.
+function typed(film, scenes) {
+  const own = { ...(film.own || {}) }
+  for (const s of scenes || []) if (s && s.id && s.words) own[s.id] = { ...(own[s.id] || {}), ...s.words }
+  return { ...film, own }
+}
+function theirs(film) {
+  const out = {}
+  for (const s of film.scenes || []) for (const [k, v] of Object.entries((film.own || {})[s.id] || {})) if (s.motion && s.motion.words && s.motion.words[k] === v) (out[s.id] = out[s.id] || {})[k] = v
+  return out
+}
+
 const tell = list => `Somebody who did not write these lines checked every one against the product's own screens and pages and what the person told you. These are not exactly true:
 ${list.map(o => `- ${o.scene}, "${o.line}": ${o.why}${o.say ? ` Nearer: "${o.say}"` : ''}`).join('\n')}
 Change each so that it is exactly so, in this film's own voice and no longer than it was, or show the part of the product that proves it. Give any changed line time to be read. Leave everything else as it is, then say in a sentence what you changed.`
 
-module.exports = { saw, carry, lines, key, READER, ask, answer, open, tell, words }
+module.exports = { unread, typed, theirs, saw, carry, lines, key, READER, ask, answer, open, tell, words }
