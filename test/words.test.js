@@ -11,7 +11,7 @@ ok('a word ends at the next one, or where the speaking stops', () => {
   assert.ok(W.list({ words: [{ w: 'Hello', t: 1 }] })[0].b < 2); assert.deepEqual(W.list(null), [])
 })
 ok('taking one word out leaves its neighbours whole', () => {
-  const [a, b] = W.span(ws, 1, 1); assert.ok(a > 0.7 && a <= 0.8); assert.ok(b > 1.2 && b <= 1.3)
+  const [a, b] = W.span(ws, 1, 1); assert.ok(a > 0.8 && a < 0.95); assert.ok(b > 1.3 && b < 1.45)
   const cuts = W.add([], [a, b]); assert.deepEqual(ws.map(w => W.out(w, cuts)), ws.map(w => w.w === 'um'))
 })
 ok('a long pause is not doubled by what goes beside it', () => {
@@ -21,9 +21,9 @@ ok('a long pause is not doubled by what goes beside it', () => {
 ok('either way round, the first word and the last', () => {
   assert.deepEqual(W.span(ws, 3, 1), W.span(ws, 1, 3)); assert.ok(W.span(ws, 0, 0)[0] >= 0); assert.equal(W.span(ws, 8, 8)[1], 5.1)
 })
-ok('a join goes to the quietest instant near it', () => {
-  const db = new Array(600).fill(-20); db[76] = -60; db[77] = -60; db[124] = -58
-  const [a, b] = W.span(ws, 1, 1, { step: 0.01, db }); assert.ok(Math.abs(a - 0.765) < 0.012, String(a)); assert.ok(Math.abs(b - 1.24) < 0.012, String(b))
+ok('a join goes to where the sound dips, a little after the time it was given', () => {
+  const db = new Array(600).fill(-20); db[91] = -60; db[92] = -60; db[134] = -58
+  const [a, b] = W.span(ws, 1, 1, { step: 0.01, db }); assert.ok(Math.abs(a - 0.915) < 0.012, String(a)); assert.ok(Math.abs(b - 1.34) < 0.012, String(b))
 })
 ok('cuts join up, and words come back', () => {
   let cuts = W.add(W.add([], [1, 2]), [2.03, 3]); assert.deepEqual(cuts, [[1, 3]]); cuts = W.add(cuts, [5, 5.5]); assert.equal(cuts.length, 2)

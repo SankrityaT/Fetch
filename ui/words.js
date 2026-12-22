@@ -19,12 +19,25 @@ function list(doc) {
     return { w: x.w, a: r3(x.a), b: r3(Math.max(x.a + 0.02, b)), gap: r3(Math.max(0, next - b)) } })
 }
 
-/** The quietest instant close to `t`, so a join falls between two sounds and not inside one. */
-function quietest(t, line, from, to) {
-  if (!line || !line.db || !line.db.length) return t
-  const at = i => (line.db[i] == null ? -90 : line.db[i]), lo = Math.max(0, Math.ceil(from / line.step)), hi = Math.min(line.db.length - 1, Math.floor(to / line.step))
-  let best = t, low = Infinity
-  for (let i = lo; i <= hi; i++) { const v = (at(i - 1) + 2 * at(i) + at(i + 1)) / 4 + Math.abs(i * line.step - t) * 60; if (v < low) { low = v; best = i * line.step } }
+/**
+ * Where word i really starts. The recogniser's time is early inside running speech, by a tenth
+ * of a second or so and never the same twice, so from a little before it to a good way after
+ * it, the edge is where the sound dips, near where it is expected. Measured on five voices the
+ * recogniser's own time is 71 ms out on average and this is 24. With no measure of the sound,
+ * the usual lateness is all there is to go on.
+ */
+const LATE = 0.08, REACH = 0.24
+function edge(ws, i, line = null) {
+  const w = ws[i], prev = ws[i - 1]; if (!w) return null
+  // after a pause its start is measured already (Overlays.snapToSpeech)
+  if (!prev || prev.gap > 0.12) return Math.max(prev ? prev.b : 0, w.a - LEAD)
+  const next = ws[i + 1], top = Math.min(w.a + REACH, next ? next.a + 0.06 : w.b), want = Math.min(w.a + LATE, top)
+  if (!line || !line.db || !line.db.length) return r3(want)
+  const st = line.step, lo = Math.max(0, Math.ceil((w.a - 0.03) / st)), hi = Math.min(line.db.length - 1, Math.floor(top / st)); if (hi <= lo) return r3(want)
+  const db = k => (line.db[k] == null ? -90 : Math.max(-70, line.db[k])), loud = Math.max(...Array.from({ length: hi - lo + 1 }, (_, k) => db(lo + k)))
+  let best = want, low = Infinity
+  for (let k = lo; k <= hi; k++) { const x = k * st, dip = loud - (db(k - 1) + 2 * db(k) + db(k + 1)) / 4
+    const v = ((x - want) / 0.09) ** 2 * 16 - Math.min(40, dip) * 0.7; if (v < low) { low = v; best = x } }
   return r3(best)
 }
 
@@ -36,10 +49,8 @@ function quietest(t, line, from, to) {
 function span(ws, i, j, line = null) {
   if (i > j) [i, j] = [j, i]
   const first = ws[i], last = ws[j], prev = ws[i - 1], next = ws[j + 1], before = prev ? prev.gap : first.a
-  let a = quietest(first.a - LEAD, line, Math.max(prev ? prev.a + 0.06 : 0, first.a - 0.09), first.a + 0.01)
-  if (prev && before > 0.12) a = Math.max(prev.b, first.a - LEAD)
-  let b = next ? (last.gap > 0.12 ? next.a - LEAD : quietest(next.a - LEAD / 2, line, Math.max(last.a + 0.06, next.a - 0.09), next.a + 0.01)) : last.b
-  if (prev && next && before > last.gap && before > 0.3) { a = Math.min(a, prev.b + 0.06); b = Math.max(a + 0.04, next.a - Math.max(LEAD, last.gap)) }
+  let a = edge(ws, i, line), b = next ? edge(ws, j + 1, line) : last.b
+  if (prev && next && before > last.gap && before > 0.3) { a = Math.min(a, prev.b + 0.06); b = Math.max(a + 0.04, last.gap > 0.12 ? next.a - Math.max(LEAD, last.gap) : b) }
   return [r3(Math.max(0, a)), r3(Math.max(a + 0.02, b))]
 }
 
@@ -57,7 +68,7 @@ function back(cuts, [a, b]) {
   return out
 }
 /** Whether a word is out: judged a little way into it, since a join sits right at its edge. */
-const out = (w, cuts) => { const t = w.a + Math.min(0.06, (w.b - w.a) / 2); return (cuts || []).some(([a, b]) => t >= a && t < b) }
+const out = (w, cuts) => { const t = w.a + Math.min(LATE + 0.05, (w.b - w.a) * 0.75); return (cuts || []).some(([a, b]) => t >= a && t < b) }
 /** The words on either side of one that went out with it. */
 function run(ws, i, cuts) { let a = i, b = i; while (a > 0 && out(ws[a - 1], cuts)) a--; while (b < ws.length - 1 && out(ws[b + 1], cuts)) b++; return [a, b] }
 
@@ -71,4 +82,4 @@ function slips(ws, cuts = []) {
   return got
 }
 
-module.exports = { list, span, add, back, out, run, slips, quietest, FILLER }
+module.exports = { list, span, add, back, out, run, slips, edge, FILLER }

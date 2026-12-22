@@ -1543,7 +1543,7 @@ async function waveform(srcArg, opts, onProgress, jobId) {
 }
 
 // How loud the take is every hundredth of a second, in whole decibels. Taking a word out asks
-// it for the quietest instant beside the word, which is where a join belongs.
+// it where the sound dips beside the word, which is where a join belongs (ui/words.js).
 async function soundline(srcArg, opts, onProgress, jobId) {
   const { src, meta, done } = await ensureSeekable(srcArg, jobId)
   try {

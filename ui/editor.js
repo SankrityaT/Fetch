@@ -1873,7 +1873,7 @@ function takeOutSaid(runs) {
 }
 function followSaid() {
   const box = $('saidText'); if (!box || box.hidden || said.src !== ed.src) return
-  let i = -1; for (let lo = 0, hi = said.ws.length - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (said.ws[m].a <= ed.cur + 0.02) { i = m; lo = m + 1 } else hi = m - 1 }
+  let i = -1; for (let lo = 0, hi = said.ws.length - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (said.ws[m].a <= ed.cur - 0.05) { i = m; lo = m + 1 } else hi = m - 1 }
   if (i >= 0 && ed.cur > said.ws[i].b + 0.3) i = -1
   if (i === said.on) return
   const was = box.querySelector('.said-w[data-now]'); if (was) delete was.dataset.now
@@ -1899,7 +1899,7 @@ function wireSaid() {
   box.onpointerdown = heardSaid; box.onfocus = heardSaid
   box.onclick = e => { const n = e.target.closest('.said-w'); if (!n || saidPicked()) return
     const i = +n.dataset.i; if (!Words.out(said.ws[i], ed.cuts)) return seek(said.ws[i].a)
-    const [a, b] = Words.run(said.ws, i, ed.cuts), hole = ed.cuts.find(([x, y]) => said.ws[i].a + 0.06 >= x && said.ws[i].a < y)
+    const [a, b] = Words.run(said.ws, i, ed.cuts), hole = ed.cuts.find(c => Words.out(said.ws[i], [c]))
     ed.cuts = Words.back(ed.cuts, hole || Words.span(said.ws, a, b, said.line)); paintTrim(); paintCaption() }
   box.onkeydown = e => { if (e.key !== 'Delete' && e.key !== 'Backspace') return
     e.preventDefault(); e.stopPropagation(); const p = saidPicked(); if (p) takeOutSaid([p]) }
