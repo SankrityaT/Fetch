@@ -12,6 +12,7 @@ const path = require('path')
 const Doc = require('./doc')
 const Store = require('./store')
 const Direction = require('./motion/direction')
+const Facts = require('./facts')
 const Set_ = require('./set')
 const Voice = require('./voice')
 const Cut = require('./cut')
@@ -31,7 +32,7 @@ Store.onChange(f => tell(f.id))
 function view(id) {
   const film = Store.get(id), dir = Store.dirOf(id)
   const scenes = film.scenes.map(s => ({ ...s, state: Doc.stateOf(s, film), seconds: Doc.secondsOf(s, film), stepsSaid: s.steps.map(Doc.sayStep), voiced: Voice.current(film, s), part: partOf(film, s, dir) }))
-  return { ...film, scenes, dir, seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), busy: jobs.get(id) || null, undo: Store.canUndo(id),
+  return { ...film, scenes, dir, seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), busy: jobs.get(id) || null, claims: Facts.open(film), undo: Store.canUndo(id),
     fresh: !!(film.cut && film.cut.key === Doc.cutKey(film) && fs.existsSync(film.cut.file)) }
 }
 function partOf(film, s, dir) { const p = Cut.partOf(film, s, dir); return fs.existsSync(p) ? p : null }
@@ -75,7 +76,7 @@ async function look(id, url) {
   fs.mkdirSync(path.join(dir, 'takes'), { recursive: true })
   if (url && !film.product.url) Store.change(id, f => Doc.set(f, { product: { url: Set_.address(url) } }).film, { quiet: true })
   const file = path.join(dir, 'takes', `look-${Date.now().toString(36)}.jpg`)
-  const r = await Set_.scout(Store.get(id), url, { file })
+  const r = await Set_.scout(Store.get(id), url, { file }); Facts.saw(dir, r)
   Store.change(id, f => {
     if (!f.product.colours) { f.product.colours = Doc.cleanColours(r.style.colours); f.product.font = r.style.font || null }
     if (!f.product.name) f.product.name = r.style.name || (r.title || '').split(/\s[|·:–-]\s/)[0].slice(0, 60)
@@ -138,7 +139,7 @@ function picture(id) {
     } catch (e) { console.error('[film] stills:', e.message) }
   }, 1200))
 }
-Store.onChange((f, why) => { if (f.kind === 'launch' && !['pictured', 'gathered parts', 'cut'].includes(why)) picture(f.id) })
+Store.onChange((f, why) => { if (f.kind === 'launch' && !['pictured', 'gathered parts', 'cut', 'read'].includes(why)) picture(f.id) })
 // The length is the person's choice, so a film that has wandered from it says so first
 const offLength = f => { const n = Doc.totalSeconds(f), want = f.brief.seconds; return !want || Math.abs(n - want) <= Math.max(2, want * 0.12) ? [] : [{ level: 'error', say: `This runs ${Math.round(n)} seconds and the person asked for ${want}. ${n > want ? 'Take scenes out until what is left has the room it needs' : 'Give what is there more room, or tell more of it'}.` }] }
 const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o).then(r => { const j = likely(f); return { ...r, notes: [...offLength(f), ...j.notes, ...r.notes], near: j.near.slice(0, 3) } }) }
@@ -158,7 +159,7 @@ async function drawInto(id, job) {
   live(job)
   const [width, height] = Cut.frame(film)
   Store.change(id, f => { for (const [i, sp] of r.spans.entries()) { const s = f.scenes.find(x => x.id === sp.id); if (s) s.drawn = { key: r.keys[i], file: Motion.segment(dir, film.scenes[i], film) } }
-    f.cut = { file: out, seconds: r.seconds, spans: r.spans, key, at: Date.now(), width, height }; f.notes = r.notes.map(n => ({ scene: n.shot, say: n.say })); return f }, { quiet: true, why: 'cut' })
+    f.cut = { file: out, seconds: r.seconds, spans: r.spans, key, at: Date.now(), width, height }; f.notes = r.notes.map(n => ({ scene: n.shot || n.scene || null, say: n.say, ...(n.fix ? { fix: n.fix } : {}), ...(n.phone ? { phone: true } : {}) })); return f }, { quiet: true, why: 'cut' })
   return { file: out, seconds: r.seconds, notes: Store.get(id).notes }
 }
 
@@ -370,6 +371,7 @@ function another(id, { ask = null } = {}) {
   fs.mkdirSync(dir, { recursive: true })
   // the parts are the product's and hold good; each film keeps its own copy
   const pieces = from.pieces.map(p => { const o = { ...p }; for (const k of ['file', 'pic']) if (p[k] && fs.existsSync(p[k])) { o[k] = path.join(dir, path.basename(p[k])); fs.copyFileSync(p[k], o[k], fs.constants.COPYFILE_FICLONE) } return o })
+  Facts.carry(Store.dirOf(id), Store.dirOf(made.id))
   Store.change(made.id, f => ({ ...f, aspect: from.aspect, product: from.product, pieces, brief: { ...from.brief, ...(ask ? { ask } : {}), like: null, unlike: [from.id, ...(from.brief.unlike || [])].slice(0, 4) } }), { quiet: true })
   return made.id
 }

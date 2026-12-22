@@ -4,7 +4,7 @@
 
 const fs = require('fs')
 const path = require('path')
-const { ipcMain, dialog, shell, BrowserWindow, screen, clipboard } = require('electron')
+const { app, ipcMain, dialog, shell, BrowserWindow, screen, clipboard } = require('electron')
 const Doc = require('./doc')
 const Store = require('./store')
 const Set_ = require('./set')
@@ -13,6 +13,15 @@ const Voice = require('./voice')
 const Crew = require('./crew')
 
 let prompter = null
+
+// Where a finished film goes: the person says, in the Mac's own window. A run from source can
+// be given a folder instead, so the last step can be tested without taking somebody's screen.
+async function saveTo(win, name) {
+  const set = !app.isPackaged && process.env.FETCH_SAVE_TO
+  if (set) return path.join(set, name)
+  const r = await dialog.showSaveDialog(win, { title: 'Save the film', defaultPath: path.join(require('os').homedir(), 'Desktop', name) })
+  return r.canceled ? null : r.filePath || null
+}
 
 module.exports = ({ getWindow, getPrefs, saveRoot }) => {
   const send = (ch, d) => { const w = getWindow(); if (w && !w.isDestroyed()) w.webContents.send(ch, d) }
@@ -75,10 +84,9 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
       const v = Service.view(id)
       if (!v.cut || !fs.existsSync(v.cut.file)) throw new Error('Make the cut first.')
       const ext = what === 'srt' ? 'srt' : 'mp4'
-      const r = await dialog.showSaveDialog(getWindow(), { title: 'Save the film', defaultPath: path.join(require('os').homedir(), 'Desktop', `${Store.safeName(v.name)}.${ext}`) })
-      if (r.canceled || !r.filePath) return null
-      if (ext === 'srt') fs.writeFileSync(r.filePath, Service.srt(id)); else fs.copyFileSync(v.cut.file, r.filePath)
-      return r.filePath
+      const to = await saveTo(getWindow(), `${Store.safeName(v.name)}.${ext}`); if (!to) return null
+      if (ext === 'srt') fs.writeFileSync(to, Service.srt(id)); else fs.copyFileSync(v.cut.file, to)
+      return to
     },
     reveal: id => { const v = Service.view(id); shell.showItemInFolder(v.cut && fs.existsSync(v.cut.file) ? v.cut.file : path.join(v.dir, 'film.json')) },
     async trash(id) { if (Service.busy(id)) throw new Error('Stop it first.'); const d = Store.dirOf(id); await shell.trashItem(d); Store.forget(id); send('films', null) },

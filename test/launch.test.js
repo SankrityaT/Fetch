@@ -34,6 +34,22 @@ ok('a part brings the typefaces it is set in and no others', () => {
   const got = Lift.facesFor([face('Inter', 400, 'U+0000-00FF'), face('Inter', 400, 'U+0400-04FF'), face('Inter', 700, 'U+0000-00FF'), face('Lobster', 400)], ['Inter, sans-serif|600|normal'], [72, 105])
   assert.equal(got.length, 1); assert.equal(got[0].weight, '700')
 })
+ok('a claim is held to what the product shows, and to whole answers only', () => {
+  const Facts = require('../ui/film/facts'), fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'facts-'))
+  const piece = require('path').join(dir, 'changed.json'); fs.writeFileSync(piece, JSON.stringify({ html: '<div style="x">Stopped before booking</div><button>Ask me again</button>' }))
+  Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'It asks &amp; waits' }); Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'Newer words' })
+  const f = { product: { name: 'Marlow', about: '' }, brief: { ask: 'It stops.' }, pieces: [{ name: 'changed', file: piece }], scenes: [
+    { id: 'S1', motion: { html: '<div>{{line}}</div><piece name="changed"></piece>', words: { line: 'If the page changes, it *stops* and asks again.' } } }, { id: 'S2', motion: { html: '<div>Now on the Mac</div>', words: {} } }] }
+  assert.deepEqual(Facts.lines(f).map(l => [l.scene, l.line, l.shows]), [['S1', 'If the page changes, it stops and asks again.', ['changed']], ['S2', 'Now on the Mac', []]])
+  const said = Facts.ask(f, dir); assert.match(said, /\[changed\] Stopped before booking Ask me again/); assert.match(said, /Newer words/); assert.ok(!/asks & waits/.test(said))
+  const got = Facts.answer(f, 'Here: [{"n":1,"verdict":"stretch","why":"The card offers a button.","say":"If the page changes, it stops."},{"n":2,"verdict":"true","why":""}]')
+  assert.equal(got.length, 1); assert.equal(got[0].scene, 'S1')
+  assert.equal(Facts.answer(f, '[{"n":1,"verdict":"true"}]'), null)                 // the second line was never read
+  assert.equal(Facts.answer(f, 'All fine.'), null)
+  f.claims = { key: Facts.key(f), open: got }; assert.equal(Facts.open(f).length, 1)
+  f.scenes[0].motion.words.line = 'If the page changes, it stops.'; assert.equal(Facts.open(f).length, 0)
+  fs.rmSync(dir, { recursive: true })
+})
 ok('only the person moves the length they chose', () => {
   for (const t of ['make it 60 seconds', 'Can it be shorter?', 'too long', 'a 15s one', null]) assert.ok(Doc.asksLength(t), String(t))
   for (const t of ['A launch film for Marlow. Show the real product.', 'The second scene feels slow', 'the login screen is wrong']) assert.ok(!Doc.asksLength(t), t)

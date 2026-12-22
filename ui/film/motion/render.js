@@ -114,14 +114,16 @@ const draw = (film, dir, keys, { on = () => {} } = {}) => alone(async () => {
   stopping = false
   fs.mkdirSync(dir, { recursive: true })
   const file = i => path.join(dir, `${film.shots[i].id}-${keys[i]}.mp4`), need = film.shots.map((x, i) => i).filter(i => !fs.existsSync(file(i)))
-  let plan = null, drawn = 0
+  let plan = null, drawn = 0, found = []
   const s = await open(film)
   try {
     plan = s.plan
     const total = need.reduce((n, i) => n + plan.shots[i].dur, 0); let gone = 0
     for (const i of need) { const p = plan.shots[i]; const r = await segment(s, p.start, p.start + p.dur, file(i), (f, n) => on({ shot: p.id, done: (gone + p.dur * f / n) / total }), shutter(film)); gone += p.dur; drawn += r.drawn }
+    // measured once more as it was made, so what is still wrong with it is said beside it
+    on({ say: 'Looking it over' }); found = await s.js('stage.check()', 90000).catch(() => [])
   } finally { s.close() }
-  return { plan, files: film.shots.map((x, i) => file(i)), drew: need.length, exposures: drawn }
+  return { plan, files: film.shots.map((x, i) => file(i)), drew: need.length, exposures: drawn, found }
 })
 
 module.exports = { look, draw, stop: () => { stopping = true }, FPS, FRAME, alone }

@@ -548,7 +548,11 @@
   // At rest, a part of the product is in the frame, out of it, or cut by it on purpose. What
   // is not on purpose is a control or a line nearly all there with its end missing, or a card
   // pressed flat against one edge as if it had slipped.
-  function framing(s) {
+  // The product's own words are read too, and mostly on a phone, where a wide film is a hand
+  // wide and what was sharp on a desk is a grey line. A screen may stand there to be seen and
+  // not read, but the film has to go close enough to its telling words once.
+  const SMALL = () => (W > H ? H * 0.026 : W * 0.02)
+  function framing(s, read) {
     const cut = new Map(), flat = new Map(), edge = Math.min(W, H) * 0.012, q = v => v.replace(/-/g, ' ')
     const all = [...s.world.querySelectorAll('*')].filter(n => !n.closest('.fx-shine,.fx-w,.fx-mask,.fx-ring') && !s.lines.some(l => l.el.contains(n)) && !(n.closest('svg') && n.tagName !== 'svg'))
     const bits = all.filter(n => /^(IMG|svg|CANVAS)$/.test(n.tagName) || (!n.children.length && n.textContent.trim()) || n.matches('[data-field]'))
@@ -561,6 +565,11 @@
       if (swing(lens(s, t), lens(s, Math.min(s.dur, t + 0.1))) > W * 0.018) continue
       seek(s.start + t)
       const c = lens(s, t); if (Math.abs(c.r) + Math.abs(c.rx) + Math.abs(c.ry) > 5) continue     // a wall of it going by is meant to run out of frame
+      for (const n of bits) { if (n.children.length || !n.closest('.piece')) continue
+        const k = n.textContent.replace(/\s+/g, ' ').trim(); if (!/\p{L}{2}/u.test(k)) continue
+        const r = n.getBoundingClientRect(); if (!r.width || r.left < -2 || r.right > W + 2 || r.top < -2 || r.bottom > H + 2 || !shown(n)) continue
+        const z = parseFloat(getComputedStyle(n).fontSize) * (n.offsetHeight ? r.height / n.offsetHeight : 1), m = read.get(k) || { best: 0, in: new Map() }
+        if (z > m.best) m.best = z; const h = m.in.get(s.id) || { up: 0, best: 0 }; h.up += 0.2; if (z > h.best) h.best = z; m.in.set(s.id, h); read.set(k, m) }
       for (const n of bits) { const r = n.getBoundingClientRect(); if (r.height < H * 0.02 || r.width < 8 || r.width > W * 0.7 || r.height > H * 0.5) continue
         const vx = Math.min(W, r.right) - Math.max(0, r.left), vy = Math.min(H, r.bottom) - Math.max(0, r.top); if (vx <= 0 || vy <= 0) continue
         const a = vx / r.width, b = vy / r.height; if (a * b < 0.2 || a * b > 0.96 || !shown(n)) continue
@@ -574,8 +583,19 @@
     return [...[...cut].filter(([, m]) => m.n >= 3).slice(0, 3).map(([k, m]) => `"${q(k).slice(0, 40)}" is cut off by the ${m.side} edge at ${m.t.toFixed(1)}s while the frame is at rest. Bring it in, or go close enough that the cut is plainly meant.`),
       ...[...flat].filter(([, m]) => m.n >= 3).slice(0, 1).map(([k, m]) => `The card with "${k.slice(0, 40)}" sits hard against the ${m.side} edge at ${m.t.toFixed(1)}s. Give it air, or let the edge take a real share of it.`)]
   }
+  function phone(read) {
+    const out = [], small = SMALL(), size = k => k.split(' ').length
+    for (const s of shots) {
+      const here = [...read].filter(([, m]) => m.in.has(s.id) && m.in.get(s.id).up >= 0.8); if (!here.length) continue
+      const all = here.reduce((n, [k]) => n + size(k), 0), ok = here.filter(([, m]) => m.best >= small).reduce((n, [k]) => n + size(k), 0), top = Math.max(...here.map(([, m]) => m.in.get(s.id).best))
+      if (all < 2 || (ok && ok / all >= 0.3)) continue
+      const lost = here.filter(([, m]) => m.best < small).sort((a, b) => b[1].in.get(s.id).best - a[1].in.get(s.id).best).slice(0, 6).map(([k]) => k).join(' ').slice(0, 60)
+      out.push({ shot: s.id, phone: true, say: `The product's own words here are too small to read on a phone: "${lost}", ${Math.round(top)}px at the largest and ${Math.round(small)} are needed.`, fix: 'Go closer to the words that matter, or lift a smaller part and show it larger, for long enough to read them.' })
+    }
+    return out
+  }
   function check() {
-    const said = new Map(notes.map(n => [n.say, n]))
+    const said = new Map(notes.map(n => [n.say, n])), read = new Map()
     // the product is shown by its own parts and never by a drawing of them
     for (const s of shots) { const fake = [...s.el.querySelectorAll('button,input,textarea,select,table,form,nav,[class*=btn],[class*=button],[class*=card],[class*=window],[class*=browser]')].filter(n => !n.closest('.piece') && !n.querySelector('.piece')); if (fake.length) said.set('fake' + s.id, { shot: s.id, level: 'error', say: `This draws interface that is not the product's (${[...new Set(fake.map(n => n.className || n.tagName.toLowerCase()))].slice(0, 3).join(', ')}). Lift the real part and use it as a piece.` }) }
     for (const s of shots) {
@@ -587,7 +607,7 @@
         if (up[i] < 0.15) said.set(l, { shot: s.id, level: 'error', say: `"${words.slice(0, 48)}" can never be read whole: it is out of frame, out of focus or under something the whole time.` })
         else if (up[i] < need) said.set(l, { shot: s.id, say: `"${words.slice(0, 48)}" can be read for ${up[i].toFixed(1)}s and takes ${need.toFixed(1)}s.` })
         if (z < Math.min(W, H) * 0.026 && s.fxsize !== 0) said.set('z' + i + s.id, { shot: s.id, say: `"${words.slice(0, 40)}" is ${Math.round(z)}px tall, too small to read on a phone.` }) })
-      for (const say of framing(s)) said.set(say, { shot: s.id, say })
+      for (const say of framing(s, read)) said.set(say, { shot: s.id, say })
       // a stretch where nothing at all happens
       let quiet = 0, worst = 0
       for (let t = 0; t < s.dur; t += 0.2) { quiet = travel(s.start + t, 0.1) < 0.4 && !s.fx.length ? quiet + 0.2 : 0; worst = Math.max(worst, quiet) }
@@ -596,6 +616,7 @@
       // the last thing anybody sees is a picture and not a freeze, however calm the film is
       if ((worst > 2.4 && !s.held) || (!next && worst > 1.3)) said.set('q' + s.id, { shot: s.id, level: next ? undefined : 'error', say: next ? `Nothing moves for ${worst.toFixed(1)}s.` : `The film stops moving ${worst.toFixed(1)}s before it ends. Let something carry on slowly under the last line.` })
     }
+    for (const n of phone(read)) said.set('phone' + n.shot, n)
     seek(0)
     return [...said.values()]
   }

@@ -519,10 +519,13 @@
     el.addEventListener('drop', e => { const b = e.target.closest('.block'); if (!from || !b || b.dataset.id === from) return; e.preventDefault(); act('move', from, st.film.scenes.findIndex(s => s.id === b.dataset.id)) })
   }
 
+  // Lines a second reader would not put its name to, said as something to look at
+  const doubts = f => (f.claims || []).map(c => ({ scene: c.scene, say: `"${c.line}" may not be exactly true. ${c.why}`, fix: c.say ? `Nearer the truth: "${c.say}"` : 'Say only what the product shows.' }))
+
   // ── the crew ─────────────────────────────────────────────────────────────
   function paintTalk() {
     const el = $id('talk'), f = st.film, l = st.live
-    const notes = !f.busy && !l && f.fresh ? f.notes.filter(n => n.level !== 'info') : []
+    const notes = f.busy || l ? [] : [...doubts(f), ...(f.fresh ? f.notes.filter(n => n.level !== 'info') : [])]
     const sig = JSON.stringify([st.talk.length, l, notes, !!st.crew])
     $id('talkAsk').hidden = !st.crew
     if (el.sig === sig) return
@@ -643,9 +646,18 @@
       if (g === 'trash') { const id = st.id; if (await act('trash') !== undefined) { st.id = null; st.film = null; show('films'); refresh(); say('Moved to the Trash. You can put it back from there.') } void id }
     }
   }
+  // What somebody would want to know before the film leaves: said once, never in the way
+  function warned(f) {
+    const name = id => (f.scenes.find(s => s.id === id) || {}).title || id, small = f.notes.filter(n => n.phone), open = doubts(f), out = []
+    const list = l => (l.length < 3 ? l.join(' and ') : `${l.slice(0, 2).join(', ')} and ${l.length - 2} more`)
+    if (small.length) out.push({ say: `Small words will be hard to read on a phone: ${list(small.map(n => name(n.scene)))}.`, go: 'Go closer', ask: `Some of the product's words are too small for a phone. ${small.map(n => `${n.scene}: ${n.say} ${n.fix}`).join(' ')} Keep the story, the lines and the length.` })
+    if (open.length) out.push({ say: open.length === 1 ? open[0].say : `${open.length} lines may not be exactly true.`, go: 'Put it right', ask: open.map(d => `${d.scene}: ${d.say} ${d.fix}`).join(' ') })
+    return out
+  }
   function exportSheet() {
     const f = st.film, c = f.cut, others = Object.entries(SHAPES).filter(([k]) => k !== f.aspect)
     const p = pop($id('filmNext'), `<div class="out-file" draggable="true"><i style="background-image:url('${url(f.poster || (f.scenes.find(s => s.take && s.take.still) || { take: {} }).take.still)}')"></i><div><b>${esc(f.name)}</b><small>${clock(c.seconds)}, ${c.width} by ${c.height}, MP4</small></div></div>
+      ${warned(f).map(w => `<div class="out-warn">${icon('warning-circle')}<span>${esc(w.say)}</span>${st.crew ? `<button class="btn btn-sm btn-ghost" data-warn="${esc(w.ask)}">${w.go}</button>` : ''}</div>`).join('')}
       <button class="pop-row" data-out="mp4">${icon('download-simple')} Save the film</button>
       <button class="pop-row" data-out="srt" ${launch(f) ? 'hidden' : ''}>${icon('closed-captioning')} Save the captions</button>
       <button class="pop-row" data-out="show">${icon('folder-open')} Show it in Finder</button>
@@ -654,6 +666,7 @@
     p.onclick = async e => {
       const b = e.target.closest('button'); if (!b) return
       closePop()
+      if (b.dataset.warn) return ask(b.dataset.warn)
       if (b.dataset.shape) { const id = await act('reshape', b.dataset.shape); if (id) { await open(id); if (!launch(f)) after(await act('go')); else await act('ask', `This film is now ${SHAPES[b.dataset.shape][0].toLowerCase()}. Lay every scene out again for that frame, keeping its story, words and timing.`) } return }
       if (b.dataset.out === 'show') return act('reveal')
       if (b.dataset.out === 'again' && launch(f)) { if (await act('relift')) after(await act('go')); return }

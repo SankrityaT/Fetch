@@ -76,7 +76,7 @@ const segment = (dir, s, film) => path.join(dir, 'motion', `${s.id}-${Doc.motion
 async function make(film, dir, out, { on = () => {} } = {}) {
   const f = build(film), d = path.join(dir, 'motion'), list = film.scenes.filter(s => s.motion), keys = list.map(s => Doc.motionKey(s, film))
   const r = await Render.draw(f, d, keys, { on })
-  const bad = r.plan.notes.filter(n => n.level === 'error')
+  const bad = [...new Map([...r.plan.notes, ...r.found].filter(n => n.level === 'error' || n.phone).map(n => [n.say, n])).values()]
   on({ say: 'Writing the music' })
   const wav = path.join(d, 'score.wav')
   await Sound.write({ plan: r.plan, bpm: film.bpm, mood: film.mood, score: (film.direction && film.direction.score) || null, seed: parseInt(film.id.slice(0, 4), 16) || 0, shots: list.map(s => ({ energy: s.motion.energy, pieces: /<piece|data-piece/.test(s.motion.html) })) }, wav)
