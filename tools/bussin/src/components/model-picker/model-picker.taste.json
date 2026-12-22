@@ -1,0 +1,62 @@
+{
+  "component": "Model picker",
+  "job": "Let someone choose who answers and how hard it thinks, knowing what that means for the chat they are in.",
+  "idea": "Models change every month, so nothing about any model lives in the component. It draws whatever list it is given, and each row answers for this chat: does it fit, and what does it cost here.",
+  "needs": ["icons"],
+  "shares": ["lib/dock.ts", "lib/sight.ts"],
+  "compose": {
+    "why": "ModelPicker is a button with the panel behind it. ModelPanel is the panel alone, for a settings page. Every part reads the same list.",
+    "example": "<ModelPanel {...props}><ModelSearch /><ModelList /></ModelPanel>",
+    "your own part": "Call useModels() inside it for the rows, the highlighted model, pick() and setEffort()."
+  },
+  "new models": {
+    "a new version": "Run `pnpm models`. It finds the newest model of every family in lineup.json and rewrites catalog.json. The old id is kept in `was`, so chats saved with it move to the new one.",
+    "a new family": "`pnpm models` names any new model that no line covers. Add one line to lineup.json with a pattern for its id and what it is good for, in about four words.",
+    "a new maker": "Add it to lineup.json, and its mark to marks.tsx. Without a mark it gets its first letter.",
+    "your own model": "Pass any { id, name, window } in a maker of your own. Price, effort, note and the rest are optional, and whatever is missing is not shown.",
+    "new effort levels": "Nothing to do. The slider has as many steps as the model lists, and shows the maker's own words.",
+    "never": "Put a model's name, price or effort levels in the component."
+  },
+  "adapts": {
+    "one maker": "No rail and no group names. The button keeps the maker's mark, so it looks the same everywhere.",
+    "seven models or fewer": "No search. You can see them all.",
+    "nothing but names": "No facts at the bottom."
+  },
+  "finishes": {
+    "compact": { "radius": 14, "gap": 5, "feel": "Editors and side panels." },
+    "soft": { "radius": 22, "gap": 7, "feel": "A chat with room around it." },
+    "outline": { "radius": 18, "gap": 6, "feel": "Busy or coloured grounds, where fills would fight." }
+  },
+  "responsive": {
+    "rule": "Measure the panel, not the screen.",
+    "narrow, under 380px": "What a model is good for moves under its name, so neither is cut off.",
+    "touch": "Rows are 48px. The search waits to be tapped, because the keyboard would cover half the list."
+  },
+  "limits": { "tall": { "px": 452, "why": "About eight rows and all the makers. The panel keeps its height while you search, so the box you type in never moves." } },
+  "behaviour": {
+    "keys": "Type to search. Up and down move, Page Up and Page Down go from maker to maker, left and right change effort while the search is empty. Enter chooses, Escape clears the search and then closes.",
+    "search": "Every word has to appear somewhere: \"gpt6 luna\", \"anthropic\" and \"open\" all work. Spaces, dots and dashes don't matter.",
+    "effort": "Remembered for each model, so coming back to one brings back how you had it.",
+    "pointer leaves the rows": "The facts go back to the chosen model, so on the way down to its effort you don't change the subject.",
+    "cost": "What this chat costs to read once, at the price for its length and without any caching discount. Many makers charge double past a certain length, and this counts it.",
+    "a plan": "Shows no price, because the next message costs nothing more. A plan may also hold less than the same model does through the API, so pass the window the plan gives.",
+    "not connected": "Can still be read and compared. Choosing one asks for its key."
+  },
+  "motion": {
+    "open": { "ms": 160, "why": "The panel grows out of the button, so you know what it belongs to." },
+    "glide": { "ms": 300, "why": "Pressing a maker slides the list there, so you see how far along it is." }
+  },
+  "whole": [
+    { "law": "column", "name": "One left edge", "derive": "search, marks and facts start within 0.5px", "why": "With makers on the left and numbers on the right, the rows need one straight line to run down." },
+    { "law": "attached", "name": "Stays with its button", "derive": "panel within 10px of its button, and on the screen", "why": "Further away, it could belong to anything. It may cover your message while you choose, because each row already says whether that message fits." }
+  ],
+  "parts": [
+    { "id": "shell", "name": "Panel", "use": "ModelPanel", "does": "Holds every model you can use, whoever makes it.", "why": "The search box is drawn from the same centre as the panel's corner, so the rim is even all the way round.", "law": "concentric", "derive": "search radius = radius − gap", "never": "Send people to another page to change model." },
+    { "id": "search", "name": "Search", "use": "ModelSearch", "does": "Finds a model by name, maker or what it is good for.", "why": "It has the keyboard as soon as the panel opens, so the usual change is three letters and Enter.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px tall to a finger", "never": "Move the box while someone types in it." },
+    { "id": "rail", "name": "Makers", "use": "ModelRail", "does": "Shows every maker and which one you are looking at.", "why": "A mark is known before its name is read. The list never hides anything behind it: the rail only takes you there.", "law": "rows", "min": 34, "derive": "marks share one height, ≥ 34px", "never": "Turn makers into tabs that hide each other." },
+    { "id": "list", "name": "Models", "use": "ModelList", "does": "One row for each model, with what it is good for.", "why": "Each row starts with its maker’s mark, in its own colour, so the list can be read as pictures first. The words say which one of them.", "law": "target", "min": 34, "derive": "rows share one height, ≥ 34px", "never": "List names and versions with nothing to choose by." },
+    { "id": "cost", "name": "Cost here", "use": "ModelList", "does": "What this chat costs to read once with that model.", "why": "A price per million tokens is a sum nobody does in their head. This one is already done.", "law": "contrast", "min": 4.5, "derive": "contrast ≥ 4.5 : 1", "never": "Rank models with scores you made up." },
+    { "id": "effort", "name": "Effort", "use": "Effort", "does": "Sets how hard the model thinks.", "why": "It has a step for each level that model really has, so it never offers one that would fail.", "law": "steps", "min": 28, "derive": "steps share one width, ≥ 28px tall", "never": "Offer the same levels for every model." },
+    { "id": "facts", "name": "Facts", "use": "ModelFacts", "does": "Says what the highlighted model holds, reads and charges.", "why": "One place for the details keeps every row to one line.", "law": "contrast", "min": 4.5, "derive": "contrast ≥ 4.5 : 1", "never": "Change height from one model to the next." }
+  ]
+}

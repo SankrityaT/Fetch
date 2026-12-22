@@ -1,0 +1,23 @@
+@import "tailwindcss/theme.css" theme(inline);
+@import "./src/theme.css" theme(inline);
+@import "./src/rest.css";
+
+/* Fetch's own sheets are not in layers, and an unlayered rule beats any layered one. So
+   everything here is written under .bsn instead, which wins inside a component and
+   touches nothing outside it. */
+.bsn {
+  color-scheme: dark;
+  font: 400 14px/1.5 var(--font-ui);
+  *, ::before, ::after { border: 0 solid; }
+  svg, img, video { display: block; vertical-align: middle; }
+  ol, ul, menu { list-style: none; }
+  button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; background: transparent; border-radius: 0; opacity: 1; }
+  textarea::placeholder, input::placeholder { opacity: 1; }
+  :focus-visible { outline: 2px solid var(--fur-1); outline-offset: 1px; }
+  textarea:focus-visible, input:focus-visible { outline: none; }
+}
+.bsn { @tailwind utilities; }
+
+/* Fetch's one gold press: ready to send. */
+.bsn [data-part="send"][aria-disabled="false"] { background: var(--fur-1); color: #231703; }
+.bsn [data-part="send"][aria-disabled="false"]:hover { background: var(--fur-0); }

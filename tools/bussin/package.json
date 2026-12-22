@@ -1,0 +1,14 @@
+{
+  "name": "fetch-bussin",
+  "private": true,
+  "type": "module",
+  "description": "Bundles the Bussin UI components Fetch uses into ui/bussin. Fetch itself needs none of this to run.",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "esbuild": "^0.25.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "component": "Composer",
+  "job": "Let someone say what they want, point at what they mean, and know what it will cost before they send it.",
+  "idea": "Everything you add answers at once. A tile holds its own progress, a mention stays part of the sentence, and the meter shows what a choice will take before you make it.",
+  "needs": ["icons", "model-picker", "connectors"],
+  "shares": ["lib/dock.ts", "lib/sight.ts"],
+  "compose": {
+    "why": "The full composer is the default arrangement. Every part reads the same draft, so leave parts out, reorder them or add your own.",
+    "example": "<Composer {...props} icons=\"line\"><ComposerCard><ComposerField /><ComposerBar><ComposerAdd /><ComposerSpace /><ComposerSend /></ComposerBar></ComposerCard></Composer>",
+    "your own part": "Call useComposer() inside it for the draft, change(), send() and preview()."
+  },
+  "finishes": {
+    "compact": { "radius": 14, "gap": 5, "control": 28, "tile": 42, "phone": { "radius": 12, "gap": 4, "control": 28, "tile": 38 }, "feel": "Editors and side panels." },
+    "soft": { "radius": 26, "gap": 8, "control": 36, "tile": 54, "phone": { "radius": 21, "gap": 6, "control": 30, "tile": 42 }, "feel": "A chat with room around it." },
+    "outline": { "radius": 18, "gap": 7, "control": 32, "tile": 48, "phone": { "radius": 15, "gap": 5, "control": 30, "tile": 40 }, "feel": "Busy or coloured grounds, where fills would fight." }
+  },
+  "responsive": {
+    "rule": "Measure the composer, not the screen.",
+    "narrow, under 448px": "Everything is drawn a size smaller, because a phone is held closer and has less room to share. The mode keeps its icon and drops its name. The model keeps its name, because it changes the answer.",
+    "tiny, under 300px": "The microphone leaves once there is something to send, and the mode leaves while the agent works. Both come back.",
+    "wide": "Stops growing at 680px, so a line you type stays near the length people read comfortably.",
+    "touch": "Buttons keep their drawn size and gain an unseen area around them, 44px tall. Drawing them that big would shout. Typed text is 16px so phones don't zoom in, and Enter starts a new line. Waiting messages stay 36px tall, because two of them at 44px would push the conversation off a phone."
+  },
+  "limits": {
+    "lines": { "px": 236, "why": "Grows with what you write, up to about nine lines or 40% of the screen, then scrolls. Any taller and it covers what you are answering." },
+    "paste": { "characters": 2000, "lines": 30, "why": "A longer paste becomes a tile. Otherwise it pushes your own words out of sight." },
+    "queue": { "px": 168, "why": "Four and a half messages. The half says there is more to scroll to." },
+    "undo": { "seconds": 5, "why": "On touch there is no pointer leaving to say you are finished, so the empty place waits this long." }
+  },
+  "behaviour": {
+    "paste": {
+      "long text": "Becomes a tile named after its own first line, because \"Pasted text 3\" says nothing. Open it to read, change or put it in the message. Undo takes it back. Paste with Shift to keep it as text.",
+      "a file or picture": "Becomes a tile and starts uploading.",
+      "cells from a spreadsheet": "They arrive as words and as a picture of the words. The words are kept.",
+      "no tray": "If you leave ComposerTray out, a long paste stays text, so it is never lost."
+    },
+    "drop": {
+      "where": "Give dropOn the whole chat, so people don't have to aim. The pocket turns towards the hand from anywhere in it. A near miss does nothing, instead of the browser opening the file over your message.",
+      "a folder": "One tile with the number of files in it. Open it to see them. node_modules, .git and files with keys in them, such as .env, stay out, and it says so.",
+      "what it can't take": "Pass takes. It bounces off the cloth and leaves its name and the reason in an empty place.",
+      "from inside your app": "Wrap the composer in <DropFrom value={…}> for things of your own that can be dragged. For a button, use handle.take(files, from).",
+      "without a mouse": "Files and Folder are under Add."
+    },
+    "speech": {
+      "where words land": "At the caret, inside the sentence, not at the end.",
+      "guesses": "Words that may still change are hot. Settled words cool to ink, so you know when to trust them.",
+      "keys": "Typing or clicking keeps what was said and carries on listening from there. Enter sends. Escape throws the words away.",
+      "undo": "Everything said in one go comes back out with one undo, because it is typed into the box in one go.",
+      "silence and trouble": "After 6 seconds without a word it says it can't hear you. A blocked microphone says how to allow it.",
+      "service": "useDictation() uses the browser. Return the same Voice object from your own hook to use another service."
+    },
+    "queue": {
+      "while the agent works": "Send puts the message in line. The top one leaves by itself when the agent is done. Command and Enter interrupts instead.",
+      "after Stop": "The line waits. Stopping one thing and starting the next is not stopping.",
+      "edit": "Press a message, or the up arrow in an empty box. It goes back to its own place when sent. If the box had words in it, they wait in line meanwhile, so nothing is lost.",
+      "remove": "Leaves its place, with Undo where the cross was, like the tray."
+    },
+    "writing": {
+      "lists": "A line that starts with - or 1. goes on by itself on the next line. An empty point ends the list.",
+      "links": "A link pasted over words belongs to those words.",
+      "up arrow": "In an empty box it brings back the last thing sent, then the one before. Down goes the other way. Waiting messages come first.",
+      "reply": "Words you answer stand above your own in ComposerReply, not in your text. The cross takes them away, and so does Backspace in an empty box.",
+      "about": "Set draft.about when someone points at something in the chat, such as a draft or a chart. ComposerAbout shows it as a tag, the box takes the focus, and the strip offers its asks. Give what they write to that thing, then it is gone. One place to type and speak, instead of a little box on every card.",
+      "reload": "useDraft(key) keeps the draft through a reload or a crash, one for each chat."
+    },
+    "trouble": {
+      "sending fails": "Return a promise from onSend. If it fails, the message comes back to the box, or first in line if another one has been started.",
+      "a limit, or no connection": "Pass trouble with what happened and a way out. With hold, Send puts messages in line and they leave by themselves once it is gone.",
+      "a model that can't see": "The strip names the picture it would miss, and offers the nearest model that can see it."
+    },
+    "tools": "On and off under Add. What is on shows as an icon in the bar, because it changes the answer. Press it to turn it off. It stays there, dimmed, so the same press brings it back. Never remove a button from under the pointer.",
+    "permission": "Each level has its own icon, and that icon stands in the bar. How free the agent is should be seen, not read.",
+    "the strip": "One thing at a time, the most pressing first: something in the way, what the agent is doing, what you could ask next, where the work happens. What it says about the chat is yours: a branch for code, the next appointment for an assistant, the order for support. Leave the memory number out where people never have to think about it. With none of those it names the memory number at its end, so it is never an empty card. It never changes height between them.",
+    "asks": "Two or three next questions stand on the strip while the box is empty. One press sends. An arrow that goes on from here stands before each, so it reads as something to press and not as a label. They leave as soon as you write.",
+    "memory": "Press the meter to see what fills it. It opens upward, so the meter stays under your pointer and a second press shuts it.",
+    "too long": "Send is off, and the strip above says by how much and which model would hold it."
+  },
+  "motion": {
+    "ring": { "ms": 300, "why": "Progress runs round the edge of the tile itself, so there is no extra bar to look for." },
+    "heat": { "ms": 900, "why": "A new mention, spoken word or waiting message lands hot and cools, so you see where it went." },
+    "open": { "ms": 160, "why": "Menus grow out of the thing that opened them, so you know which one you pressed." },
+    "settle": { "ms": 220, "why": "The box grows and shrinks with your text, and tiles close up only after the pointer has left, so nothing slides under your hand." },
+    "drop": { "ms": 460, "why": "The front of the card is a cloth pocket. It stands up for what you hold, gives under it, and ripples as each thing falls in, so you see where it went and how many." }
+  },
+  "whole": [
+    { "law": "sameWrap", "name": "Words sit where you type them", "derive": "typed text and drawn text are equally tall", "why": "If one breaks a line where the other does not, the caret ends up beside the wrong word."  },
+    { "law": "startLine", "name": "One left edge", "derive": "text and the add icon start within 0.5px", "why": "The eye runs down the left side. A sentence that starts 7px away from the icon under it looks like a mistake." },
+    { "law": "stillSend", "name": "Send stays put", "derive": "Stop and Send never share a place", "why": "If Send turned into Stop, a double-click would send and then cancel." },
+    { "law": "attached", "name": "Menus stay with their cause", "derive": "within 10px of the button that opened it, or of the composer while you type", "why": "A menu far from its button could belong to any of them. But a list that opens while you type must not cover the sentence you are writing." }
+  ],
+  "parts": [
+    { "id": "shell", "name": "Card", "use": "ComposerCard", "does": "Holds what you are about to send as one object.", "why": "The corner buttons are drawn from the same centre as the card, so the rim is even all the way round.", "law": "concentric", "derive": "button radius = radius − gap", "never": "Put a round button in a corner that isn't round enough for it." },
+    { "id": "queue", "name": "Line", "use": "ComposerQueue", "does": "Holds messages written while the agent works, and sends them one by one.", "why": "They sit between the conversation and the box, which is the way they are going. The first to leave is on top.", "law": "rows", "min": 36, "derive": "rows share one height, ≥ 36px", "never": "Send the next one after the person pressed Stop." },
+    { "id": "meter", "name": "Meter", "use": "ComposerMeter", "does": "Shows how much the model can still take in.", "why": "Point at a file or a smaller model and it shows the result first, so you don't find out after sending.", "law": "steady", "samples": ["9%", "100%"], "derive": "width at 9% = width at 100%", "never": "Wait until it is full to mention it." },
+    { "id": "tray", "name": "Tray", "use": "ComposerTray", "does": "Holds files. Remove one and its place stays, with a way back.", "why": "The undo sits exactly where the cross was, so a double-click changes nothing.", "law": "tiles", "min": 38, "derive": "tiles share one height, ≥ 38px", "never": "Cut off the end of a file name. The ending says what it is." },
+    { "id": "mention", "name": "Mention", "use": "ComposerField", "does": "Points at a file inside the sentence, where it means something.", "why": "It is still text: you can select it, copy it and undo it. The @ you typed becomes the icon, so nothing moves.", "law": "trueWidth", "derive": "width as a mention = width as plain text, ≥ 2px between tags on two lines", "never": "Lift mentions out of the sentence into a row of chips." },
+    { "id": "model", "name": "Model", "use": "ComposerModel", "does": "Says who will answer, and lets you change it.", "why": "It sits by Send because it is the last thing you check. Each choice says what it is good for.", "law": "contrast", "min": 4.5, "derive": "contrast ≥ 4.5 : 1", "never": "List names and versions with nothing to choose by." },
+    { "id": "send", "name": "Send", "use": "ComposerSend", "does": "Hands it over. Press it early and it waits for uploads.", "why": "It is ink, not the accent, because nothing is happening yet. Its edge turns hot only while it waits.", "law": "touch", "min": 28, "derive": "≥ 28px, and 44px tall to a finger", "never": "Refuse a press without saying what it is waiting for." }
+  ]
+}

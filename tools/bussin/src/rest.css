@@ -1,0 +1,211 @@
+/* In a layer, so a text field can say no: its caret already shows where you are. */
+[data-sizing] * { transition: none !important; }
+/* Rows that light up: they touch to the pointer, never to the eye. */
+@utility lit-row {
+  border-block: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Scrolls inside a page: at its end the page goes on, or you would be stuck in it. Only laid over the page does it keep the scroll. */
+@utility hold-scroll {
+  :where(.fixed, dialog, [data-slot=menu], [data-drawer]) & { overscroll-behavior: contain; }
+}
+/* A list with more below fades out there, and stops fading at its end. Where a browser can't tell, nothing fades. */
+@property --more { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more { from, 90% { --more: 28px; } to { --more: 0px; } }
+@utility fade-more {
+  mask-image: linear-gradient(#000 calc(100% - var(--more)), transparent calc(100% - var(--more) / 6));
+  animation: more linear both;
+  animation-timeline: scroll(self);
+}
+/* A list whose cards move has no fade, so it comes back gently once they lie still. */
+@property --rest { syntax: "<number>"; inherits: false; initial-value: 1; }
+@utility fade-gently {
+  mask-image: linear-gradient(#000 calc(100% - var(--more) * var(--rest)), rgb(0 0 0 / calc(1 - var(--rest))) calc(100% - var(--more) * var(--rest) / 6));
+  transition: --rest .28s ease-out;
+  [data-moving] & { --rest: 0; transition: none; }
+}
+/* Where bars lie over the page, what you jump or tab to stops clear of them. Set by Dock to avoid :has() on html. */
+html[data-docked] { scroll-padding: 80px 0 104px; }
+@media (min-width: 80rem) { html[data-docked] { scroll-padding-top: 40px; } }
+/* The time left to take something back. */
+@keyframes leave { from { transform: none; } to { transform: scaleX(0); } }
+/* A ring comes round, and a line is drawn from its start. */
+@keyframes ring { from { opacity: 0; transform: rotate(-150deg) scale(.92); } }
+@keyframes along { from { clip-path: inset(-20px 100% -20px -20px); } to { clip-path: inset(-20px -20px -20px -20px); } }
+/* A heading that stays on top: what slides under it fades out instead of being cut. */
+@utility fade-under {
+  container-type: scroll-state;
+  &::after { content: ""; position: absolute; inset: 100% 0 auto; height: 14px; pointer-events: none; }
+  @container scroll-state(stuck: top) { &::after { background: linear-gradient(var(--ground), transparent); } }
+}
+/* The same, for what is wider than its box. */
+@utility fade-aside {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--more)), transparent calc(100% - var(--more) / 6));
+  animation: more linear both;
+  animation-timeline: scroll(self inline);
+}
+/* A branch: a line from the row above that turns into each twig. The last one ends the line. In ink as far as where you are. */
+@utility twig {
+  &::before, &::after { transition: opacity .15s; }
+  [data-folded] &::before, [data-folded] &::after { opacity: 0; }
+  &::before, &::after { content: ""; position: absolute; left: -9px; pointer-events: none; border: 0 solid var(--color-line); }
+  &::before { top: 0; width: 10px; height: 50%; border-left-width: 1.5px; border-bottom-width: 1.5px; border-bottom-left-radius: 7px; }
+  &:not(:last-child)::after { top: 0; bottom: 0; border-left-width: 1.5px; }
+  &:has([aria-current])::before { border-color: var(--color-ink); z-index: 1; }
+  &:has(~ ul [aria-current])::after { border-color: var(--color-ink); z-index: 1; }
+}
+/* Alive: point at what an icon stands on and it acts out what it means. Once, and never by itself. */
+@keyframes ring-bell { 0%, 100% { rotate: 0deg; } 20% { rotate: 16deg; } 40% { rotate: -13deg; } 60% { rotate: 8deg; } 80% { rotate: -4deg; } }
+@keyframes write { 0%, 100% { translate: 0; rotate: 0deg; } 25% { translate: 1.5px -1px; rotate: 9deg; } 50% { translate: -1px 1px; rotate: -5deg; } 75% { translate: 1px -.5px; rotate: 6deg; } }
+@keyframes look-round { 0%, 100% { translate: 0; } 25% { translate: 1.5px -1.5px; } 50% { translate: 2px 1px; } 75% { translate: -1px 1.500px; } }
+@keyframes whole-turn { to { rotate: 1turn; } }
+@keyframes quarter-turn { to { rotate: 90deg; } }
+@keyframes hop { 0%, 100% { translate: 0; scale: 1; } 35% { translate: 0 -2.5px; scale: .97 1.05; } 70% { translate: 0; scale: 1.06 .94; } }
+@keyframes drop-in { 0%, 100% { translate: 0; } 40% { translate: 0 -2.5px; } 70% { translate: 0 1.5px; } }
+@keyframes beat { 0%, 100% { scale: 1; } 30% { scale: 1 .55; } 60% { scale: 1 1.18; } }
+@keyframes stand-up { 0% { scale: 1 .35; } 60% { scale: 1 1.12; } 100% { scale: 1; } }
+@keyframes tip-open { 0%, 100% { rotate: 0deg; scale: 1; } 45% { rotate: -9deg; scale: 1.08; } }
+@keyframes to-side { 0%, 100% { translate: 0; } 45% { translate: 2.5px 0; } }
+@keyframes spin-flat { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(360deg); } }
+@keyframes blink { 0%, 30%, 55%, 100% { transform: scaleY(1); } 15%, 42% { transform: scaleY(.1); } }
+@keyframes nod { 0%, 100% { transform: none; } 40% { transform: translateY(1px) rotate(-5deg); } 70% { transform: translateY(-.5px) rotate(4deg); } }
+/* How long is still to hold is news, not decoration. Without movement it goes in four steps. */
+.hold-fill { transition: scale 260ms linear; }
+.hold-fill.scale-x-100 { transition-duration: var(--hold); }
+.hold-fill.in-steps { transition-timing-function: steps(4, jump-start); }
+@media (prefers-reduced-motion: reduce) { .hold-fill.hold-fill { transition: scale 0s steps(4, jump-start) !important; } .hold-fill.hold-fill.scale-x-100 { transition-duration: var(--hold) !important; } }
+/* Work (components/buttons/work.tsx): the icon of what you pressed does it, for as long as it takes. No rings. */
+@keyframes w-aloft { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 25% { transform: translate(.6px, -1.5px) rotate(5deg); } 60% { transform: translate(-.6px, .5px) rotate(-4deg); } }
+@keyframes w-wind { 0% { transform: translateY(-20%) scaleY(.2); opacity: 0; } 30% { opacity: .6; } 100% { transform: translateY(150%) scaleY(1); opacity: 0; } }
+@keyframes w-rise { 0%, 22% { transform: none; } 100% { transform: translateY(calc(var(--step) * -1)); } }
+@keyframes w-land { 0%, 22% { transform: none; } 100% { transform: translateY(var(--step)); } }
+@keyframes w-line { from { transform: scaleX(-1); } to { transform: scaleX(1); } }
+@keyframes w-frame { 0%, 33.2% { opacity: 1; } 33.4%, 100% { opacity: 0; } }
+@keyframes w-lid { 0%, 8%, 66%, 100% { transform: none; } 22%, 50% { transform: translateY(-5%) rotate(24deg); } 60% { transform: rotate(-3deg); } }
+@keyframes w-lid-up { 0%, 8%, 62%, 100% { transform: none; } 20%, 52% { transform: translateY(-20%); } }
+@keyframes w-can { 0%, 58%, 82%, 100% { transform: none; } 68% { transform: scale(1.05, .92); } }
+@keyframes w-bit { 0%, 12% { transform: translate(calc(var(--s) * -.5), calc(var(--s) * -.3)) rotate(-30deg); opacity: 0; } 24% { opacity: 1; } 38% { transform: translate(calc(var(--s) * -.12), calc(var(--s) * -.2)) rotate(-5deg); } 54% { transform: translate(calc(var(--s) * .08), calc(var(--s) * .14)) rotate(25deg); opacity: 1; } 55%, 100% { transform: translate(calc(var(--s) * .08), calc(var(--s) * .14)); opacity: 0; } }
+@keyframes w-ring { 0%, 50%, 100% { rotate: 0deg; } 25% { rotate: 15deg; } 75% { rotate: -15deg; } }
+@keyframes w-wind-up { 0%, 100% { transform: none; } 14% { transform: rotate(-16deg); } 20% { transform: rotate(-13deg); } 34% { transform: rotate(-30deg); } 40% { transform: rotate(-27deg); } 56% { transform: rotate(-46deg); } 64% { transform: rotate(-44deg); } 80% { transform: rotate(9deg); } 90% { transform: rotate(-3deg); } }
+@keyframes w-grow { 0%, 100% { transform: none; } 38% { transform: scale(.6); } 66% { transform: scale(1.12); } }
+@keyframes w-scribble { 0%, 100% { translate: 0 0; } 14% { translate: 1px -1.5px; } 28% { translate: 1.3px .5px; } 42% { translate: 2.4px -1.5px; } 56% { translate: 2.7px .5px; } 68% { translate: 3.4px -.6px; } 84% { translate: 1.6px -1.6px; } }
+@keyframes w-across { 0%, 12% { mask-position: 100% 0; } 88%, 100% { mask-position: 0 0; } }
+@keyframes w-up { 0%, 12% { mask-position: 0 0; } 88%, 100% { mask-position: 0 100%; } }
+@keyframes w-seek { 0%, 100% { translate: -1px 0; } 25% { translate: 1px -1.5px; } 50% { translate: 2px .5px; } 75% { translate: 0 1.5px; } }
+@keyframes w-muse { 0%, 100% { transform: none; } 45% { transform: scale(.66); } 70% { transform: scale(1.06); } }
+@keyframes w-show { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -20% -20% 0); } }
+@keyframes w-show-back { from { clip-path: inset(-20% 0 -20% 100%); } to { clip-path: inset(-20% 0 -20% -20%); } }
+@keyframes w-words { from { opacity: 0; transform: translateY(6px); } }
+@keyframes w-plug { 0%, 100% { transform: translateX(-6px); } 35%, 55% { transform: translateX(0); } 45% { transform: translateX(-1.5px); } }
+@keyframes w-pop { from { transform: scale(.3); opacity: 0; } }
+@keyframes w-lit { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+[data-work] {
+  [data-w=it] { transform-origin: 50% 50%; }
+  [data-w=wind] { width: 1px; height: 40%; left: calc(12% + var(--i) * 70%); top: 34%; opacity: 0; }
+  [data-w=line] { transform-origin: 10px 10px; transform: scaleX(var(--k)); }
+  [data-w=frame] { opacity: calc(1 - var(--i)); }
+  [data-w=lid] { transform-origin: 88% 34%; }
+  [data-w=can] { transform-origin: 50% 100%; }
+  [data-w=bit] { width: 13%; height: 14%; bottom: 0; left: 36%; opacity: 0; }
+  &[data-work=tick] [data-w=it] { mask: linear-gradient(90deg, #000 42%, rgb(0 0 0 / .15) 50%, #000 58%) 100% 0 / 300% 100% no-repeat; }
+  &[data-work=fill] [data-w=it] { mask: linear-gradient(#000 42%, rgb(0 0 0 / .15) 50%, #000 58%) 0 0 / 100% 300% no-repeat; }
+  &:not([data-still]) {
+    &[data-work=fly] [data-w=it] { animation: w-aloft 1.1s ease-in-out infinite; }
+    [data-w=wind] { animation: w-wind .62s linear calc(var(--i) * -.31s) infinite; }
+    &[data-work=rise] [data-w=arrow] { animation: w-rise 1s cubic-bezier(.45, 0, .3, 1) infinite; }
+    &[data-work=land] [data-w=arrow] { animation: w-land 1s cubic-bezier(.45, 0, .3, 1) infinite; }
+    [data-w=line] { animation: w-line 2.4s cubic-bezier(.37, 0, .63, 1) calc(-.6s - var(--i) * 1.2s) infinite; }
+    [data-w=frame] { animation: w-frame .9s linear calc(var(--i) * -.6s) infinite; }
+    [data-w=lid] { animation: w-lid 1.3s ease-in-out infinite; }
+    &[data-grid] [data-w=lid] { animation-name: w-lid-up; }
+    [data-w=can] { animation: w-can 1.3s ease-in-out infinite; }
+    [data-w=bit] { animation: w-bit 1.3s cubic-bezier(.5, 0, .8, .6) infinite; }
+    &[data-work=ring] [data-w=it] { animation: w-ring .4s ease-in-out infinite; transform-origin: 50% 8%; }
+    &[data-work=wind] [data-w=it] { animation: w-wind-up 1.5s ease-in-out infinite; }
+    &[data-work=grow] [data-w=it] { animation: w-grow .9s ease-in-out infinite; }
+    &[data-work=write] [data-w=it] { animation: w-scribble .95s ease-in-out infinite; }
+    &[data-work=tick] [data-w=it] { animation: w-across 1s ease-in-out infinite; }
+    &[data-work=muse] [data-w=it] { animation: w-muse 1.6s ease-in-out infinite; }
+    &[data-work=seek] [data-w=it] { animation: w-seek 1.1s ease-in-out infinite; }
+    &[data-work=fill] [data-w=it] { animation: w-up 1.2s cubic-bezier(.5, 0, .3, 1) infinite; }
+  }
+}
+/* With no icon to do it, a light goes through the words. */
+.words-lit { color: transparent; background: linear-gradient(100deg, var(--said) 38%, var(--color-hot) 50%, var(--said) 62%) 130% 0 / 260% 100% text; animation: w-lit 1.3s linear infinite; }
+@media (prefers-reduced-motion: reduce) { [data-work] [data-w] { animation: none !important; } .words-lit { animation: none; } }
+@keyframes comes-up { from { opacity: 0; } }
+/* One level further comes from the side it lies on, and back from the other. */
+@keyframes level { from { translate: calc(var(--from) * 1px) 0; opacity: .25; } }
+/* A file comes up out of the composer's pocket. */
+@keyframes from-pocket { from { translate: 0 85%; opacity: 0; } }
+@keyframes draw-line { from { stroke-dasharray: 0 200; } }
+@media (hover: hover) {
+  [data-lively]:hover {
+    [data-alive] { animation: hop .45s var(--ease-out); }
+    [data-alive="bell"] { animation: ring-bell .7s ease-in-out; transform-origin: 50% 10%; }
+    [data-alive="edit"] { animation: write .6s ease-in-out; }
+    [data-alive="search"] { animation: look-round .7s ease-in-out; }
+    [data-alive="again"] { animation: whole-turn .6s var(--ease-out); }
+    [data-alive="add"] { animation: quarter-turn .4s var(--ease-spring) both; }
+    [data-alive="web"] { animation: spin-flat .7s var(--ease-out); }
+    [data-alive="sound"] { animation: beat .55s ease-in-out; }
+    [data-alive="chart"] { animation: stand-up .5s var(--ease-out); transform-origin: 50% 100%; }
+    [data-alive="folder"], [data-alive="sheet"], [data-alive="file"] { animation: tip-open .5s var(--ease-out); transform-origin: 15% 100%; }
+    [data-alive="panel"], [data-alive="tune"], [data-alive="next"], [data-alive="run"], [data-alive="code"], [data-alive="play"] { animation: to-side .45s var(--ease-out); }
+    [data-alive="pin"], [data-alive="archive"], [data-alive="download"], [data-alive="filter"] { animation: drop-in .5s var(--ease-out); }
+    .face-eyes { animation: blink .8s ease-in-out; transform-origin: 50% 46%; }
+    .face-head { animation: nod .7s ease-in-out; transform-origin: 50% 75%; }
+    .draws { animation: draw-line .7s var(--ease-out); }
+    .beats > * { animation: beat .6s ease-in-out; animation-delay: calc(var(--i) * 25ms); transform-box: fill-box; transform-origin: center; }
+  }
+}
+/* outline-none turns off every later outline on the same element too. With the keyboard on it, a ring has to show. */
+:focus-visible, :focus-within { --tw-outline-style: solid; }
+/* While you are about to type in the search, the rest steps back. It returns with the first letter, because then it is the answer. */
+[data-sidebar] > :not([data-tile]) { transition-property: opacity; transition-duration: .2s; }
+/* Set by the search itself. Asked for with :has() instead, it made the browser check the whole page again at every change: 0.9 of every second. */
+[data-sidebar][data-finding] > :not([data-part="search"], [data-tile]) { opacity: .4; }
+/* What comes in new does it in turn, from the top. */
+@keyframes come { from { opacity: 0; transform: translateX(-10px); } }
+[data-comes] li, [data-comes] h3 { animation: come .38s var(--ease-out) backwards; }
+[data-comes] li:nth-child(2) { animation-delay: 35ms; } [data-comes] li:nth-child(3) { animation-delay: 70ms; } [data-comes] li:nth-child(4) { animation-delay: 105ms; } [data-comes] li:nth-child(n+5) { animation-delay: 140ms; }
+[data-comes] section:nth-child(n+2) li { animation-delay: 170ms; }
+/* A number that changed: the new one comes from below, the old one is gone at once. */
+@keyframes tick-up { from { opacity: 0; transform: translateY(70%); filter: blur(2px); } }
+@keyframes pop { 0% { scale: .4; opacity: 0; } 60% { scale: 1.18; } 100% { scale: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  /* The fade above follows your own scrolling, so it may stay. */
+  :where(:not(.fade-more, .fade-aside)), ::before, ::after { animation: none !important; transition: none !important; }
+}
+
+/* Everything under a [data-still] holds still, for a switch of your own. */
+[data-still] :where(:not(.fade-more, .fade-aside, .fade-both, .fade-sheet, .fade-under)), [data-still] ::before, [data-still] ::after { animation: none !important; transition: none !important; }
+/* Dialog (components/dialog). The place a dialog came out of stays open until it is back. */
+[data-away] { background: none !important; box-shadow: none !important; color: transparent !important; outline: 1.5px dashed var(--color-line) !important; outline-offset: -1.5px !important; > * { visibility: hidden !important; } &, & * { transition: none !important; } }
+/* Toasts (components/toasts). The time left to take something back, as a ring that runs out. */
+@keyframes toast-left { to { stroke-dashoffset: 100; } }
+/* While a toast folds it is drawn (fold.ts). The real one lies unseen in its place and takes the presses. */
+[data-toast-card][data-folded] { opacity: 0 !important; }
+[data-place]:not([data-open]) [data-list] > li > [data-toast-card] { visibility: hidden; }
+/* The thing in a toast: it lands when the work is done, gives a hop when there is one more, and hangs its head for a moment when it failed. */
+@keyframes toast-land { 0% { transform: translateY(-15px) scale(.94, 1.06); } 45% { transform: translateY(1px) scale(1.07, .9); } 72% { transform: translateY(-2px) scale(.985, 1.02); } 100% { transform: none; } }
+@keyframes toast-hop { 0% { transform: none; } 30% { transform: translateY(-5px) rotate(-5deg); } 62% { transform: translateY(1px) scale(1.05, .94); } 100% { transform: none; } }
+@keyframes toast-hop-too { 0% { transform: none; } 30% { transform: translateY(-5px) rotate(5deg); } 62% { transform: translateY(1px) scale(1.05, .94); } 100% { transform: none; } }
+@keyframes toast-sag { 0%, 100% { transform: none; } 22% { transform: translateX(-3px) rotate(-4deg); } 50% { transform: translateX(2.500px) rotate(3deg); } 76% { transform: translateX(-1px) rotate(-1deg); } }
+@keyframes toast-try { 0%, 34%, 100% { transform: translateX(-3px); } 12% { transform: translateX(-.5px) rotate(2deg); } 20% { transform: translateX(-1.500px) rotate(-2deg); } 27% { transform: translateX(-.5px); } }
+@keyframes toast-join-a { from { transform: translateX(-4px); } 45% { transform: translateX(1px); } to { transform: none; } }
+@keyframes toast-join-b { from { transform: translateX(5px); } 45% { transform: translateX(-1px); } to { transform: none; } }
+@keyframes toast-spark { 0%, 30% { opacity: 0; transform: translateY(4px) scale(.6); } 50% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-3px); } }
+@keyframes toast-line { from { stroke-dasharray: 0 101; } to { stroke-dasharray: 101 0; } }
+[data-live] :is([data-end], [data-sparks], [data-dot]) { transform-box: fill-box; transform-origin: 50% 50%; }
+[data-live=parted] [data-end=a] { transform: translateX(-3px); animation: toast-try 2.400s ease-in-out infinite; }
+[data-live=parted] [data-end=b] { transform: translateX(4px); }
+[data-live=joined] [data-end=a] { animation: toast-join-a .38s ease-out both; }
+[data-live=joined] [data-end=b] { animation: toast-join-b .38s ease-out both; }
+[data-live] [data-sparks] { opacity: 0; animation: toast-spark .8s ease-out both; }
+[data-live=chart] [data-line] { animation: toast-line .6s .14s cubic-bezier(.4, 0, .3, 1) both; }
+[data-live=chart] [data-dot] { animation: pop .26s .66s var(--ease-out) both; }
+[data-calm] [data-live] *, [data-lid] [data-live] * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { [data-live] * { animation: none !important; } }
+@keyframes caret { 50% { opacity: 0; } }
