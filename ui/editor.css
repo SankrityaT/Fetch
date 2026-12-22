@@ -127,7 +127,7 @@
   padding:var(--s-4); display:flex; flex-direction:column; gap:var(--s-4); }
 .insp-panel { display:flex; flex-direction:column; gap:var(--s-3); }
 .insp-panel[hidden] { display:none; }
-.insp-sec { font-size:var(--t-11); font-weight:600; 
+.insp-sec { font-size:var(--t-11); font-weight:600; letter-spacing:.09em; text-transform:uppercase;
   color:var(--text-2); margin-bottom:2px; }
 /* One rhythm for section heads (J10): 24px above a head, from whatever came before it,
    whether the head opens a group in the panel or sits inside one. The panel's 12px gap
@@ -322,8 +322,8 @@ video.motion, img.motion { display:block; }
 .export-dog-done { animation:dog-land var(--dur-3) var(--ease-in); }
 @keyframes dog-land { from { transform:scale(.9); opacity:.4; } to { transform:none; opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .export-dog-done { animation:none; } }
-.export-title { font-family:var(--font-display); font-weight:400; font-size:var(--t-24);
-  letter-spacing:-.012em; }
+.export-title { font-family:var(--font-display); font-weight:800; font-size:var(--t-24);
+  letter-spacing:-.03em; }
 .export-sub { font-size:var(--t-12); color:var(--text-1); margin-top:-4px; }
 /* phase on the left, count on the right, matched to the bar so they line up */
 .export-status { width:380px; display:flex; align-items:baseline; justify-content:space-between;

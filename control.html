@@ -17,28 +17,36 @@
 <link rel="stylesheet" href="./ui/app.css">
 <link rel="stylesheet" href="./ui/editor.css">
 <link rel="stylesheet" href="./ui/settings.css">
+<link rel="stylesheet" href="./ui/shell.css">
 <link rel="stylesheet" href="./ui/film/studio.css">
 </head>
 <body>
 
-<!-- The sidebar holds the window: the traffic lights sit in its top corner, and every view
-     starts at the window's own top edge. -->
-<aside id="side">
-  <div class="side-top"></div>
-  <button class="side-row side-new" id="sideNew"><svg><use href="./assets/icons/sprite.svg#i-plus"/></svg><span class="side-label">New film</span></button>
-  <nav id="nav" role="tablist" aria-label="Fetch">
-    <button class="side-row" role="tab" data-view="films" aria-selected="true"><svg><use href="./assets/icons/sprite.svg#i-house"/></svg><span class="side-label">Home</span></button>
-    <button class="side-row" role="tab" data-view="record" aria-selected="false"><svg><use href="./assets/icons/sprite.svg#i-record-fill"/></svg><span class="side-label">Record</span></button>
-    <button class="side-row" role="tab" data-view="library" aria-selected="false"><svg><use href="./assets/icons/sprite.svg#i-film-strip"/></svg><span class="side-label">Recordings</span></button>
-    <button class="side-row" role="tab" data-view="editor" aria-selected="false" disabled><svg><use href="./assets/icons/sprite.svg#i-scissors"/></svg><span class="side-label">Edit</span></button>
-    <button class="side-row" role="tab" data-view="activity" aria-selected="false"><svg><use href="./assets/icons/sprite.svg#i-clock"/></svg><span class="side-label">Activity</span></button>
-  </nav>
-  <h2 class="side-head" id="sideFilmsHead" hidden>Films</h2>
-  <div class="side-films" id="sideFilms"></div>
-  <div class="side-foot">
-    <button class="side-row" id="importBtn"><svg><use href="./assets/icons/sprite.svg#i-upload-simple"/></svg><span class="side-label">Import a video</span></button>
-    <button class="side-row" id="folderBtn"><svg><use href="./assets/icons/sprite.svg#i-folder-open"/></svg><span class="side-label">Open the folder</span></button>
-    <button class="side-row" id="gearBtn"><svg><use href="./assets/icons/sprite.svg#i-gear"/></svg><span class="side-label">Settings</span></button>
+<!-- The sidebar is a card standing in the window, with the traffic lights in its top corner
+     (ui/shell.js, ui/shell.css). Every view starts at the window's own top edge. -->
+<aside id="side" aria-label="Fetch">
+  <div class="side-card">
+    <div class="side-in">
+      <span class="side-tile" aria-hidden="true"></span>
+      <div class="side-lights"></div>
+      <button class="side-line side-brand" id="sideBrand" data-say="Fetch"><span class="side-mark"><img id="sideFace" src="./assets/mascot/idle.png" alt=""></span><span class="side-words">Fetch</span></button>
+      <button class="side-line side-new" id="sideNew" data-say="New film"><span class="side-mark"><svg><use href="./assets/icons/sprite.svg#i-plus"/></svg></span><span class="side-words">New film</span></button>
+      <nav id="nav" role="tablist" aria-label="Places">
+        <button class="side-line" role="tab" data-view="record" data-follow data-say="Record" aria-selected="false"><span class="side-mark"><svg><use href="./assets/icons/sprite.svg#i-record-fill"/></svg></span><span class="side-words">Record</span></button>
+        <button class="side-line" role="tab" data-view="library" data-follow data-say="Library" aria-selected="false"><span class="side-mark"><svg><use href="./assets/icons/sprite.svg#i-film-strip"/></svg></span><span class="side-words">Library</span></button>
+        <button class="side-line" role="tab" data-view="editor" data-follow data-say="Edit" aria-selected="false" disabled><span class="side-mark"><svg><use href="./assets/icons/sprite.svg#i-scissors"/></svg></span><span class="side-words">Edit</span></button>
+        <button class="side-line" role="tab" data-view="activity" data-follow data-say="Activity" aria-selected="false"><span class="side-mark"><svg><use href="./assets/icons/sprite.svg#i-clock"/></svg></span><span class="side-words">Activity</span></button>
+      </nav>
+      <h2 class="side-head" id="sideFilmsHead" hidden>Films</h2>
+      <div class="side-films" id="sideFilms"></div>
+      <div class="side-turn" id="sideTurn" hidden></div>
+      <div class="side-foot">
+        <button class="side-line" id="gearBtn" data-follow data-say="Settings"><span class="side-mark"><svg><use href="./assets/icons/sprite.svg#i-gear"/></svg></span><span class="side-words">Settings</span></button>
+        <button class="btn btn-ghost btn-icon" id="importBtn" data-tip="Import a video"><svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-upload-simple"/></svg></button>
+        <button class="btn btn-ghost btn-icon" id="folderBtn" data-tip="Open the Fetch folder"><svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-folder-open"/></svg></button>
+        <button class="btn btn-ghost btn-icon" id="sideFold" data-tip="Fold the sidebar" aria-label="Fold the sidebar"><svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-caret-right"/></svg></button>
+      </div>
+    </div>
   </div>
 </aside>
 <div id="dragbar"></div>
@@ -54,7 +62,7 @@
     <div class="hero">
       <img class="biscuit hero-dog" id="biscuit" src="./assets/mascot/idle.png" alt="">
 
-      <h1 class="hero-title">What are we recording?</h1>
+      <h1 class="hero-title">What are we recording <em class="accent">today</em>?</h1>
       <p class="hero-sub" id="biscuitLine">Screen, camera and mic. Set it up once and go.</p>
 
       <!-- The composer is the way in. Recording is what Fetch does, but "what are we
@@ -110,7 +118,7 @@
   <!-- ═══════════════ LIBRARY ═══════════════ -->
   <section class="view" data-view="library" hidden>
     <div class="lib-head">
-      <h2>Recordings</h2>
+      <h2>Library</h2>
       <span class="chip chip-static" id="libCount">0 clips</span>
       <div style="flex:1"></div>
       <button class="btn btn-sm" id="libName" hidden>
@@ -162,6 +170,7 @@
 <script src="./ui/tooltip.js"></script>
 <script src="./ui/model-picker.js"></script>
 <script src="./ui/chat.js"></script>
+<script src="./ui/shell.js"></script>
 <script src="./ui/film/studio.js"></script>
 </body>
 </html>
