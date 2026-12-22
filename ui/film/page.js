@@ -18,6 +18,7 @@ function install() {
     let n = w.nextNode()
     while (n) { yield n; if (n.shadowRoot) yield* all(n.shadowRoot); const d = inside(n); if (d) yield* all(d); n = w.nextNode() }
   }
+  const everything = all
   const pages = (d = document) => [d, ...[...d.querySelectorAll('iframe')].map(inside).filter(Boolean).flatMap(pages)]
   const winOf = el => el.ownerDocument.defaultView || window
   // how far in from this page's own corner the page an element lives in begins
@@ -92,7 +93,7 @@ function install() {
   }
   const frac = r => ({ x: r.x / innerWidth, y: r.y / innerHeight, w: r.w / innerWidth, h: r.h / innerHeight })
   const where = el => { const b = boxOf(el); return { px: b, box: frac(b), view: inView(b), name: nameOf(el).slice(0, 80), tag: el.tagName.toLowerCase(),
-    href: (el.closest && el.closest('a[href]') || {}).href || null, type: el.type || null } }
+    href: (el.closest && el.closest('a[href]') || {}).href || null, type: el.type || null, writes: el.matches(FIELDS) && el.tagName !== 'SELECT' } }
 
   // The line of things this one stands in, five cards across a page, as one box: a gentle
   // zoom on the third of them should not cut the first and the fifth in half.
@@ -245,7 +246,7 @@ function install() {
     // and not from what products in general are like.
     character(h, palette, ground) {
       const px = v => parseFloat(v) || 0, mid = l => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length / 2)] : 0), say = []
-      const all = [...all()].filter(e => e.closest('body')).slice(0, 5000).filter(el => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top < innerHeight * 3 }), cs = new Map(all.map(el => [el, getComputedStyle(el)]))
+      const all = [...everything()].filter(e => e.closest('body')).slice(0, 5000).filter(el => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top < innerHeight * 3 }), cs = new Map(all.map(el => [el, getComputedStyle(el)]))
       const press = all.filter(el => /^(BUTTON|A|INPUT|SELECT)$/.test(el.tagName) && cs.get(el).backgroundColor !== 'rgba(0, 0, 0, 0)'), hs = cs.get(h) || getComputedStyle(h), size = px(hs.fontSize)
       if (press.length) { const r = mid(press.map(el => { const b = el.getBoundingClientRect(); return Math.min(1, px(cs.get(el).borderTopLeftRadius) / (Math.min(b.width, b.height) / 2)) })); say.push(r > 0.85 ? 'controls are pills, fully round' : r > 0.3 ? 'controls have soft corners' : r > 0.06 ? 'controls have small, tight corners' : 'controls have hard square corners') }
       const boxes = all.filter(el => el.children.length), edged = boxes.filter(el => px(cs.get(el).borderTopWidth) >= 1 || px(cs.get(el).borderBottomWidth) >= 1), thick = mid(edged.map(el => Math.max(px(cs.get(el).borderTopWidth), px(cs.get(el).borderBottomWidth)))), shade = boxes.filter(el => cs.get(el).boxShadow !== 'none'), hard = shade.filter(el => /\)\s-?[\d.]+px\s-?[\d.]+px\s0px/.test(cs.get(el).boxShadow))

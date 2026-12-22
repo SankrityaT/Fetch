@@ -79,6 +79,7 @@ ok('footage is a picture for each instant: what is showing, when it is still, wh
   const Roll = require('../ui/film/motion/roll'), px = v => Buffer.alloc(4, v)
   // shimmer over a still page is not a change, a slow fade is, and it is measured from what was kept
   assert.deepEqual(Roll.changes(Buffer.concat([10, 12, 11, 13, 15, 17, 90, 90].map(px)), 4).map(m => m[0]), [0, 4, 6])
+  assert.deepEqual(Roll.runs([0, 4, 5, 6, 9]), [[0, 0], [4, 6], [9, 9]])
   assert.deepEqual(Roll.lulls([[0, 0], [90, 90]], 100), [[0, 1.5]])
   const r = { n: 100, fps: 60, marks: [[0, 0], [30, 30], [90, 90]] }
   assert.deepEqual([0, 0.49, 0.5, 1.4, 1.5, 9].map(t => Roll.pictureAt(r, t)), [0, 0, 30, 30, 90, 90])

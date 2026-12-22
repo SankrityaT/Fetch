@@ -240,7 +240,8 @@ async function act(s, step, log, { quick = false, home }) {
       if (!quick) await wait(140)
       if (step.do === 'click') {
         // A name can be changed under a script: what is under the pointer now is judged too
-        if (RISKY.test(at.name || '') && !cleared(s, step, at.name)) throw Object.assign(new Error(`"${at.name}" could change something real, so it needs your yes.`), { ask: true, on: at.name })
+        // Putting the caret in a field changes nothing, whatever its hint talks about.
+        if (!at.writes && RISKY.test(at.name || '') && !cleared(s, step, at.name)) throw Object.assign(new Error(`"${at.name}" could change something real, so it needs your yes.`), { ask: true, on: at.name })
         s.strayed = null
         note({ click: now() }); log.point(p, true)
         await mouse(s, 'mousePressed', p.x, p.y, { button: 'left', clickCount: 1 }); await wait(quick ? 10 : 70)

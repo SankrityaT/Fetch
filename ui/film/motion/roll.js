@@ -38,6 +38,8 @@ const grey = (args, max = 1.5e9) => new Promise((done, no) => {
   p.stdout.on('data', b => { n += b.length; if (n > max) p.kill(); else l.push(b) }); p.stderr.on('data', b => { err += b })
   p.on('error', no); p.on('close', c => (c ? no(new Error(err.slice(-300) || 'The footage could not be read.')) : done(Buffer.concat(l, n))))
 })
+/** Numbers in a row, as [first, last]. */
+const runs = l => l.reduce((o, v) => { const e = o[o.length - 1]; if (e && v === e[1] + 1) e[1] = v; else o.push([v, v]); return o }, [])
 /** Stretches of at least `least` seconds where the picture hardly changes, for a shot to pass over quickly. */
 function lulls(marks, n, least = 0.9) {
   const out = []
@@ -60,19 +62,21 @@ async function keep({ file, dir, name, box, view, sharp, points, events, before,
   fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true })
   // Kept no larger than a frame of film could ever show it
   const most = Math.min(1, 2880 / W, 2400 / H)
-  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', file, '-vf', `fps=${FPS},crop=${W}:${H}:${Math.floor(box.x * kx)}:${Math.floor(box.y * ky)}${most < 1 ? `,scale=${even(W * most)}:${even(H * most)}:flags=lanczos` : ''},scale=in_color_matrix=bt709:out_color_matrix=bt601:out_range=pc,format=yuvj444p`, '-q:v', '2', '-start_number', '0', path.join(tmp, '%05d.jpg')])
+  const seen = `fps=${FPS},crop=${W}:${H}:${Math.floor(box.x * kx)}:${Math.floor(box.y * ky)}`, sw = Math.min(400, Math.ceil(box.w / 3)), sh = Math.max(2, Math.round(sw * box.h / box.w))
+  const small = await grey(['-v', 'error', '-i', file, '-vf', `${seen},scale=${sw}:${sh}:flags=area,format=gray`, '-f', 'rawvideo', '-']), n = Math.floor(small.length / (sw * sh)), marks = changes(small, sw * sh)
+  if (n < FPS * 0.3) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error('Nothing was filmed. Try it again.') }
+  // only the pictures that differ are worth writing out, each under the tick it first shows at
+  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', file, '-vf', `${seen},select='${runs(marks.map(m => m[1])).map(([a, b]) => (a === b ? `eq(n,${a})` : `between(n,${a},${b})`)).join('+')}'${most < 1 ? `,scale=${even(W * most)}:${even(H * most)}:flags=lanczos` : ''},scale=in_color_matrix=bt709:out_color_matrix=bt601:out_range=pc,format=yuvj${most < 1 ? 444 : 420}p`, '-fps_mode', 'passthrough', '-q:v', '2', '-start_number', '0', path.join(tmp, 'p%05d.jpg')])
   const pics = fs.readdirSync(tmp).filter(x => x.endsWith('.jpg')).sort()
-  if (pics.length < FPS * 0.3) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error('Nothing was filmed. Try it again.') }
-  const sw = Math.min(400, Math.ceil(box.w / 3)), sh = Math.max(2, Math.round(sw * box.h / box.w))
-  const marks = changes(await grey(['-v', 'error', '-i', path.join(tmp, '%05d.jpg'), '-vf', `scale=${sw}:${sh}:flags=area,format=gray`, '-f', 'rawvideo', '-']), sw * sh).filter(m => m[0] < pics.length), used = new Set(marks.map(m => m[1]))
-  pics.forEach((x, i) => { if (!used.has(i)) fs.unlinkSync(path.join(tmp, x)) })
+  if (pics.length !== marks.length) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error('The footage could not be laid out. Film it again.') }
+  pics.forEach((x, i) => fs.renameSync(path.join(tmp, x), path.join(tmp, `${String(marks[i][1]).padStart(5, '0')}.jpg`)))
   fs.renameSync(tmp, out)
   // the last filming of this part is no longer what the film shows
   for (const x of fs.readdirSync(dir)) if (x !== stem && x.startsWith(`${name}-`) && /^[a-z0-9]+\.roll$/.test(x.slice(name.length + 1))) fs.rmSync(path.join(dir, x), { recursive: true, force: true })
-  const page = html({ w: box.w, h: box.h, before, after, heard, radius }), seconds = +(pics.length / FPS).toFixed(2)
+  const page = html({ w: box.w, h: box.h, before, after, heard, radius }), seconds = +(n / FPS).toFixed(2)
   const steps = events.filter(e => e.do !== 'open').map((e, i) => ({ step: i + 1, does: e.do, on: e.name || e.seen || undefined, at: +(e.click ?? e.t0).toFixed(2), done: +e.t1.toFixed(2) }))
   const it = { name, what, at, w: box.w, h: box.h, html: page.html, parts: page.parts, radius: radius || 0, ground, fontCss: '',
-    roll: { dir: stem, fps: FPS, n: pics.length, marks, seconds, sharp: +(W * most / box.w).toFixed(2), points, steps, still: lulls(marks, pics.length), short: ran - seconds > 0.6 ? +(ran - seconds).toFixed(2) : 0 } }
+    roll: { dir: stem, fps: FPS, n, marks, seconds, sharp: +(W * most / box.w).toFixed(2), points, steps, still: lulls(marks, n), short: ran - seconds > 0.6 ? +(ran - seconds).toFixed(2) : 0 } }
   it.pic = path.join(dir, `${name}.jpg`)
   await strip(it, dir, it.pic)
   fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(it))
@@ -87,4 +91,4 @@ async function strip(it, dir, out) {
 }
 const moments = r => [0, 1, 2, 3, 4, 5].map(i => +(r.seconds * i / 5 - (i === 5 ? 0.02 : 0)).toFixed(2))
 
-module.exports = { keep, changes, lulls, html, moments, pictureAt, FPS }
+module.exports = { keep, changes, runs, lulls, html, moments, pictureAt, FPS }
