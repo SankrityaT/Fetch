@@ -42,13 +42,18 @@ float cloth(vec2 p){ p=mat2(.82,.57,-.57,.82)*p*.92+seed*3.1; float u=p.x+.62*si
 ${body}
 void main(){ vec2 uv=gl_FragCoord.xy/R, p=(gl_FragCoord.xy-.5*R)/min(R.x,R.y)*2.; vec3 c=shade(p,uv,T)*dim; c=pow(max(c,0.),vec3(1./2.2)); float g=h1(gl_FragCoord.xy+fract(floor(T*24.)*.137)*91.)-.5; c+=g*grain; o=vec4(clamp(c,0.,1.),1.); }`
   const made = new Map()
-  let gl = null, cv = null, U = {}, link = null
+  let gl = null, cv = null, U = {}, link = null, begin = null, soon = null
   function boot(W, H) {
     if (!cv) { cv = document.createElement('canvas'); gl = cv.getContext('webgl2', { alpha: false, antialias: false }); if (!gl) return false
       const names = ['R', 'T', 'seed', 'grain', 'dim', 'kind', 'C', 'at']
-      const sh = (k, s) => { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x }
-      const vert = sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); gl_Position=vec4(p,0,1); }'); gl.bindVertexArray(gl.createVertexArray())
-      link = src => { if (made.has(src)) return made.get(src); const pr = gl.createProgram(); gl.attachShader(pr, vert); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, src)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr)); const u = {}; for (const n of names) u[n] = gl.getUniformLocation(pr, n); const it = { pr, u }; made.set(src, it); return it } }
+      soon = gl.getExtension('KHR_parallel_shader_compile')
+      const start = (k, s) => { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); return x }
+      const vert = start(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); gl_Position=vec4(p,0,1); }'); gl.bindVertexArray(gl.createVertexArray())
+      // Asking whether one compiled waits for it, so that is left until it is needed
+      begin = src => { if (made.has(src)) return made.get(src); const pr = gl.createProgram(), frag = start(gl.FRAGMENT_SHADER, src); gl.attachShader(pr, vert); gl.attachShader(pr, frag); gl.linkProgram(pr); const it = { pr, frag, u: null }; made.set(src, it); return it }
+      link = src => { const it = begin(src); if (it.u) return it
+        if (!gl.getProgramParameter(it.pr, gl.LINK_STATUS)) { made.delete(src); throw new Error(gl.getShaderInfoLog(it.frag) || gl.getProgramInfoLog(it.pr)) }
+        it.u = {}; for (const n of names) it.u[n] = gl.getUniformLocation(it.pr, n); return it } }
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; gl.viewport(0, 0, W, H) }
     return !!gl
   }
@@ -61,12 +66,19 @@ void main(){ vec2 uv=gl_FragCoord.xy/R, p=(gl_FragCoord.xy-.5*R)/min(R.x,R.y)*2.
     const out = []; for (let i = 0; i < 4; i++) { const x = i * (l.length - 1) / 3, a = Math.floor(x), f = x - a, b = l[Math.min(l.length - 1, a + 1)]; out.push(l[a].map((v, j) => v + (b[j] - v) * f)) }
     return out
   }
+  const source = g => (g.kind === 'own' ? OWN(g.shade) : FRAG)
   window.Grounds = { KINDS, hex, rgb, four,
+    /** Every effect a film uses, compiled side by side while the page stays free, instead of one after another in the way. */
+    async prepare(list) {
+      if (!list.length || !boot(2, 2)) return
+      const its = [...new Set(list.map(source))].map(begin); if (!soon) return
+      for (const end = performance.now() + 8000; performance.now() < end && its.some(i => !i.u && !gl.getProgramParameter(i.pr, soon.COMPLETION_STATUS_KHR));) await new Promise(r => setTimeout(r, 8))
+    },
     make(host, g, W, H) {
       if (!boot(W, H)) { host.style.background = g.colours[0]; return () => {} }
       const c = document.createElement('canvas'); c.width = W; c.height = H; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; host.append(c)
       const x = c.getContext('2d', { alpha: false }), pal = four(g.colours), kind = Math.max(0, KINDS.indexOf(g.kind)), at = g.at || [0.5, 0.5]
-      const { pr, u } = link(g.kind === 'own' ? OWN(g.shade) : FRAG); U = u
+      const { pr, u } = link(source(g)); U = u
       return t => { gl.useProgram(pr); U = u; gl.uniform2f(U.R, W, H); gl.uniform1f(U.T, t * (g.speed ?? 1) + (g.start || 0)); gl.uniform1f(U.seed, g.seed || 0); gl.uniform1f(U.grain, g.grain ?? 0.03); gl.uniform1f(U.dim, g.dim ?? 1); gl.uniform1i(U.kind, kind); gl.uniform3fv(U.C, pal.flat()); gl.uniform2f(U.at, at[0], 1 - at[1])
         gl.drawArrays(gl.TRIANGLES, 0, 3); x.drawImage(cv, 0, 0) }
     } }

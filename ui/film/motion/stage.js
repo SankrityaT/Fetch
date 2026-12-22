@@ -491,6 +491,7 @@
 
   // ── putting it up ────────────────────────────────────────────────────────
   async function load(f) {
+    await Grounds.prepare(f.shots.map(d => d.ground).filter(g => g && typeof g === 'object'))
     reels = new Map(); due = []; film = f; HOUSE = f.ease && EASE[f.ease] ? f.ease : 'arrive'; W = f.w; H = f.h; V = f.room || { x: 0, y: 0, w: W, h: H, own: false }; FPS = f.fps || 60; notes = []; cues = []; shots = []
     const cur = $('cursor'), P = f.pointer || 'arrow'; cur.__was = cur.__was || cur.innerHTML; cur.dataset.kind = P
     cur.innerHTML = P === 'dot' ? '<circle cx="4.5" cy="3.5" r="4.4" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".5"/>' : P === 'square' ? '<path shape-rendering="crispEdges" fill="#fff" stroke="#000" stroke-width="1.4" d="M4 2h2v2h2v2h2v2h2v2h2v2h2v2h2v2h-6v2h2v4h2v2h-4v-4h-2v-2h-2v2h-2z"/>' : P === 'none' ? '' : cur.__was
@@ -604,6 +605,7 @@
   // way to something and for a moment after, and gone while the product gets on with it.
   // A small control would be hidden by the hand that presses it, so the hand keeps to its corner,
   // and in a demo a line in the product's own colour goes round it: that one, there.
+  // It has gone by the time the press does anything: what was pressed may not be there any more.
   const TINY = 96
   function pressed(v, p) {
     const b = v.box.getBoundingClientRect(), k = b.width / v.w, [x, y, w, h] = p.on
@@ -623,8 +625,8 @@
       const size = Math.min(W, H) / 1080, near = P.filter(p => p.click && p.on).sort((m, n) => Math.abs(m.t - u) - Math.abs(n.t - u))[0]; let dx = 0, dy = 0
       if (near) { const o = pressed(v, near), gap = Math.hypot(r.x - (o.x + o.w / 2), r.y - (o.y + o.h / 2)), k = 1 - clamp((gap - Math.max(o.w, o.h)) / (160 * size)), d = u - near.t
         if (o.small) { dx = Math.min(o.w * 0.4 + 4 * size, 110 * size) * k; dy = o.h * 0.42 * k
-          const up = film.teach ? Math.min(clamp((d + 0.55) / 0.22), clamp((0.5 - d) / 0.25)) : 0
-          if (up > 0.01) { const m = 7 * size + (1 - EASE.settle(clamp((d + 0.55) / 0.3))) * 22 * size, e = $('press'); Object.assign(e.style, { display: 'block', left: o.x - m + 'px', top: o.y - m + 'px', width: o.w + m * 2 + 'px', height: o.h + m * 2 + 'px', borderRadius: Math.min(o.h / 2 + m, 16 * size + m) + 'px', borderWidth: 3 * size + 'px', borderColor: film.brand.accent, opacity: String(up * show) }) } } }
+          const up = film.teach ? Math.min(clamp((d + 0.9) / 0.25), clamp((0.2 - d) / 0.14)) : 0
+          if (up > 0.01) { const m = 7 * size + (1 - EASE.settle(clamp((d + 0.9) / 0.35))) * 22 * size, e = $('press'); Object.assign(e.style, { display: 'block', left: o.x - m + 'px', top: o.y - m + 'px', width: o.w + m * 2 + 'px', height: o.h + m * 2 + 'px', borderRadius: Math.min(o.h / 2 + m, 16 * size + m) + 'px', borderWidth: 3 * size + 'px', borderColor: film.brand.accent, opacity: String(up * show) }) } } }
       const by = V.own ? clamp(Math.min(V.x + V.w - r.x, V.y + V.h - r.y) / (50 * size)) : 1
       Object.assign(c.style, { display: 'block', opacity: String(show * by), transform: `translate(${r.x + dx - 18 * size}px,${r.y + dy - 13 * size}px) scale(${z * size})` }); return
     }
