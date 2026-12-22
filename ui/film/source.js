@@ -146,7 +146,9 @@ async function look({ at, pick = null }) {
   if (row.plan && row.plan.ok) acts.push({ id: `start:${c.path}`, name: 'Start it' })
   if ((newer || older) && best) { const b = of(best.path); if (b && b.id !== row.id) acts.push({ id: b.id, name: `Use ${nameOf(best)}` }) }
   return {
-    acts, at, name, icon: row.icon, value: row.id, options: options.length > 1 || !row.use ? options : [], use: row.use || null,
+    acts, at, name, icon: row.icon, value: row.id, options: options.length > 1 || !row.use ? options : [],
+    // the page somebody gave is the page to film, and not the front door of the same place
+    use: web && row.use && row.use.url && sameAt(row.use.url, at) ? { ...row.use, url: at } : row.use || null,
     says: [c ? nameOf(c) : row.name, c ? `worked on ${ago(c.at)}` : 'as it is online now', row.use && c ? row.name : null].filter(Boolean).join(', '),
     warn: [how, newer || older].filter(Boolean).join(' ') || null,
     source: { path: c ? c.path : dir, branch: c ? c.branch : null, commit: c ? c.commit : null, at: c ? c.at : null, open: c ? c.open : 0, version: (readJson(path.join(c ? c.path : dir, 'package.json')) || {}).version || null, about: (known && known.about) || '', newer: newer || older },
