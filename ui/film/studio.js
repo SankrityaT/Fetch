@@ -152,8 +152,8 @@
       <header class="film-head">
         <div class="film-who"><input class="film-name" id="filmName" aria-label="The film's name" spellcheck="false"><span class="film-says" id="filmSays"></span></div>
         <span class="grow"></span>
-        <button class="btn btn-ghost btn-icon" id="filmUndo" data-tip="Undo">${icon('arrow-counter-clockwise')}</button>
-        <button class="btn btn-ghost btn-icon" id="filmRedo" data-tip="Redo">${icon('arrow-clockwise')}</button>
+        <button class="btn btn-ghost btn-icon" id="filmUndo" data-tip="Undo" aria-label="Undo">${icon('arrow-counter-clockwise')}</button>
+        <button class="btn btn-ghost btn-icon" id="filmRedo" data-tip="Redo" aria-label="Redo">${icon('arrow-clockwise')}</button>
         <button class="btn btn-ghost" id="filmSet">${icon('sliders-horizontal')} Settings</button>
         <button class="btn film-next" id="filmNext"></button>
       </header>
@@ -295,7 +295,7 @@
     el.innerHTML = `<div class="features"><header><h2>What should it <em>show</em>?</h2><p class="soft">${works ? `<span class="dots"></span>${esc((st.live && (st.live.line || st.live.said)) || (f.busy && f.busy.say) || 'Working')}` : `Biscuit found ${f.features.length === 1 ? 'this' : `these ${f.features.length}`}. Each one you keep becomes a chapter.`}</p></header>
       <ol>${f.features.map((x, i) => `<li class="feature" data-id="${x.id}" data-on="${x.on}" draggable="${!works}"><button class="feature-on" role="checkbox" aria-checked="${x.on}" aria-label="Show ${esc(x.name)}" data-do="keep" ${works ? 'disabled' : ''}>${x.on ? `<b>${f.features.slice(0, i + 1).filter(y => y.on).length}</b>` : ''}</button>
         <div><input class="feature-name" value="${esc(x.name)}" data-f="name" aria-label="Its name" spellcheck="false" ${works ? 'disabled' : ''}><p>${esc(x.what)}</p></div>
-        <span class="feature-move"><button class="btn btn-sm btn-ghost btn-icon" data-do="earlier" data-tip="Earlier" ${i && !works ? '' : 'disabled'}>${icon('caret-down', 'icon-sm flip')}</button><button class="btn btn-sm btn-ghost btn-icon" data-do="later" data-tip="Later" ${i < f.features.length - 1 && !works ? '' : 'disabled'}>${icon('caret-down')}</button></span></li>`).join('')}</ol>
+        <span class="feature-move"><button class="btn btn-sm btn-ghost btn-icon" data-do="earlier" data-tip="Earlier" aria-label="Earlier" ${i && !works ? '' : 'disabled'}>${icon('caret-down', 'icon-sm flip')}</button><button class="btn btn-sm btn-ghost btn-icon" data-do="later" data-tip="Later" aria-label="Later" ${i < f.features.length - 1 && !works ? '' : 'disabled'}>${icon('caret-down')}</button></span></li>`).join('')}</ol>
       ${works ? '' : `<div class="feature-new">${icon('plus')}<input placeholder="Something it does that is not here" aria-label="Add a feature" spellcheck="false"></div>`}
       ${n ? '' : '<p class="soft">Keep at least one.</p>'}</div>`
     const box = el.querySelector('.features'), put = list => act('set', { features: list }), all = () => st.film.features.map(x => ({ ...x }))
@@ -350,7 +350,7 @@
       ${demo(f) ? (on ? `<textarea class="scene-under" data-f="say" rows="1" placeholder="What is said here, or nothing">${esc(s.say)}</textarea>` : s.say && !lines.length ? '' : s.say ? `<p class="scene-does">${esc(s.say)}</p>` : '') : ''}
       ${on ? `<div class="kv"><span>Lasts</span><span class="stepper"><button class="btn btn-sm btn-ghost btn-icon" data-do="less" aria-label="Shorter" ${m.beats <= 2 ? 'disabled' : ''}><span aria-hidden="true">\u2212</span></button><b>${s.seconds.toFixed(1)}s</b><button class="btn btn-sm btn-ghost btn-icon" data-do="more" aria-label="Longer">${icon('plus')}</button></span></div>
       ${kind ? `<div class="kv"><span>Stands on</span><span class="pick-set" data-set="ground">${GROUNDS.filter(([k]) => (st.wide === s.id ? k !== 'own' || kind === k : f.scenes.some(x => x.motion && x.motion.ground && x.motion.ground.kind === k))).map(([k, w]) => `<button data-v="${k}" aria-pressed="${kind === k}" ${k === 'own' && kind !== k ? 'disabled' : ''}>${w}</button>`).join('')}${st.wide === s.id ? '' : '<button data-do="wide">Others</button>'}</span></div>` : ''}
-      <div class="scene-tail">${demo(f) && s.say ? `<button class="btn btn-sm btn-ghost" data-do="line" data-tip="Read this line in your own voice">${icon('microphone')} ${s.voice && s.voice.kind === 'you' ? 'Read again' : 'Read it'}</button>${f.voice.kind === 'none' && !(s.voice && s.voice.kind === 'you') ? '' : `<button class="btn btn-sm btn-ghost btn-icon" data-do="hear" data-tip="Hear the line">${icon('speaker-high')}</button>`}` : ''}${st.crew ? `<button class="btn btn-sm btn-ghost${demo(f) ? ' btn-icon' : ''}" data-do="about" data-tip="Ask Biscuit about this scene">${demo(f) ? icon('paw-print') : 'Ask about it'}</button>` : ''}${/<piece|data-piece/.test(m.html) ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="film" data-tip="Film what it shows again">${icon('arrow-clockwise')}</button>` : ''}<span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
+      <div class="scene-tail">${demo(f) && s.say ? `<button class="btn btn-sm btn-ghost" data-do="line" data-tip="Read this line in your own voice">${icon('microphone')} ${s.voice && s.voice.kind === 'you' ? 'Read again' : 'Read it'}</button>${f.voice.kind === 'none' && !(s.voice && s.voice.kind === 'you') ? '' : `<button class="btn btn-sm btn-ghost btn-icon" data-do="hear" data-tip="Hear the line" aria-label="Hear the line">${icon('speaker-high')}</button>`}` : ''}${st.crew ? `<button class="btn btn-sm btn-ghost${demo(f) ? ' btn-icon' : ''}" data-do="about" data-tip="Ask Biscuit about this scene">${demo(f) ? icon('paw-print') : 'Ask about it'}</button>` : ''}${/<piece|data-piece/.test(m.html) ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="film" data-tip="Film what it shows again" aria-label="Film what it shows again">${icon('arrow-clockwise')}</button>` : ''}<span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier" aria-label="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later" aria-label="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out" aria-label="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
     row.querySelectorAll('[contenteditable]').forEach(wordField)
   }
   // Words are edited the way they are set: a slanted word is slanted here too, and Command I
@@ -377,8 +377,8 @@
   }
   function detail(s, i) {
     const f = st.film, bad = s.take && s.take.failed, b = f.busy && f.busy.scene === s.id ? f.busy : null
-    const tail = `<div class="scene-tail"><button class="btn btn-sm btn-ghost" data-do="line" data-tip="Read this line in your own voice">${icon('microphone')} ${s.voice && s.voice.kind === 'you' ? 'Read again' : 'Read it'}</button><button class="btn btn-sm btn-ghost btn-icon" data-do="hear" data-tip="Hear the line">${icon('speaker-high')}</button>${st.crew ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="about" data-tip="Ask Biscuit about this scene">${icon('paw-print')}</button>` : ''}<span class="grow"></span>
-      ${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>`
+    const tail = `<div class="scene-tail"><button class="btn btn-sm btn-ghost" data-do="line" data-tip="Read this line in your own voice">${icon('microphone')} ${s.voice && s.voice.kind === 'you' ? 'Read again' : 'Read it'}</button><button class="btn btn-sm btn-ghost btn-icon" data-do="hear" data-tip="Hear the line" aria-label="Hear the line">${icon('speaker-high')}</button>${st.crew ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="about" data-tip="Ask Biscuit about this scene" aria-label="Ask Biscuit about this scene">${icon('paw-print')}</button>` : ''}<span class="grow"></span>
+      ${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier" aria-label="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later" aria-label="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out" aria-label="Take this scene out">${icon('trash')}</button></div>`
     if (s.kind === 'card') return tail
     const steps = s.by === 'you' ? '' : `<div class="kv"><span>Steps</span><ol class="steps">${s.stepsSaid.map((x, n) => `<li data-n="${n}" data-is="${bad && bad.step === n ? 'bad' : b && b.stepAt != null ? (n < b.stepAt ? 'done' : n === b.stepAt ? 'now' : '') : ''}"><input data-f="step" data-n="${n}" value="${esc(x)}" spellcheck="false"></li>`).join('')}
       <li class="step-new"><input data-f="step" data-n="${s.steps.length}" placeholder="${s.steps.length ? 'Then' : 'Click Sign up, type a name into Name, scroll to Pricing'}" spellcheck="false"></li></ol></div>`
@@ -469,6 +469,7 @@
     if (el.dataset.key !== key) {
       el.dataset.key = key; el.innerHTML = html
       const v = $id('stageVid')
+      playAs()
       if (v) { v.ontimeupdate = v.onpause = v.onloadedmetadata = tick; v.onplay = () => { const step = () => { tick(); if (v.isConnected && !v.paused) requestAnimationFrame(step) }; step() }; v.onclick = toggle; if (v.dataset.end) v.onloadeddata = () => { if (v.currentTime < 0.1) v.currentTime = Math.max(0, v.duration - 0.05) } }
       el.querySelectorAll('[data-bar]').forEach(b => { b.onclick = barClick })
     }
@@ -504,7 +505,7 @@
   for (const k of ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown']) window.addEventListener(k, () => { if (live.warming && !live.then) toStage({ wait: 1200 }) }, { capture: true, passive: true })
   function sizeLive() { const el = $id('stagePic'), f = st.film; if (!live.el || !live.el.isConnected || !f) return; const [w, h] = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }[f.aspect]; live.el.style.width = w + 'px'; live.el.style.height = h + 'px'; const k = Math.min(el.clientWidth / w, el.clientHeight / h); live.el.style.transform = `translate(${(el.clientWidth - w * k) / 2}px, ${(el.clientHeight - h * k) / 2}px) scale(${k})` }
   async function loadLive() {
-    const f = st.film, want = JSON.stringify([f.id, f.scenes.map(s => [s.id, { ...s.motion, energy: 0 }]), f.bpm, f.aspect, f.pieces.map(p => p.at)])
+    const f = st.film, want = JSON.stringify([f.id, f.scenes.map(s => [s.id, { ...s.motion, energy: 0 }]), f.bpm, f.aspect, f.pieces.map(p => p.at), (f.direction && f.direction.craft) || 0, ...(demo(f) ? [f.captions, f.scenes.map(s => [s.say, s.sayAt, s.seconds])] : [])])
     if (!live.up || live.asked === want) return
     live.asked = want
     const r = await act('stage'); if (live.asked !== want) return
@@ -514,24 +515,47 @@
   }
   window.addEventListener('message', e => {
     const m = e.data; if (!m || !m.stage || !live.el || e.source !== live.el.contentWindow) return
-    if (m.ready) { live.up = true; return loadLive() }
+    if (m.ready) { live.up = true; toStage({ rate: heard.rate }); return loadLive() }
     if (m.loaded) { const first = !live.plan; live.plan = m.plan; live.seconds = m.plan.seconds; const w = $id('stageWait'); if (w) w.remove(); if (first || live.goto) { const s = m.plan.shots.find(x => x.id === (live.goto || st.at)); live.goto = null; if (s) player_.currentTime = Math.min(s.start + s.dur * 0.6, live.seconds) } if (first) warmLive(); paintBar() }
     if (m.warm) { m.warm.forEach(id => live.seen.add(id)); live.warming = false; const c = $id('stageCover'); if (c) { c.style.opacity = '0'; setTimeout(() => c.remove(), 200) } if (live.then) { live.then = false; toStage({ play: true }) } }
     if (m.t != null) { live.t = m.t; live.on = m.on; tick() }
   })
   function showShot(id) { const s = live.plan && live.plan.shots.find(x => x.id === id); if (s) { player_.pause(); player_.currentTime = s.start + s.dur * 0.6 } else live.goto = id }
 
+  // How fast it plays while it is watched, and how loud. The film itself is not changed by either.
+  // Loudness is kept from one day to the next, speed only for as long as Fetch is open.
+  const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
+  const heard = (() => { try { const h = JSON.parse(localStorage.getItem('filmSound')); if (h && h.vol >= 0 && h.vol <= 1) return { vol: h.vol, mute: !!h.mute, rate: 1 } } catch {} return { vol: 1, mute: false, rate: 1 } })()
+  function playAs() {
+    const v = $id('stageVid'); toStage({ rate: heard.rate }); if (!v) return
+    v.playbackRate = v.defaultPlaybackRate = heard.rate; v.volume = heard.vol; if (!v.hasAttribute('muted')) v.muted = heard.mute
+  }
+  function setPlay(o) { Object.assign(heard, o); try { localStorage.setItem('filmSound', JSON.stringify({ vol: heard.vol, mute: heard.mute })) } catch {} playAs(); if (st.film) paintBar() }
+  const faster = d => { const i = RATES.indexOf(heard.rate) + d; if (RATES[i]) setPlay({ rate: RATES[i] }) }
+  const quiet = () => setPlay(heard.mute || !heard.vol ? { mute: false, vol: heard.vol || 1 } : { mute: true })
+  const loudIcon = () => icon(heard.mute || !heard.vol ? 'speaker-slash' : 'speaker-high')
+  function ratePop(b) {
+    const p = pop(b, RATES.map(r => `<button class="pop-row" role="menuitemradio" aria-checked="${r === heard.rate}" data-rate="${r}"><span>${r === 1 ? 'Normal speed' : `${r}×`}</span>${r === heard.rate ? icon('check') : ''}</button>`).join(''), 'pop-rate')
+    p.onclick = e => { const r = e.target.closest('[data-rate]'); if (r) { closePop(); setPlay({ rate: +r.dataset.rate }) } }
+  }
+  function loudPop(b) {
+    const p = pop(b, `<button class="btn btn-ghost btn-icon" data-quiet aria-label="${heard.mute ? 'Sound on' : 'Mute'}">${loudIcon()}</button><input type="range" class="slider" min="0" max="100" value="${heard.mute ? 0 : Math.round(heard.vol * 100)}" aria-label="Volume">`, 'pop-loud'), s = p.querySelector('input'), q = p.querySelector('[data-quiet]')
+    const show = () => { const n = heard.mute ? 0 : Math.round(heard.vol * 100); s.value = n; s.style.setProperty('--fill', `${n}%`); q.innerHTML = loudIcon(); q.setAttribute('aria-label', heard.mute ? 'Sound on' : 'Mute') }
+    s.oninput = () => { setPlay({ vol: s.value / 100, mute: false }); show() }; q.onclick = () => { quiet(); show() }; show(); s.focus()
+  }
+
   function paintBar() {
     const el = $id('stageBar'), f = st.film, s = scene(), v = media(), film = st.showing === 'film' && !!f.cut
     const takes = s && s.takes.length > 1 && !film ? `<select class="take-pick" data-take aria-label="Which take">${s.takes.map((t, i) => `<option value="${t.at}" ${s.take && s.take.at === t.at ? 'selected' : ''}>Take ${i + 1}</option>`).join('')}</select>` : ''
     const can = s && s.kind === 'screen' && !film && !f.busy
-    const sig = JSON.stringify([film, !!f.cut, s && [s.id, s.by, s.state, s.take && s.take.at, s.takes.length, !!s.hand], !!v, !!f.busy, f.fresh])
+    const sig = JSON.stringify([film, !!f.cut, s && [s.id, s.by, s.state, s.take && s.take.at, s.takes.length, !!s.hand], !!v, !!f.busy, f.fresh, heard.rate, heard.mute || !heard.vol])
     if (el.sig !== sig) {
       el.sig = sig
       el.innerHTML = `${v ? `<button class="btn btn-ghost btn-icon" data-bar="play" id="barPlay" aria-label="Play"></button><input type="range" class="slider scrub" id="barScrub" min="0" max="1000" value="0" aria-label="Where in the film"><span class="bar-time" id="barTime"></span>` : '<span class="grow"></span>'}
         ${takes}${can && s.by === 'fetch' ? `<button class="btn btn-sm btn-ghost" data-bar="shoot">${s.take ? 'Shoot again' : 'Shoot this scene'}</button>` : ''}${can && s.by === 'you' && s.take ? '<button class="btn btn-sm btn-ghost" data-bar="record">Record again</button>' : ''}
         ${can && s.take && s.take.file ? `<button class="btn btn-sm btn-ghost" data-bar="${s.hand ? 'auto' : 'hand'}">${s.hand ? 'Back to the automatic edit' : 'Edit by hand'}</button>` : ''}
-        ${v ? `<button class="btn btn-ghost btn-icon" data-bar="full" data-tip="Full screen, F">${icon('arrows-out-simple')}</button>` : ''}
+        ${v ? `<button class="btn btn-sm btn-ghost bar-rate" data-bar="rate" data-tip="Speed while watching" aria-label="Speed, ${heard.rate} times" aria-haspopup="menu">${heard.rate}×</button>` : ''}${v && v !== player_ && !v.hasAttribute('muted') ? `<button class="btn btn-ghost btn-icon" data-bar="loud" data-tip="Volume. M mutes" aria-label="Volume" aria-haspopup="dialog">${loudIcon()}</button>` : ''}
+        ${v ? `<button class="btn btn-ghost btn-icon" data-bar="full" data-tip="Full screen, F" aria-label="Full screen, F">${icon('arrows-out-simple')}</button>` : ''}
         ${f.cut ? `<span class="pick-set" data-show><button data-bar="scene" aria-pressed="${!film}">${launch(f) ? 'Live' : 'Scene'}</button><button data-bar="film" aria-pressed="${film}">${launch(f) ? 'Finished' : 'Film'}</button></span>` : ''}`
       const sc = $id('barScrub')
       if (sc) sc.oninput = () => { const x = media(); if (x && x.duration) x.currentTime = x.duration * sc.value / 1000 }
@@ -559,7 +583,7 @@
   function barClick(e) {
     const b = e.target.closest('[data-bar]')
     if (!b) return
-    ;({ play: toggle, full, shoot: () => shoot(st.at), record: () => record(st.at), file: () => act('pickFile', st.at), scene: () => { st.showing = 'scene'; paint(st.film) }, film: () => { st.showing = 'film'; paint(st.film) },
+    ;({ play: toggle, full, rate: () => ratePop(b), loud: () => loudPop(b), shoot: () => shoot(st.at), record: () => record(st.at), file: () => act('pickFile', st.at), scene: () => { st.showing = 'scene'; paint(st.film) }, film: () => { st.showing = 'film'; paint(st.film) },
       auto: () => act('auto', st.at), hand: async () => { const file = await act('byHand', st.at); if (file) { st.back = st.id; openInEditor(file) } } })[b.dataset.bar]?.()
   }
 
@@ -844,6 +868,8 @@
     if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); pick(st.film.scenes[i - 1].id, st.showing) }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.metaKey) { const v = media(); if (v && v.duration) { e.preventDefault(); v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5 : 1))) } }
     if (e.key === 'f' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); full() }
+    if (e.key === 'm' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); quiet() }
+    if (e.key === '>' || e.key === '<') { e.preventDefault(); faster(e.key === '>' ? 1 : -1) }
     const s = st.film.scenes[i], idle = !st.film.busy && !st.live
     if (e.key === 'Backspace' && s && idle && !document.fullscreenElement) { e.preventDefault(); takeOut(s.id) }
     if (e.key === 'd' && e.metaKey && s && idle) { e.preventDefault(); act('twin', s.id).then(n => n && pick(n)) }

@@ -40,7 +40,8 @@
   // Rows are kept and only what changed is drawn again: a list rebuilt on every word an
   // agent says loses the pointer, the scroll and the running line
   function films(next) {
-    if (next) list = next
+    // the list says who is being worked on too, since a page that was just opened heard nothing before
+    if (next) { list = next; for (const f of next) if (f.live != null) at.set(f.id, { ...(at.get(f.id) || {}), live: !!f.live }) }
     const el = $id('sideFilms'), had = new Map([...el.children].map(n => [n.dataset.film, n]))
     list.slice(0, 60).forEach((f, i) => {
       let n = had.get(f.id); had.delete(f.id)

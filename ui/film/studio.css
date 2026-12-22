@@ -170,6 +170,8 @@
 
 /* A menu grows out of what was pressed, and hangs from it */
 .pop { position:fixed; z-index:60; width:280px; background:var(--ink-2); border:var(--edge); border-radius:var(--r-lg); box-shadow:var(--shadow-3), var(--sheen); padding:6px; animation:pop 160ms var(--ease-in); }
+.pop-rate { width:168px; } .pop-loud { width:220px; display:flex; align-items:center; gap:var(--s-2); padding:8px 14px 8px 8px; } .pop-loud .slider { flex:1; min-width:0; }
+.bar-rate { font-family:var(--font-mono); font-variant-numeric:tabular-nums; min-width:44px; }
 .pop-set { width:420px; padding:6px var(--s-4); }
 @keyframes pop { from { opacity:0; transform:scale(.94) } }
 .pop hr { border:0; border-top:1px solid var(--line); margin:6px 10px; }

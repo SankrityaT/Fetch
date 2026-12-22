@@ -163,7 +163,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
       return { ok: true, value: await Source.look({ at, pick }) }
     } catch (err) { return { ok: false, error: err.message } }
   })
-  ipcMain.handle('films-list', () => { try { return Service.list() } catch (e) { console.error('[film]', e.message); return [] } })
+  ipcMain.handle('films-list', () => { try { return Service.list().map(f => ({ ...f, live: Crew.busy(f.id) })) } catch (e) { console.error('[film]', e.message); return [] } })
   ipcMain.handle('film-new', (e, o = {}) => {
     try {
       const from = o.source || null, url = o.url || (from && from.use && from.use.url) ? Set_.address(o.url || from.use.url) : null

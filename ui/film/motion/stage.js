@@ -792,7 +792,7 @@
 // Shown live inside the studio: the page there says what to play and hears where it is up
 // to. It sits in a frame with an origin of its own, so nothing a shot does reaches the app.
 if (window.parent !== window) (() => {
-  let t = 0, on = false, last = 0, n = 0, len = 0, plan = null, warming = false, quiet = 0, hurry = false, quit = false
+  let t = 0, on = false, last = 0, n = 0, len = 0, plan = null, rate = 1, warming = false, quiet = 0, hurry = false, quit = false
   // An effect is compiled by the graphics driver the first time it is drawn, which froze the
   // picture for half a second in the middle of the first showing. So before that showing,
   // while the page has a still over the frame, every scene is drawn at its joins and in its
@@ -812,12 +812,13 @@ if (window.parent !== window) (() => {
     warming = hurry = false; window.stage.seek(t, ++n % 60000); await frame(); tell({ warm: done })
   }
   const tell = m => window.parent.postMessage({ stage: true, ...m }, '*')
-  const frame = now => { if (!on) return; t += Math.min(0.1, (now - last) / 1000); last = now; if (t >= len) { t = len - 0.001; on = false } window.stage.seek(t, ++n % 60000); tell({ t, on }); if (on) requestAnimationFrame(frame) }
+  const frame = now => { if (!on) return; t += Math.min(0.1, (now - last) / 1000) * rate; last = now; if (t >= len) { t = len - 0.001; on = false } window.stage.seek(t, ++n % 60000); tell({ t, on }); if (on) requestAnimationFrame(frame) }
   window.addEventListener('message', async e => {
     const m = e.data || {}; if (e.source !== window.parent) return
     if (m.film) { on = false; try { const p = await window.stage.load(m.film); plan = p; len = p.seconds; t = Math.min(m.t || 0, len - 0.01); window.stage.seek(t, 1); tell({ loaded: m.key, plan: { seconds: p.seconds, shots: p.shots }, t, on }) } catch (x) { tell({ failed: x.message }) } }
     if (m.warm) { hurry = !!m.hurry; return warm(m.warm) }
     if (m.hurry) hurry = true
+    if (m.rate > 0) rate = Math.min(4, m.rate)
     if (m.wait) quiet = performance.now() + m.wait
     if (m.seek != null && len) { t = Math.max(0, Math.min(len - 0.001, m.seek)); quit = warming && !hurry; if (!warming) window.stage.seek(t, ++n % 60000); tell({ t, on }) }
     if (m.play && len) { if (t >= len - 0.05) t = 0; if (!on) { on = true; last = performance.now(); requestAnimationFrame(frame) } }
