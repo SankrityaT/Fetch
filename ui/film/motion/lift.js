@@ -12,6 +12,16 @@ function install() {
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
   const slug = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 36).replace(/-+$/, '')
   const px = v => parseFloat(v) || 0
+  // Every address in a style value, handed to `to`. An address in quotes ends at its own
+  // quote and nowhere sooner: a drawing written into the stylesheet has addresses of its own
+  // inside it, and stopping at the first bracket cut the drawing to pieces. One like that
+  // comes back with its quotes and brackets spelled out, so nothing after this can either.
+  const URLS = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|((?:[^"')\s\\]|\\.)*))\s*\)/g
+  const SPELL = { '"': '%22', "'": '%27', '(': '%28', ')': '%29' }
+  const addresses = window.__fetchAddresses = (v, to) => v.replace(URLS, (m, a, b, c) => {
+    const u = (a ?? b ?? c).replace(/\\(["'()\\\s])/g, '$1')
+    return /^data:/i.test(u) ? `url("${u.replace(/["'()]/g, q => SPELL[q])}")` : to(u)
+  })
 
   window.__fetchLift = function lift(root, whole) {
     // where it comes to rest, not half way through arriving
@@ -22,7 +32,7 @@ function install() {
     const urls = [], fams = new Set(), chars = new Set(), tree = [], parts = [], took = new Map()
     let count = 0
     const url = u => { let i = urls.indexOf(u); if (i < 0) i = urls.push(u) - 1; return `fetch-lift:${i}:` }
-    const inUrls = v => v.replace(/url\("?([^")]+)"?\)/g, (m, u) => (/^data:/.test(u) ? m : /^#|#[\w-]+$/.test(u) && u.split('#')[0] === location.href.split('#')[0] ? `url(#${u.split('#')[1]})` : `url('${url(u)}')`))
+    const inUrls = v => addresses(v, u => (/^#/.test(u) || (/#[\w-]+$/.test(u) && u.split('#')[0] === location.href.split('#')[0]) ? `url(#${u.split('#')[1]})` : `url('${url(u)}')`))
     const name = t => { const b = slug(t); if (!b) return null; const n = (took.get(b) || 0) + 1; took.set(b, n); return n > 1 ? `${b}-${n}` : b }
 
     function styleOf(cs, up, o = {}) {
@@ -53,8 +63,9 @@ function install() {
     function pseudo(el, which, up) {
       const cs = getComputedStyle(el, which), c = cs.content
       if (!c || c === 'none' || c === 'normal' || cs.display === 'none') return ''
-      const pic = /^url\("?([^")]+)"?\)/.exec(c), text = pic ? '' : (c.match(/"((?:[^"\\]|\\.)*)"/g) || []).map(x => x.slice(1, -1).replace(/\\(.)/g, '$1')).join('')
-      return `<div style="${esc(styleOf(cs, up))}">${pic ? `<img src="${url(pic[1])}">` : say(text)}</div>`
+      let pic = null; if (/^url\(/.test(c)) { const put = addresses(c, u => (pic = url(u))); pic = pic || (/^url\("([^"]*)"\)/.exec(put) || [])[1] || null }
+      const text = pic ? '' : (c.match(/"((?:[^"\\]|\\.)*)"/g) || []).map(x => x.slice(1, -1).replace(/\\(.)/g, '$1')).join('')
+      return `<div style="${esc(styleOf(cs, up))}">${pic ? `<img src="${esc(pic)}">` : say(text)}</div>`
     }
     function svg(el) {
       const c = el.cloneNode(true), a = [el, ...el.querySelectorAll('*')], b = [c, ...c.querySelectorAll('*')]

@@ -34,6 +34,15 @@ ok('a part brings the typefaces it is set in and no others', () => {
   const got = Lift.facesFor([face('Inter', 400, 'U+0000-00FF'), face('Inter', 400, 'U+0400-04FF'), face('Inter', 700, 'U+0000-00FF'), face('Lobster', 400)], ['Inter, sans-serif|600|normal'], [72, 105])
   assert.equal(got.length, 1); assert.equal(got[0].weight, '700')
 })
+ok('a drawing written into a stylesheet is lifted whole, addresses inside it and all', () => {
+  const page = { window: {} }; require('vm').runInNewContext(Lift.source, page)
+  const at = page.window.__fetchAddresses, seen = [], to = u => { seen.push(u); return `<${u}>` }
+  const svg = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><path fill='url(%23a)' filter='url(%23b)' d='M0 0'/></svg>`
+  const out = at(`url("${svg}") 0 0, url("http://a.example/b (1).png"), linear-gradient(red, blue)`, to)
+  const back = decodeURIComponent(/^url\("([^"()']*)"\)/.exec(out)[1])
+  assert.equal(back, decodeURIComponent(svg)); assert.deepEqual(seen, ['http://a.example/b (1).png']); assert.ok(out.endsWith(', linear-gradient(red, blue)'))
+  assert.equal(at('url("data:image/svg+xml,<a b=\\"c\\"/>")', to), 'url("data:image/svg+xml,<a b=%22c%22/>")')
+})
 ;(async () => {
   const raw = { html: '<img src="fetch-lift:0:"><i style="background:url(\'fetch-lift:1:\')"></i>', urls: ['http://a.example/a.png', 'http://a.example/gone.png'], faces: [], sheets: [], fams: [], chars: [], parts: [] }
   const it = await Lift.whole(raw, async u => { if (/gone/.test(u)) throw new Error('404'); return { body: Buffer.from('x'), type: 'image/png' } })
