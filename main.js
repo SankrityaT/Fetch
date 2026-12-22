@@ -18,12 +18,17 @@ const winListBin = () => {
   const packaged = path.join(process.resourcesPath || '.', 'WindowList')
   return fs.existsSync(packaged) ? packaged : path.join(__dirname, 'WindowList')
 }
-const runHelper = args => new Promise(resolve => {
+const askHelper = (args, timeout) => new Promise(resolve => {
   const bin = winListBin()
   if (!fs.existsSync(bin)) return resolve('')
-  require('child_process').execFile(bin, args, { maxBuffer: 64 * 1024 * 1024, timeout: 15000 },
+  require('child_process').execFile(bin, args, { maxBuffer: 64 * 1024 * 1024, timeout },
     (err, stdout) => resolve(err ? '' : String(stdout).trim()))
 })
+// The list and a window's picture ask the capture service, which hangs when asked twice at
+// once, so they take turns. The --flags only read CoreGraphics and never wait.
+const capture = require('./ui/in-turn')()
+const runHelper = args => /^--/.test(args[0] || '') ? askHelper(args, 15000)
+  : capture(() => askHelper(args, args.length ? 6000 : 15000), !args.length)
 const listWindowsJson = () =>
   runHelper([]).then(o => { try { return JSON.parse(o || '[]') } catch { return [] } })
 // The window in front, front to back on screen (WindowList --front), past Fetch and any
