@@ -27,7 +27,8 @@ function build(film) {
   // the product's own typeface, whether or not a part of it is set in it
   for (const p of film.pieces) { const it = piece(p); if (it) for (const f of (it.fontCss || '').split('\n')) if (f && film.product.font && f.includes(`"${film.product.font}"`)) fonts.add(f) }
   const own = film.product.font && !/^(-apple-system|system-ui|blinkmacsystemfont|ui-|sans-serif|serif)/i.test(film.product.font) ? `'${film.product.font}',` : ''
-  return { w, h, fps: Render.FPS, beat, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
+  const craft = (film.direction && film.direction.craft) || {}
+  return { w, h, fps: Render.FPS, beat, step: craft.frames || Render.FPS, shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
     shots: film.scenes.filter(s => s.motion).map(s => ({ id: s.id, seconds: Doc.secondsOf(s, film), ground: s.motion.ground, ink: s.motion.ink, html: fill(s.motion.html, s.motion.words), css: s.motion.css, js: s.motion.js, enter: s.motion.enter })) }
 }
 
@@ -78,7 +79,7 @@ async function make(film, dir, out, { on = () => {} } = {}) {
   const bad = r.plan.notes.filter(n => n.level === 'error')
   on({ say: 'Writing the music' })
   const wav = path.join(d, 'score.wav')
-  await Sound.write({ plan: r.plan, bpm: film.bpm, mood: film.mood, seed: parseInt(film.id.slice(0, 4), 16) || 0, shots: list.map(s => ({ energy: s.motion.energy, pieces: /<piece|data-piece/.test(s.motion.html) })) }, wav)
+  await Sound.write({ plan: r.plan, bpm: film.bpm, mood: film.mood, score: (film.direction && film.direction.score) || null, seed: parseInt(film.id.slice(0, 4), 16) || 0, shots: list.map(s => ({ energy: s.motion.energy, pieces: /<piece|data-piece/.test(s.motion.html) })) }, wav)
   on({ say: 'Putting it together' })
   await Sound.join(r.files, wav, out, { seconds: r.plan.seconds })
   // what no longer belongs to the film would only fill the disk

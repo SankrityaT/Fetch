@@ -8,6 +8,7 @@
 // Pure: no Electron, no filesystem, no DOM. store.js does the IO.
 
 const crypto = require('crypto')
+const Direction = require('./motion/direction')
 
 const V = 1
 const MAX_SCENES = 24
@@ -16,8 +17,8 @@ const KINDS = ['screen', 'card', 'motion']
 // walkthrough is the product being used, filmed on the set.
 const FILMS = ['launch', 'walk']
 const MOODS = ['bright', 'warm', 'deep', 'epic']
-const GROUNDS = ['silk', 'mesh', 'beam', 'studio', 'dots', 'aura', 'waves']
-const TURNS = ['cut', 'blur', 'carry', 'push', 'wipe', 'iris', 'become', 'dive', 'pull', 'flare']
+const GROUNDS = ['silk', 'mesh', 'beam', 'studio', 'dots', 'aura', 'waves', 'paper', 'ruled', 'planes', 'stripes', 'halftone', 'contour', 'sky', 'mosaic', 'own']
+const TURNS = ['cut', 'blur', 'carry', 'push', 'wipe', 'iris', 'become', 'dive', 'pull', 'flare', 'stack', 'flip', 'blinds', 'flash', 'dissolve', 'tiles', 'through', 'own']
 const BY = ['fetch', 'you']
 const SHOTS = ['wide', 'push', 'close', 'proof']
 const JOINS = ['cut', 'dissolve']
@@ -126,7 +127,8 @@ function cleanGround(g, say) {
   if (!GROUNDS.includes(g.kind)) { say(`ground.kind is one of ${GROUNDS.join(', ')}`); return null }
   const colours = (Array.isArray(g.colours) ? g.colours : []).map(colour).filter(Boolean).slice(0, 4)
   if (!colours.length) { say('ground.colours is one to four colours, dark to light'); return null }
-  return { kind: g.kind, colours, ...(Array.isArray(g.at) ? { at: [num(g.at[0], -1, 2, 0.5), num(g.at[1], -1, 2, 0.5)] } : {}), speed: num(g.speed, 0, 6, 1), seed: num(g.seed, 0, 99, 0), dim: num(g.dim, 0.1, 1.4, 1), grain: num(g.grain, 0, 0.12, 0.03) }
+  if (g.kind === 'own' && !/vec3\s+shade\s*\(/.test(g.shade || '')) { say('an own ground needs shade: GLSL with vec3 shade(vec2 p, vec2 uv, float t)'); return null }
+  return { kind: g.kind, colours, ...(g.kind === 'own' ? { shade: raw(g.shade, 6000) } : {}), ...(Array.isArray(g.at) ? { at: [num(g.at[0], -1, 2, 0.5), num(g.at[1], -1, 2, 0.5)] } : {}), speed: num(g.speed, 0, 6, 1), seed: num(g.seed, 0, 99, 0), dim: num(g.dim, 0.1, 1.4, 1), grain: num(g.grain, 0, 0.12, 0.03) }
 }
 function cleanEnter(e, say) {
   const x = typeof e === 'string' ? { kind: e } : e
@@ -192,7 +194,7 @@ function blank(o = {}) {
     created: o.now || 0, updated: o.now || 0,
     brief: { ask: str(o.ask, 4000), audience: '', seconds: 45 },
     product: { name: '', url: '', about: '', colours: null, font: null },
-    kind: pick(o.kind, FILMS, 'walk'), bpm: 118, mood: 'bright', pieces: [],
+    kind: pick(o.kind, FILMS, 'walk'), bpm: 118, mood: 'bright', pieces: [], direction: null,
     look: 'studio', aspect: '16:9', captions: true, music: null, voice: { kind: 'mac', id: null },
     scenes: [], nextId: 1, rev: 1,
     cut: null,          // the last finished cut: { file, seconds, key, spans }
@@ -210,6 +212,7 @@ function normalize(f, now = 0) {
   out.look = pick(out.look, LOOKS, 'studio')
   // every film from before there were two kinds is a walkthrough
   out.kind = pick(f.kind, FILMS, 'walk'); out.mood = pick(out.mood, MOODS, 'bright'); out.bpm = Math.round(num(out.bpm, 70, 170, 118)); out.pieces = (Array.isArray(f.pieces) ? f.pieces : []).filter(p => p && p.name && p.file)
+  out.direction = f.direction && typeof f.direction === 'object' ? Direction.clean(f.direction, null) : null
   out.voice.kind = pick(out.voice.kind, VOICES, 'mac')
   let top = 0
   out.scenes = (Array.isArray(f.scenes) ? f.scenes : []).filter(s => s && typeof s === 'object').map(s => {
@@ -271,6 +274,7 @@ function set(film, p = {}) {
   if ('name' in p && str(p.name, 80)) f.name = str(p.name, 80)
   one('look', LOOKS); one('aspect', ASPECTS); one('kind', FILMS); one('mood', MOODS)
   if ('bpm' in p) f.bpm = Math.round(num(p.bpm, 70, 170, 118))
+  if ('direction' in p) f.direction = p.direction === null ? null : Direction.clean(p.direction, film.direction, m => problems.push(m))
   if ('captions' in p) f.captions = !!p.captions
   if ('music' in p) { if (p.music == null || ['warm', 'bright', 'calm'].includes(p.music)) f.music = p.music || null; else problems.push('music is warm, bright, calm or null') }
   if ('seconds' in p) f.brief.seconds = Math.round(num(p.seconds, 5, 600, 45))
@@ -358,10 +362,10 @@ function flows(film, scene) {
 const partsIn = (m, f) => (f.pieces || []).filter(p => m && m.html && m.html.includes(`"${p.name}"`)).map(p => [p.name, p.at])
 const motionKey = (s, f) => { const i = f.scenes.findIndex(x => x.id === s.id), p = i > 0 && s.motion && s.motion.enter.kind !== 'cut' ? f.scenes[i - 1] : null
   const one = x => [x.id, x.motion && { ...x.motion, energy: 0, ...(x === s ? {} : { enter: 0 }) }, partsIn(x.motion, f)]
-  return hash([2, one(s), p && one(p), f.aspect, f.bpm, f.product.font]) }
+  return hash([3, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0]) }
 const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
   s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
-const cutKey = f => f.kind === 'launch' ? hash([f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
+const cutKey = f => f.kind === 'launch' ? hash([f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
 module.exports = { V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, move, set,
   cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

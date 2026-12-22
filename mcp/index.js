@@ -1658,6 +1658,14 @@ export function build() {
     try { out.content.push({ type: 'image', mimeType: 'image/jpeg', data: readFileSync(r.image).toString('base64') }) } catch {}
     return out
   }
+  const directionShape = z.object({ name: z.string().optional().describe('Two or three words for it.'), idea: z.string().optional().describe('What the film is, in one sentence that would be untrue of any other product.'),
+    from: z.array(z.string()).optional().describe('At least three things seen in the product or said in the brief that this comes from.'),
+    structure: z.string().optional(), pace: z.string().optional(), camera: z.string().optional(), turns: z.string().optional().describe('How one scene becomes the next.'), type: z.string().optional(), colour: z.string().optional(), place: z.string().optional().describe('What scenes stand on.'), sound: z.string().optional(),
+    sign: z.string().optional().describe('The one move this film has that no other would.'), never: z.string().optional().describe('What this film refuses to do.'),
+    craft: z.object({ frames: z.number().optional().describe('60 smooth, 24 film, 12 cut out and handmade.'), shutter: z.number().optional().describe('0 crisp to 1 long streaks.'), lands: z.enum(['arrive', 'settle', 'move', 'glide', 'whip', 'linear', 'spring', 'bounce', 'snap']).optional(), pointer: z.enum(['arrow', 'dot', 'square', 'none']).optional() }).optional(),
+    score: z.object({ key: z.string().optional(), mode: z.enum(['major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic']).optional(), chords: z.array(z.number()).optional(), hold: z.number().optional().describe('Bars to a chord.'), voicing: z.enum(['triad', 'seventh', 'open', 'cluster', 'fifths']).optional(), tune: z.array(z.number().nullable()).optional().describe('Sixteenths: steps up the chord, null for a rest.'),
+      kit: z.enum(['house', 'garage', 'half', 'brush', 'march', 'clock', 'hands', 'electro', 'chip', 'breaks', 'pulse', 'none']).optional(), bass: z.enum(['synth', 'sub', 'upright', 'chip', 'drone', 'none']).optional(), harmony: z.enum(['synth', 'piano', 'strings', 'organ', 'guitar', 'choir', 'chip', 'none']).optional(), lead: z.enum(['bell', 'marimba', 'pluck', 'whistle', 'chip', 'piano', 'none']).optional(),
+      effects: z.enum(['cinema', 'soft', 'paper', 'machine', 'chip', 'none']).optional(), arrival: z.enum(['drop', 'swell', 'plain']).optional(), ending: z.enum(['ring', 'stop', 'fade', 'button']).optional(), swing: z.number().optional(), space: z.number().optional(), bright: z.number().optional() }).nullable().optional() })
   const filmId = z.string().optional().describe('The film\'s id, from film_list or film_write. The latest film without one.')
   const stepShape = z.object({
     do: z.enum(['open', 'click', 'hover', 'type', 'press', 'scroll', 'see', 'wait']),
@@ -1678,9 +1686,9 @@ export function build() {
     show: z.string().optional().describe('What must be on screen for the scene to be worth having.'),
     // a launch film's scenes
     beats: z.number().optional().describe('How long, in beats of the film\'s tempo. 4 to 12 for most.'),
-    ground: z.any().optional().describe('What it stands on: a colour, or { kind: silk|mesh|beam|studio|dots|aura|waves, colours: [dark..light], at: [x,y], speed, seed, dim }.'),
+    ground: z.any().optional().describe('What it stands on: a colour, or { kind: silk|mesh|beam|studio|dots|aura|waves|paper|ruled|planes|stripes|halftone|contour|sky|mosaic|own, colours: [dark..light], at: [x,y], speed, seed, dim }. own is written in shade, GLSL with vec3 shade(vec2 p, vec2 uv, float t).'),
     ink: z.string().optional(),
-    enter: z.any().optional().describe('How it takes over from the one before: { kind: become|dive|pull|carry|iris|push|wipe|flare|blur|cut, from: "selector in the scene before", dur, dir }.'),
+    enter: z.any().optional().describe('How it takes over from the one before: { kind: become|dive|pull|carry|iris|push|wipe|flare|blur|cut|stack|flip|blinds|flash|dissolve|tiles|through|own, from: "selector in the scene before", dur, dir }.'),
     energy: z.number().optional().describe('How much music, 0 to 3.'),
     words: z.record(z.string(), z.string()).optional().describe('Every line on screen, by slot. html says {{slot}}. The person edits these.'),
     html: z.string().optional(), css: z.string().optional(), js: z.string().optional().describe('What moves, written against s.'),
@@ -1737,7 +1745,8 @@ export function build() {
       description: 'Set a film up: its name, product address, look, shape, voice, music, captions and intended length; or take scenes out and put them in another order.',
       inputSchema: z.object({ film: z.string().optional(), name: z.string().optional(),
         product: z.object({ name: z.string().optional(), url: z.string().optional().describe('A site, or localhost and its port.'), about: z.string().optional() }).optional(),
-        kind: z.enum(['launch', 'walk']).optional().describe('launch is composed and moving; walk is the product being used, filmed.'), bpm: z.number().optional().describe('A launch film\'s tempo, 90 to 140.'), mood: z.enum(['bright', 'warm', 'deep', 'epic']).optional().describe('A launch film\'s music.'),
+        kind: z.enum(['launch', 'walk']).optional().describe('launch is composed and moving; walk is the product being used, filmed.'), bpm: z.number().optional().describe('A launch film\'s tempo, 70 to 170.'), mood: z.enum(['bright', 'warm', 'deep', 'epic']).optional().describe('A launch film\'s fallback music, when its direction names no band.'),
+        direction: directionShape.optional().describe('A launch film\'s direction, written after looking at the product and before any scene. Fields left out keep what they had. Comes back with what it lacks and the films it must keep clear of.'),
         look: z.enum(['studio', 'paper', 'clean', 'film', 'product', 'bare']).optional().describe('product stands on the product\'s own colours.'),
         aspect: z.enum(['16:9', '1:1', '9:16']).optional().describe('9:16 is shot on a phone sized page.'),
         voice: z.object({ kind: z.enum(['none', 'mac', 'eleven', 'you']), id: z.string().nullable().optional() }).optional(),
@@ -1782,7 +1791,7 @@ export function build() {
   server.registerTool(
     'film_watch',
     {
-      description: 'See the film as one picture with the check\'s notes. A walkthrough shows its finished cut, two frames for each scene. A launch film is drawn straight from its scenes, nothing made first: name one or two scenes to see them closely, or joins to see the way into each. Look before saying a film is good.',
+      description: 'See the film as one picture with the check\'s notes. A walkthrough shows its finished cut, two frames for each scene. A launch film is drawn straight from its scenes, nothing made first: name one or two scenes to see them closely, or joins to see the way into each. A launch film also says how alike it is to the person\'s other films and to the usual one. Look before saying a film is good.',
       inputSchema: z.object({ film: filmId, scenes: z.array(z.string()).optional(), joins: z.boolean().optional() }),
     },
     async args => pictured(await drive('film.watch', args, { timeoutMs: 120000 })))

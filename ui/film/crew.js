@@ -13,6 +13,7 @@ const Store = require('./store')
 const chat = require('../agent-chat')
 const connect = require('../agent-connect')
 const LAUNCH = require('./motion/doctrine')
+const Direction = require('./motion/direction')
 
 let deps = {}                       // { send(channel, data), pick() -> { engine, model, effort } }
 const setUp = d => { deps = { ...deps, ...d } }
@@ -78,7 +79,7 @@ const DOING = {
 
 function state(id) {
   const f = Store.get(id)
-  if (f.kind === 'launch') return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font }, meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
+  if (f.kind === 'launch') return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font, character: f.product.character || undefined }, audience: f.brief.audience || undefined, direction: f.direction || 'none yet', meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
     parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}`), scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes })
   return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about }, meant_seconds: f.brief.seconds, audience: f.brief.audience || undefined, aspect: f.aspect, voice: f.voice.kind,
     seconds_now: Doc.totalSeconds(f), scenes: f.scenes.map(s => ({ id: s.id, kind: s.kind, title: s.title, say: s.say, state: Doc.stateOf(s, f), ...(s.take && s.take.failed ? { failed: s.take.failed } : {}) })), notes: f.notes })
@@ -115,8 +116,15 @@ function run(id, prompt, { quiet = false, attachments = [] } = {}) {
 const trouble = e => (/log ?in|auth|credential|api key|401/i.test(e || '') ? 'The agent is not signed in. Open a terminal, run it once to sign in, then try again.'
   : /limit|quota|429/i.test(e || '') ? 'Your plan has reached its limit for now. The film is safe. Try again later.' : `The agent stopped: ${String(e || 'no reason given').slice(0, 160)}`)
 
+// Whether this film is to look like one there is, or to go somewhere those have not
+function looks(f) {
+  const get = x => { try { return Store.get(x) } catch { return null } }, like = f.brief.like && get(f.brief.like), un = (f.brief.unlike || []).map(get).filter(x => x && x.direction)
+  if (like) return `They want it to keep the look of their film "${like.name}": the direction you have is that film's, and its type, colour, places, turns, sound, sign and craft stay. Its idea, structure and from are yours to write for this story.\n\n`
+  if (un.length) return `There ${un.length === 1 ? 'is a film' : 'are films'} of this product already and they want a different direction, not a variation: another reading of the same product, with another structure, pace, camera, type treatment, places, turns and band. The product's colours and typeface are still its own, used another way. Already done:\n${un.map(x => JSON.stringify(Direction.brief(x))).join('\n')}\n\n`
+  return ''
+}
 const write = (id, ask) => { note(id, { who: 'you', text: ask })
-  if (Store.get(id).kind === 'launch') return run(id, `Direct this launch film. What the person asked for:\n${ask}\n\n${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, make the film from type, light and colour alone, and say that an address would let the real product be in it.'} Give every scene a short title. Watch it, fix it and watch it again before you stop.`)
+  if (Store.get(id).kind === 'launch') return run(id, `Direct this launch film. What the person asked for:\n${ask}\n\n${looks(Store.get(id))}${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, make the film from type, light and colour alone, and say that an address would let the real product be in it.'} Give every scene a short title. Watch it, fix it and watch it again before you stop.`)
   return run(id, `Write this film. What the person asked for:\n${ask}\n\n${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, write the scenes for the person to film themselves (by "you"), and say that an address would let Fetch film it.'} Name the film with film_set, a few words a person would recognise it by. Write the script, then stop.`) }
 const ask = (id, text, { scene = null, attachments = [] } = {}) => { note(id, { who: 'you', text, scene }); return run(id, `${scene ? `About scene ${scene}. ` : ''}${text}`, { attachments }) }
 const mend = (id, failed) => run(id, `The set could not do these steps. Mend the script so it can, changing as little as possible, then stop. Fetch shoots again by itself.\n${JSON.stringify(failed)}`, { quiet: true })

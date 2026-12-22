@@ -205,6 +205,30 @@ function install() {
         text: norm(document.body && document.body.innerText).slice(0, 3500), height: Math.round(document.documentElement.scrollHeight), view: [innerWidth, innerHeight] }
     },
     // The product's own ground, ink, accent and faces, as the page is really drawn
+    // What it is like, as things that can be measured: a film's direction starts from these
+    // and not from what products in general are like.
+    character(h, palette, ground) {
+      const px = v => parseFloat(v) || 0, mid = l => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length / 2)] : 0), say = []
+      const all = [...document.querySelectorAll('body *')].slice(0, 5000).filter(el => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top < innerHeight * 3 }), cs = new Map(all.map(el => [el, getComputedStyle(el)]))
+      const press = all.filter(el => /^(BUTTON|A|INPUT|SELECT)$/.test(el.tagName) && cs.get(el).backgroundColor !== 'rgba(0, 0, 0, 0)'), hs = cs.get(h) || getComputedStyle(h), size = px(hs.fontSize)
+      if (press.length) { const r = mid(press.map(el => { const b = el.getBoundingClientRect(); return Math.min(1, px(cs.get(el).borderTopLeftRadius) / (Math.min(b.width, b.height) / 2)) })); say.push(r > 0.85 ? 'controls are pills, fully round' : r > 0.3 ? 'controls have soft corners' : r > 0.06 ? 'controls have small, tight corners' : 'controls have hard square corners') }
+      const boxes = all.filter(el => el.children.length), edged = boxes.filter(el => px(cs.get(el).borderTopWidth) >= 1 || px(cs.get(el).borderBottomWidth) >= 1), thick = mid(edged.map(el => Math.max(px(cs.get(el).borderTopWidth), px(cs.get(el).borderBottomWidth)))), shade = boxes.filter(el => cs.get(el).boxShadow !== 'none'), hard = shade.filter(el => /\)\s-?[\d.]+px\s-?[\d.]+px\s0px/.test(cs.get(el).boxShadow))
+      if (edged.length > 6) say.push(thick >= 2 ? 'heavy drawn outlines' : 'thin ruled lines between things'); if (shade.length > 3) say.push(hard.length > shade.length / 2 ? 'hard offset shadows, like something printed or cut out' : 'soft shadows, things float a little')
+      const track = size ? px(hs.letterSpacing) / size : 0
+      say.push(`main line set in ${(hs.fontFamily || '').split(',')[0].replace(/["']/g, '')}, ${Math.round(size)}px, weight ${hs.fontWeight}${hs.fontStyle === 'italic' ? ', italic' : ''}${hs.textTransform === 'uppercase' ? ', capitals' : ''}${track < -0.025 ? ', pulled tight' : track > 0.02 ? ', spaced out' : ''}, ${hs.textAlign === 'center' ? 'centred' : 'ranged left'}`)
+      const faces = new Set(all.filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())).map(el => cs.get(el).fontFamily.split(',')[0].replace(/["']/g, ''))); if (faces.size > 1) say.push(`typefaces in use: ${[...faces].slice(0, 5).join(', ')}`)
+      const pics = all.filter(el => /^(IMG|VIDEO|CANVAS|PICTURE)$/.test(el.tagName) || /url\(/.test(cs.get(el).backgroundImage)), area = pics.reduce((n, el) => { const r = el.getBoundingClientRect(); return n + r.width * r.height }, 0) / (innerWidth * innerHeight * 3)
+      say.push(area > 0.5 ? 'pictures carry the page' : area > 0.12 ? 'some pictures' : 'almost no pictures: type and interface do the work'); if (all.some(el => cs.get(el).imageRendering === 'pixelated')) say.push('pixel art, drawn on a coarse grid')
+      const text = norm(document.body.innerText).slice(0, 6000), words = text.split(' ').length, sent = text.split(/[.!?]+\s/).filter(x => x.split(' ').length > 2), per = words / Math.max(1, document.body.scrollHeight / innerHeight)
+      say.push(per > 170 ? 'dense: a lot on screen at once' : per > 70 ? 'moderately full pages' : 'very little on screen at once')
+      if (sent.length > 4) say.push(`sentences run about ${Math.round(sent.reduce((n, x) => n + x.split(' ').length, 0) / sent.length)} words${/!/.test(text) ? ', some exclaimed' : ''}${(text.match(/\byou(r)?\b/gi) || []).length > words / 45 ? ', spoken straight to "you"' : ''}`)
+      const rgb = k => k.match(/[0-9A-F]{2}/g).map(x => parseInt(x, 16)), sat = k => { const c = rgb(k), a = Math.max(...c), b = Math.min(...c); return a ? (a - b) / a : 0 }, loud = palette.filter(k => sat(k) > 0.45 && Math.max(...rgb(k)) > 70)
+      say.push(`${rgb(ground).reduce((a, b) => a + b) / 3 < 90 ? 'dark' : 'light'} ground, ${loud.length > 3 ? 'many strong colours' : loud.length > 1 ? 'a few strong colours' : loud.length ? 'one strong colour' : 'almost no colour'}`)
+      let runs = []; try { runs = document.getAnimations().filter(a => a.playState === 'running') } catch {} ; const steps = runs.some(a => { try { return /steps/.test(a.effect.getTiming().easing) || a.effect.getKeyframes().some(k => /steps/.test(k.easing)) } catch { return false } })
+      const slow = mid(all.map(el => Math.max(...cs.get(el).transitionDuration.split(',').map(px))).filter(x => x > 0))
+      say.push(runs.length ? `${runs.length > 8 ? 'a lot moves' : 'a little moves'} by itself${steps ? ', in steps like frames of a sprite' : ''}` : 'nothing moves by itself'); if (slow) say.push(slow < 0.16 ? 'quick, clipped changes' : slow > 0.38 ? 'slow, eased changes' : 'ordinary easing')
+      return say
+    },
     style() {
       const rgb = c => { const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[,/ ]+([\d.]+))?/.exec(c || ''); return m && (m[4] === undefined || +m[4] > 0.5) ? [+m[1], +m[2], +m[3]] : null }
       // any CSS colour space through a canvas, since a page may well be written in oklch
@@ -236,6 +260,7 @@ function install() {
       const palette = []; for (const [k] of [...area].sort((a, b) => b[1] - a[1])) { const p = k.match(/[0-9A-F]{2}/g).map(x => parseInt(x, 16)); if (palette.every(q => Math.hypot(...q.match(/[0-9A-F]{2}/g).map((x, i) => parseInt(x, 16) - p[i])) > 34)) palette.push(k); if (palette.length >= 9) break }
       const face = el => (getComputedStyle(el).fontFamily || '').split(',')[0].replace(/["']/g, '').trim()
       return { colours: { ground: hex(ground), ink: hex(ink), accent: accent ? accent[0] : null }, palette, font: face(h), body: face(document.body),
+        character: this.character(h, palette, hex(ground)),
         name: norm((document.querySelector('meta[property="og:site_name"]') || {}).content || ''), about: norm((document.querySelector('meta[name=description]') || {}).content || '').slice(0, 300) }
     },
   }

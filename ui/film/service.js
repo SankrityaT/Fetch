@@ -11,6 +11,7 @@ const fs = require('fs')
 const path = require('path')
 const Doc = require('./doc')
 const Store = require('./store')
+const Direction = require('./motion/direction')
 const Set_ = require('./set')
 const Voice = require('./voice')
 const Cut = require('./cut')
@@ -79,6 +80,7 @@ async function look(id, url) {
     if (!f.product.colours) { f.product.colours = Doc.cleanColours(r.style.colours); f.product.font = r.style.font || null }
     if (!f.product.name) f.product.name = r.style.name || (r.title || '').split(/\s[|·:–-]\s/)[0].slice(0, 60)
     if (!f.product.palette) f.product.palette = r.style.palette || null
+    if (!f.product.character) f.product.character = r.style.character || null
     if (!f.product.about) f.product.about = r.style.about || ''
     if (!f.product.picture) f.product.picture = file; else setTimeout(() => { try { fs.unlinkSync(file) } catch {} }, 60000)
     return f
@@ -130,7 +132,10 @@ function picture(id) {
   }, 1200))
 }
 Store.onChange((f, why) => { if (f.kind === 'launch' && !['pictured', 'gathered parts', 'cut'].includes(why)) picture(f.id) })
-const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o) }
+const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o).then(r => { const j = likely(f); return { ...r, notes: [...j.notes, ...r.notes], near: j.near.slice(0, 3) } }) }
+// Held against the person's other launch films, newest first, and against the usual one
+const others = id => Store.list().filter(x => x.kind === 'launch' && x.id !== id && x.scenes).slice(0, 14).map(x => { try { return Store.get(x.id) } catch { return null } }).filter(Boolean)
+const likely = f => Direction.judge(f, others(f.id))
 
 async function drawInto(id, job) {
   const film = Store.get(id), dir = Store.dirOf(id), key = Doc.cutKey(film), out = path.join(dir, `${Store.safeName(film.name)}.mp4`)
@@ -341,9 +346,28 @@ function useTake(id, sceneId, at) {
 function reshape(id, aspect) {
   const from = Store.get(id), word = { '16:9': 'wide', '1:1': 'square', '9:16': 'tall' }[aspect]
   const made = Store.create({ kind: from.kind, name: `${from.name.replace(/, (wide|square|tall)$/, '')}, ${word}`, ask: from.brief.ask })
-  Store.change(made.id, f => ({ ...from, id: f.id, name: f.name, created: f.created, aspect, cut: null, notes: [], rev: 1,
+  Store.change(made.id, f => ({ ...from, shapeOf: from.shapeOf || from.id, id: f.id, name: f.name, created: f.created, aspect, cut: null, notes: [], rev: 1,
     scenes: from.scenes.map(s => ({ ...s, take: s.by === 'you' ? s.take : null, takes: s.by === 'you' ? s.takes : [], hand: null })) }), { quiet: true })
   return made.id
+}
+
+/**
+ * A new film that starts from what is known already. `like` keeps another film's look for a
+ * new story; `unlike` is the same product and the same ask, taken somewhere else.
+ */
+function another(id, { ask = null } = {}) {
+  const from = Store.get(id), base = (from.product.name || from.name).replace(/ · .*$/, ''), made = Store.create({ kind: 'launch', name: `${base} · another direction`, ask: from.brief.ask }), dir = path.join(Store.dirOf(made.id), 'pieces')
+  fs.mkdirSync(dir, { recursive: true })
+  // the parts are the product's and hold good; each film keeps its own copy
+  const pieces = from.pieces.map(p => { const o = { ...p }; for (const k of ['file', 'pic']) if (p[k] && fs.existsSync(p[k])) { o[k] = path.join(dir, path.basename(p[k])); fs.copyFileSync(p[k], o[k], fs.constants.COPYFILE_FICLONE) } return o })
+  Store.change(made.id, f => ({ ...f, aspect: from.aspect, product: from.product, pieces, brief: { ...from.brief, ...(ask ? { ask } : {}), like: null, unlike: [from.id, ...(from.brief.unlike || [])].slice(0, 4) } }), { quiet: true })
+  return made.id
+}
+/** Give a new film the look of one there is: everything but its story. */
+function follow(id, like) {
+  const from = Store.get(like); if (!from.direction) throw new Error('That film has no direction to follow.')
+  const { idea, structure, from: _f, ...look } = from.direction
+  Store.change(id, f => ({ ...f, bpm: from.bpm, mood: from.mood, direction: look, brief: { ...f.brief, like } }), { quiet: true })
 }
 
 /** One scene in the full editor, with everything the cut worked out already in it. */
@@ -371,4 +395,4 @@ function srt(id) {
     return Voice.captions(s, s.voice ? s.voice.seconds : Doc.speakTime(s.say), Cut.LEAD).map(c => `${++n}\n${t(sp.start + c.start)} --> ${t(Math.min(sp.end, sp.start + c.end))}\n${c.text}\n`) }).join('\n')
 }
 
-module.exports = { noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }
+module.exports = { another, follow, others, likely, noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }

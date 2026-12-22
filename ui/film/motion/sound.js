@@ -12,12 +12,12 @@ function energies(shots) {
 }
 
 /** 48k stereo, exactly as long as the film, at the level the places people post it expect. */
-async function write({ plan, shots, bpm, mood = 'bright', seed = 0, voice = null }, out) {
+async function write({ plan, shots, bpm, mood = 'bright', score = null, seed = 0, voice = null }, out) {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: false, backgroundThrottling: false } })
   const raw = out.replace(/\.\w+$/, '.pcm')
   try {
     await win.loadFile(path.join(__dirname, 'score.html'))
-    const e = energies(shots), f = { seconds: plan.seconds, bpm, mood, seed, cues: plan.cues, shots: plan.shots.map((s, i) => ({ start: s.start, dur: s.dur, energy: e[i] })) }
+    const e = energies(shots), f = { seconds: plan.seconds, bpm, mood, score, seed, cues: plan.cues, shots: plan.shots.map((s, i) => ({ start: s.start, dur: s.dur, energy: e[i] })) }
     fs.writeFileSync(raw, Buffer.from(await win.webContents.executeJavaScript(`score.compose(${JSON.stringify(f)})`), 'base64'))
   } finally { try { win.destroy() } catch {} }
   const pcm = ['-f', 's16le', '-ar', '48000', '-ac', '2', '-i', raw]

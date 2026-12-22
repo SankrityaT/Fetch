@@ -68,6 +68,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     speak: async (id, s) => { const f = Store.get(id), x = f.scenes.find(y => y.id === s), v = await Voice.speak(f, x, Store.dirOf(id)); Store.change(id, g => { g.scenes.find(y => y.id === s).voice = v; return g }, { quiet: true }); return v },
     useTake: (id, s, at) => Service.useTake(id, s, at),
     byHand: (id, s) => Service.byHand(id, s),
+    another: (id, o) => Service.another(id, o),
     reshape: (id, aspect) => Service.reshape(id, aspect),
     signIn: id => Set_.signIn(Store.get(id)),
     async export(id, what) {
@@ -112,6 +113,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
       const url = o.url ? Set_.address(o.url) : null
       const film = Store.create({ name: o.name || (url ? host(url).replace(/^www\./, '') : 'Untitled film'), ask: o.ask || '', kind: o.kind || 'launch' })
       Store.change(film.id, f => { const r = Doc.set(f, { seconds: o.seconds || 45, aspect: o.aspect || '16:9', ...(url ? { product: { url } } : {}) }).film; if (url) r.brief.host = host(url); return r }, { quiet: true })
+      if (o.like && (o.kind || 'launch') === 'launch') Service.follow(film.id, o.like)
       return { ok: true, value: film.id }
     } catch (err) { return { ok: false, error: err.message } }
   })

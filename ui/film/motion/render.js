@@ -77,7 +77,9 @@ const look = (film, times, { check = true, width = 640 } = {}) => alone(async ()
 
 const VIDEO = (W, H) => ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'h264_videotoolbox', '-b:v', '45M', '-maxrate', '60M', '-profile:v', 'high', '-allow_sw', '1', '-g', '120', '-bf', '0', '-video_track_timescale', '60000', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']
 
-async function segment(s, from, to, out, on) {
+// How long the shutter is open is the film's to say: open for a sweep, shut for a cutout.
+const shutter = f => (f.step && f.step < FPS ? 0 : f.shutter == null ? SHUTTER : f.shutter)
+async function segment(s, from, to, out, on, SHUT = SHUTTER) {
   const { W, H } = s, a = Math.round(from * FPS), b = Math.round(to * FPS), tmp = out.replace(/\.mp4$/, '.part.mp4')
   const w = new Worker(path.join(__dirname, 'encoder.js'), { workerData: { ffmpeg: proc.FFMPEG, w: W, h: H, args: ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', ...VIDEO(W, H), tmp] } })
   let room = 5, wake = null, over, no
@@ -91,11 +93,11 @@ async function segment(s, from, to, out, on) {
   try {
     for (let f = a; f < b; f++) {
       if (stopping) throw Object.assign(new Error('stopped'), { stopped: true })
-      const t = f / FPS, far = await s.js(`stage.travel(${t},${SHUTTER / FPS})`)
+      const t = f / FPS, far = SHUT < 0.02 ? 0 : await s.js(`stage.travel(${t},${SHUT / FPS})`)
       // a few pixels between one exposure and the next is as far apart as they can be
       // before the streak starts to look like a row of pictures
       const n = far < 1.6 ? 1 : Math.min(MOST, Math.max(2, Math.ceil(far / 8)))
-      for (let i = 0; i < n; i++) { await send({ px: part(await s.at(t + (n > 1 ? (i / n) * SHUTTER / FPS : 0))), of: n }); drawn++ }
+      for (let i = 0; i < n; i++) { await send({ px: part(await s.at(t + (n > 1 ? (i / n) * SHUT / FPS : 0))), of: n }); drawn++ }
       if (on) on(f - a + 1, b - a)
     }
     w.postMessage({ end: true }); await done
@@ -117,7 +119,7 @@ const draw = (film, dir, keys, { on = () => {} } = {}) => alone(async () => {
   try {
     plan = s.plan
     const total = need.reduce((n, i) => n + plan.shots[i].dur, 0); let gone = 0
-    for (const i of need) { const p = plan.shots[i]; const r = await segment(s, p.start, p.start + p.dur, file(i), (f, n) => on({ shot: p.id, done: (gone + p.dur * f / n) / total })); gone += p.dur; drawn += r.drawn }
+    for (const i of need) { const p = plan.shots[i]; const r = await segment(s, p.start, p.start + p.dur, file(i), (f, n) => on({ shot: p.id, done: (gone + p.dur * f / n) / total }), shutter(film)); gone += p.dur; drawn += r.drawn }
   } finally { s.close() }
   return { plan, files: film.shots.map((x, i) => file(i)), drew: need.length, exposures: drawn }
 })

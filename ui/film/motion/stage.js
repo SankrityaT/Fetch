@@ -38,7 +38,8 @@
     whip: bez(0.86, 0, 0.1, 1),
     spring: spring(0.78), bounce: spring(0.52), snap: spring(0.92),
   }
-  const ease = e => (typeof e === 'function' ? e : EASE[e] || (Array.isArray(e) ? bez(...e) : typeof e === 'number' ? spring(e) : EASE.arrive))
+  let HOUSE = 'arrive'                    // how things land in this film unless a move says otherwise
+  const ease = e => (typeof e === 'function' ? e : EASE[e] || (Array.isArray(e) ? bez(...e) : typeof e === 'number' ? spring(e) : EASE[HOUSE] || EASE.arrive))
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v))
   const mix = (a, b, p) => a + (b - a) * p
 
@@ -161,6 +162,12 @@
     ink: { gap: 0.075, dur: 0.35, ease: 'linear', from: { opacity: 0.16 } },
     slam: { gap: 0.09, dur: 0.42, from: { opacity: 0, scale: 1.7, blur: 18 } },
     pop: { gap: 0.045, dur: 0.6, ease: 'spring', from: { opacity: 0, scale: 0.6, y: 18 } },
+    cut: { gap: 0.14, dur: 0.001, ease: 'linear', from: { opacity: 0 } },
+    wipe: { gap: 0.07, dur: 0.5, ease: 'move', from: { clipPath: 'inset(-30% 110% -30% -10%)' }, to: { clipPath: 'inset(-30% -10% -30% -10%)' } },
+    grow: { gap: 0.05, dur: 0.6, foot: true, from: { scaleY: 0 } },
+    stamp: { gap: 0.16, dur: 0.1, ease: 'linear', from: { opacity: 0, scale: 1.3, rotate: -2.5 } },
+    tumble: { gap: 0.06, dur: 0.85, ease: 'bounce', from: { opacity: 0, y: -150, rotate: 24 } },
+    slide: { gap: 0.04, dur: 0.6, from: { opacity: 0, x: 160, skewX: -14 } },
     swing: { gap: 0.05, dur: 0.8, mask: true, from: { y: '110%', rotate: 7 } },
   }
   const AWAY = {
@@ -168,6 +175,8 @@
     rise: { gap: 0.02, dur: 0.34, mask: true, to: { y: '-115%' } },
     lift: { gap: 0.02, dur: 0.3, to: { opacity: 0, y: -34, blur: 6 } },
     fade: { gap: 0, dur: 0.2, to: { opacity: 0 } },
+    cut: { gap: 0, dur: 0.001, to: { opacity: 0 } },
+    drop: { gap: 0.03, dur: 0.5, to: { opacity: 0, y: 420, rotate: 18 } },
   }
 
   // ── what a shot is written against ───────────────────────────────────────
@@ -182,14 +191,15 @@
     const s = {
       W, H, dur: shot.dur, beat: film.beat, brand: film.brand, all, one,
       /** Move to these values. at, dur, ease, each (gap between one and the next). */
-      to: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.6, undefined, p[k], o.ease || 'arrive') }),
+      to: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.6, undefined, p[k], o.ease) }),
       /** Arrive from these values to how it is laid out. */
-      from: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.7, p[k], undefined, k === 'opacity' && !o.ease ? 'settle' : o.ease || 'arrive', true) }),
+      from: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.7, p[k], undefined, k === 'opacity' && !o.ease && HOUSE !== 'linear' ? 'settle' : o.ease, true) }),
       set: (q, p, t = 0) => each(q, { at: t }, (el, a) => { for (const k in p) lay(el, k, a, 0, p[k], p[k], 'linear', t <= 0) }),
-      /** A line arriving word by word: blur, rise, lift, ink, slam, pop, swing. */
+      /** A line arriving word by word: blur, rise, lift, ink, slam, pop, swing, cut, wipe, grow, stamp, tumble, slide. */
       words: (q, o = {}) => { const w = WORDS[o.style] || WORDS.blur
         for (const el of all(q)) { const l = split(el, o.by || 'words'); if (w.mask) for (const x of l) if (!x.parentNode.classList.contains('fx-mask')) { const m = document.createElement('span'); m.className = 'fx-mask'; x.replaceWith(m); m.append(x) }
-          l.forEach((x, i) => { for (const k in w.from) lay(x, k, (o.at || 0) + i * (o.gap ?? (o.by === 'letters' ? w.gap * 0.45 : w.gap)), o.dur ?? w.dur, w.from[k], undefined, o.ease || w.ease || 'arrive', true) })
+          if (w.foot) for (const x of l) x.style.transformOrigin = '50% 82%'
+          l.forEach((x, i) => { for (const k in w.from) lay(x, k, (o.at || 0) + i * (o.gap ?? (o.by === 'letters' ? w.gap * 0.45 : w.gap)), o.dur ?? w.dur, w.from[k], w.to && w.to[k], o.ease || w.ease, true) })
           shot.lines.push({ el, at: (o.at || 0) + l.length * (o.gap ?? w.gap) + 0.1 }) }
         return s },
       wordsOut: (q, o = {}) => { const w = AWAY[o.style] || AWAY.blur
@@ -232,6 +242,9 @@
       /** The shock of a press, spreading from it in the colour given. */
       ring: (q, o = {}) => { const el = one(q); if (!el) return s; const b = place(shot, el), r = document.createElement('div'), z = o.size || 900; r.className = 'fx-ring'; r.style.cssText = `width:${z}px;height:${z}px;left:${b.x + b.w / 2 - z / 2}px;top:${b.y + b.h / 2 - z / 2}px;border-radius:50%;background:radial-gradient(closest-side,transparent 62%,${o.colour || 'rgba(255,255,255,.8)'} 88%,transparent)`; shot.world.append(r)
         lay(r, 'scale', o.at || 0, o.dur ?? 0.9, 0.05, 1, 'arrive', true); lay(r, 'opacity', o.at || 0, o.dur ?? 0.9, 0, 0, 'linear', true); lay(r, 'opacity', (o.at || 0) + 0.001, o.dur ?? 0.9, 0.9, 0, 'settle'); return s },
+      /** A way in that belongs to this film: fn(p, was, now), p from 0 to 1, each with
+       *  .frame, .world and .ground to style. enter must be { kind: 'own', dur }. */
+      arrive: fn => { shot.turn = fn; return s },
       sound: (name, t = 0, o = {}) => { cues.push({ t: T + t, name, gain: o.gain ?? 1, pitch: o.pitch || 0 }); return s },
       /** Say a still stretch is meant. */
       hold: () => { shot.held = true; return s },
@@ -241,7 +254,7 @@
 
   // ── from one shot into the next ──────────────────────────────────────────
   // Each has a cause on screen where it can: the thing pressed becomes the next world.
-  const TURN = { cut: 0, blur: 0.45, carry: 0.75, push: 0.6, wipe: 0.7, iris: 0.65, become: 0.75, dive: 0.7, pull: 0.7, flare: 0.7 }
+  const TURN = { cut: 0, blur: 0.45, carry: 0.75, push: 0.6, wipe: 0.7, iris: 0.65, become: 0.75, dive: 0.7, pull: 0.7, flare: 0.7, stack: 0.7, flip: 0.8, blinds: 0.6, flash: 0.28, dissolve: 0.6, tiles: 0.55, through: 0.85, own: 0.7 }
   const rectOf = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }
   const radius = el => { const v = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, k = el.getBoundingClientRect().width / (el.offsetWidth || 1); return v * k }
   const fillOf = el => { for (let n = el; n && n !== document.body; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/, 0\)$|transparent/.test(c)) return c } return '#000' }
@@ -284,6 +297,32 @@
       const f = Math.sin(Math.PI * clamp(p)), x = mix(-20, 120, ease('move')(p)), c = e.colour || '#ffe9c4'
       B.opacity = String(ease('move')(clamp((p - 0.3) / 0.4))); A.filter = `blur(${clamp(p * 2) * 16}px) brightness(${1 + p * 0.6})`; b.worldWrap.style.filter = p < 0.98 ? `blur(${(1 - p) * 14}px)` : 'none'
       Object.assign($('flare').style, { display: 'block', opacity: String(Math.pow(f, 0.8)), background: `radial-gradient(60% 130% at ${x}% 40%, #fff 0%, ${c} 22%, color-mix(in srgb, ${c} 45%, transparent) 46%, transparent 74%)` })
+    } else if (e.kind === 'stack') {
+      // the next one is laid on top, and the last sinks back a little under it
+      const q = ease(e.ease)(p), v = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[e.dir || 'up']
+      B.transform = `translate(${v[0] * W * (1 - q)}px,${v[1] * H * (1 - q)}px)`; A.transform = `scale(${1 - 0.07 * q})`; A.filter = `brightness(${1 - 0.45 * q})`
+    } else if (e.kind === 'flip') {
+      // a leaf turned over, hinged at its edge
+      const q = ease(e.ease || 'move')(p), k = { left: ['100% 50%', 'Y', -1], right: ['0% 50%', 'Y', 1], up: ['50% 100%', 'X', 1], down: ['50% 0%', 'X', -1] }[e.dir || 'right']
+      a.el.style.zIndex = 4; b.el.style.zIndex = 1; A.transformOrigin = k[0].replace(/^100%|^0%/, m => (m === '0%' ? '0%' : '100%')); A.transform = `perspective(${W * 1.6}px) rotate${k[1]}(${-k[2] * 100 * q}deg)`; A.opacity = q > 0.93 ? '0' : '1'; A.filter = `brightness(${1 - 0.4 * q})`; B.filter = `brightness(${0.55 + 0.45 * q})`
+    } else if (e.kind === 'blinds') {
+      const n = 7, across = e.dir === 'left' || e.dir === 'right', back = e.dir === 'left' || e.dir === 'up'; let d2 = ''
+      for (let i = 0; i < n; i++) { const o = (back ? n - 1 - i : i) / n * 0.45, q = ease(e.ease || 'move')(clamp((p - o) / 0.55)), z = (across ? W : H) / n, x0 = i * z; d2 += across ? `M${x0} 0H${x0 + z * q + 1}V${H}H${x0}Z` : `M0 ${x0}H${W}V${x0 + z * q + 1}H0Z` }
+      B.clipPath = `path("${d2}")`
+    } else if (e.kind === 'tiles') {
+      // square by square, in an order that is always the same
+      const c = Math.round(Math.max(W, H) / 12), nx = Math.ceil(W / c), ny = Math.ceil(H / c); let d2 = 'M0 0Z'
+      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const r = ((x * 73856093) ^ (y * 19349663)) >>> 0; if ((r % 997) / 997 * 0.7 + 0.3 * x / nx <= p) d2 += `M${x * c} ${y * c}h${c + 0.5}v${c + 0.5}h${-c - 0.5}Z` }
+      B.clipPath = p >= 0.999 ? 'none' : `path("${d2}")`
+    } else if (e.kind === 'flash') {
+      B.opacity = '1'; Object.assign(cover.style, { display: 'block', left: 0, top: 0, width: W + 'px', height: H + 'px', borderRadius: 0, clipPath: 'none', background: e.colour || film.brand.accent, opacity: String(p < 0.3 ? 1 : 1 - ease('settle')((p - 0.3) / 0.7)) })
+    } else if (e.kind === 'dissolve') { B.opacity = String(ease('glide')(p))
+    } else if (e.kind === 'through') {
+      // the camera goes through the line itself: what is ahead is already there behind it
+      const q = ease(e.ease || [0.7, 0, 0.25, 1])(p); a.el.style.zIndex = 4; b.el.style.zIndex = 1
+      a.groundWrap.style.opacity = String(1 - clamp((p - 0.08) / 0.3)); A.transformOrigin = `${cx}px ${cy}px`; A.willChange = 'transform'; A.transform = `translate(${(W / 2 - cx) * q}px,${(H / 2 - cy) * q}px) scale(${Math.exp(Math.log(14) * q)})`; A.opacity = String(1 - clamp((q - 0.72) / 0.24)); b.worldWrap.style.transform = b.over.style.transform = `scale(${mix(0.8, 1, q)})`; b.worldWrap.style.transformOrigin = b.over.style.transformOrigin = '50% 50%'
+    } else if (e.kind === 'own' && b.turn) {
+      const side = s => ({ frame: s.el, world: s.worldWrap, ground: s.groundWrap }); try { b.turn(p, side(a), side(b)) } catch (x) { if (!b.broke) { b.broke = true; notes.push({ shot: b.id, level: 'error', say: `Its own way in stopped: ${x.message}` }) } }
     } else if (e.kind === 'blur' || e.kind === 'carry') {
       away(ease('settle')(clamp(p / 0.5)), e.kind === 'carry' ? 10 : 18)
       b.groundWrap.style.opacity = String(ease('move')(p))
@@ -319,7 +358,9 @@
 
   // ── putting it up ────────────────────────────────────────────────────────
   async function load(f) {
-    film = f; W = f.w; H = f.h; FPS = f.fps || 60; notes = []; cues = []; shots = []
+    film = f; HOUSE = f.ease && EASE[f.ease] ? f.ease : 'arrive'; W = f.w; H = f.h; FPS = f.fps || 60; notes = []; cues = []; shots = []
+    const cur = $('cursor'), P = f.pointer || 'arrow'; cur.__was = cur.__was || cur.innerHTML; cur.dataset.kind = P
+    cur.innerHTML = P === 'dot' ? '<circle cx="4.5" cy="3.5" r="4.4" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".5"/>' : P === 'square' ? '<path shape-rendering="crispEdges" fill="#fff" stroke="#000" stroke-width="1.4" d="M4 2h2v2h2v2h2v2h2v2h2v2h2v2h2v2h-6v2h2v4h2v2h-4v-4h-2v-2h-2v2h-2z"/>' : P === 'none' ? '' : cur.__was
     const root = $('film'), host = $('shots'); root.style.width = W + 'px'; root.style.height = H + 'px'; $('tick').style.top = H + 'px'
     host.textContent = ''
     let css = f.fontCss || ''
@@ -341,7 +382,7 @@
       const kind = d.enter && TURN[d.enter.kind] != null ? d.enter.kind : 'cut'
       shots.push({ id: d.id, el, world, worldWrap, groundWrap, start: t, dur: Math.round(d.seconds * FPS) / FPS, js: d.js || '', enter: { ...(d.enter || {}), kind, dur: kind === 'cut' ? 0 : Math.min(d.enter.dur || TURN[kind], d.seconds * 0.8) },
         tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over })
-      if (lit) shots[shots.length - 1].paint = Grounds.make(groundWrap, lit, W, H)
+      if (lit) { try { shots[shots.length - 1].paint = Grounds.make(groundWrap, lit, W, H) } catch (e) { notes.push({ shot: d.id, level: 'error', say: `Its ground could not be drawn: ${String(e.message || e).slice(0, 240)}` }) } }
       t = Math.round((t + d.seconds) * FPS) / FPS
     }
     const st = $('css') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'css' })); st.textContent = css
@@ -375,6 +416,8 @@
   }
 
   function seek(t) {
+    // a film can be shot on twelves: everything holds still between one drawing and the next
+    if (film.step && film.step < FPS) t = Math.floor(t * film.step + 1e-6) / film.step
     t = Math.max(0, Math.min(film.seconds - 1e-4, t))
     let i = shots.length - 1; while (i > 0 && shots[i].start > t + 1e-9) i--
     const b = shots[i], a = i && t < b.start + b.enter.dur ? shots[i - 1] : null
@@ -384,7 +427,7 @@
       s.el.style.display = on ? 'block' : 'none'
       if (!on) continue
       Object.assign(s.el.style, { transform: 'none', clipPath: 'none', opacity: '1', filter: 'none', willChange: 'auto', zIndex: s === b ? 4 : 1 })
-      Object.assign(s.worldWrap.style, { transform: 'none', opacity: '1', filter: 'none' }); Object.assign(s.over.style, { transform: 'none', opacity: '1', filter: 'none' }); s.groundWrap.style.opacity = '1'
+      Object.assign(s.groundWrap.style, { transform: 'none', filter: 'none', clipPath: 'none' }); Object.assign(s.worldWrap.style, { clipPath: 'none', transform: 'none', opacity: '1', filter: 'none' }); Object.assign(s.over.style, { transform: 'none', opacity: '1', filter: 'none' }); s.groundWrap.style.opacity = '1'
       for (const n of s.el.querySelectorAll('[data-carry]')) { n.style.visibility = ''; if (n.__touched) { n.style.transform = n.__css || ''; n.style.opacity = n.__op || '' } if (n.__ghost) n.__ghost.style.display = 'none' }
       const l = t - s.start
       if (s.paint) s.paint(l)
