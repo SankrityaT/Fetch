@@ -15,7 +15,10 @@ const file = dir => path.join(dir, 'seen.json')
 const load = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch { return d } }
 const tidy = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n)
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'" }
-const words = html => tidy(String(html || '').replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&(#?\w+);/g, (m, e) => ENT[e] || ' '), 1e5)
+// a tag ends at its own bracket and not at one inside a quoted value: a drawing kept in a
+// style has hundreds of those, and the words of the screen were lost behind them
+const TAG = /<[a-z/!](?:"[^"]*"|'[^']*'|[^'">])*>/gi
+const words = html => tidy(String(html || '').replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(TAG, ' ').replace(/&(#?\w+);/g, (m, e) => ENT[e] || ' '), 1e5)
 
 /** Keep what a page said, the newest look at each address, so a claim can be held to it later. */
 function saw(dir, page) {
@@ -26,12 +29,12 @@ function saw(dir, page) {
 }
 const carry = (from, to) => { try { fs.copyFileSync(file(from), file(to)) } catch {} }
 
-/** The lines, each beside what the scene shows with it. */
+/** What each scene says, whole, however many pieces it is set in, beside what it shows. */
 function lines(film) {
   return (film.scenes || []).filter(s => s.motion).flatMap(s => {
-    const m = s.motion, shows = [...new Set([...String(m.html || '').matchAll(/<piece[^>]*\bname="([^"]+)"/g)].map(x => x[1]))]
+    const m = s.motion, shows = [...new Set([...String(m.html || '').matchAll(/<piece\b[^>]*?\bname\s*=\s*["']?([\w-]+)|data-piece\s*=\s*["']?([\w-]+)/g)].map(x => x[1] || x[2]))]
     const said = [...Object.values(m.words || {}).map(w => tidy(String(w).replace(/\*/g, ''), 300)), words(String(m.html || '').replace(/\{\{[^}]*\}\}|<piece[\s\S]*?<\/piece>|<piece[^>]*>/g, ' ')).slice(0, 300)].filter(t => /\p{L}{2}/u.test(t))
-    return [...new Set(said)].map(line => ({ scene: s.id, line, shows }))
+    return said.length ? [{ scene: s.id, line: [...new Set(said)].join(' ').slice(0, 400), shows }] : []
   })
 }
 // Moves when a line does, or what it is said beside

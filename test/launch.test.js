@@ -36,10 +36,10 @@ ok('a part brings the typefaces it is set in and no others', () => {
 })
 ok('a claim is held to what the product shows, and to whole answers only', () => {
   const Facts = require('../ui/film/facts'), fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'facts-'))
-  const piece = require('path').join(dir, 'changed.json'); fs.writeFileSync(piece, JSON.stringify({ html: '<div style="x">Stopped before booking</div><button>Ask me again</button>' }))
+  const piece = require('path').join(dir, 'changed.json'); fs.writeFileSync(piece, JSON.stringify({ html: '<div style="background:url(&quot;data:image/svg+xml,&lt;svg><path d=1/>&lt;/svg>&quot;)">Stopped before booking</div><button>Ask me again</button>' }))
   Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'It asks &amp; waits' }); Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'Newer words' })
   const f = { product: { name: 'Marlow', about: '' }, brief: { ask: 'It stops.' }, pieces: [{ name: 'changed', file: piece }], scenes: [
-    { id: 'S1', motion: { html: '<div>{{line}}</div><piece name="changed"></piece>', words: { line: 'If the page changes, it *stops* and asks again.' } } }, { id: 'S2', motion: { html: '<div>Now on the Mac</div>', words: {} } }] }
+    { id: 'S1', motion: { html: '<div>{{line}}</div><piece name=\'changed\'></piece>', words: { line: 'If the page changes, it *stops* and asks again.' } } }, { id: 'S2', motion: { html: '<div>Now on the Mac</div>', words: {} } }] }
   assert.deepEqual(Facts.lines(f).map(l => [l.scene, l.line, l.shows]), [['S1', 'If the page changes, it stops and asks again.', ['changed']], ['S2', 'Now on the Mac', []]])
   const said = Facts.ask(f, dir); assert.match(said, /\[changed\] Stopped before booking Ask me again/); assert.match(said, /Newer words/); assert.ok(!/asks & waits/.test(said))
   const got = Facts.answer(f, 'Here: [{"n":1,"verdict":"stretch","why":"The card offers a button.","say":"If the page changes, it stops."},{"n":2,"verdict":"true","why":""}]')

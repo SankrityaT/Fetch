@@ -550,8 +550,9 @@
   // pressed flat against one edge as if it had slipped.
   // The product's own words are read too, and mostly on a phone, where a wide film is a hand
   // wide and what was sharp on a desk is a grey line. A screen may stand there to be seen and
-  // not read, but the film has to go close enough to its telling words once.
-  const SMALL = () => (W > H ? H * 0.026 : W * 0.02)
+  // not read, but the film has to go close enough to its telling words once, and stay a moment.
+  // Seven points on a phone held upright, which is about as small as anybody reads.
+  const SMALL = () => W * 7 / 390
   function framing(s, read) {
     const cut = new Map(), flat = new Map(), edge = Math.min(W, H) * 0.012, q = v => v.replace(/-/g, ' ')
     const all = [...s.world.querySelectorAll('*')].filter(n => !n.closest('.fx-shine,.fx-w,.fx-mask,.fx-ring') && !s.lines.some(l => l.el.contains(n)) && !(n.closest('svg') && n.tagName !== 'svg'))
@@ -568,8 +569,8 @@
       for (const n of bits) { if (n.children.length || !n.closest('.piece')) continue
         const k = n.textContent.replace(/\s+/g, ' ').trim(); if (!/\p{L}{2}/u.test(k)) continue
         const r = n.getBoundingClientRect(); if (!r.width || r.left < -2 || r.right > W + 2 || r.top < -2 || r.bottom > H + 2 || !shown(n)) continue
-        const z = parseFloat(getComputedStyle(n).fontSize) * (n.offsetHeight ? r.height / n.offsetHeight : 1), m = read.get(k) || { best: 0, in: new Map() }
-        if (z > m.best) m.best = z; const h = m.in.get(s.id) || { up: 0, best: 0 }; h.up += 0.2; if (z > h.best) h.best = z; m.in.set(s.id, h); read.set(k, m) }
+        const z = parseFloat(getComputedStyle(n).fontSize) * (n.offsetHeight ? r.height / n.offsetHeight : 1), m = read.get(k) || { big: 0, in: new Map() }
+        if (z >= SMALL()) m.big += 0.2; const h = m.in.get(s.id) || { up: 0, best: 0 }; h.up += 0.2; if (z > h.best) h.best = z; m.in.set(s.id, h); read.set(k, m) }
       for (const n of bits) { const r = n.getBoundingClientRect(); if (r.height < H * 0.02 || r.width < 8 || r.width > W * 0.7 || r.height > H * 0.5) continue
         const vx = Math.min(W, r.right) - Math.max(0, r.left), vy = Math.min(H, r.bottom) - Math.max(0, r.top); if (vx <= 0 || vy <= 0) continue
         const a = vx / r.width, b = vy / r.height; if (a * b < 0.2 || a * b > 0.96 || !shown(n)) continue
@@ -587,10 +588,10 @@
     const out = [], small = SMALL(), size = k => k.split(' ').length
     for (const s of shots) {
       const here = [...read].filter(([, m]) => m.in.has(s.id) && m.in.get(s.id).up >= 0.8); if (!here.length) continue
-      const all = here.reduce((n, [k]) => n + size(k), 0), ok = here.filter(([, m]) => m.best >= small).reduce((n, [k]) => n + size(k), 0), top = Math.max(...here.map(([, m]) => m.in.get(s.id).best))
+      const all = here.reduce((n, [k]) => n + size(k), 0), ok = here.filter(([, m]) => m.big > 0.5).reduce((n, [k]) => n + size(k), 0)
       if (all < 2 || (ok && ok / all >= 0.3)) continue
-      const lost = here.filter(([, m]) => m.best < small).sort((a, b) => b[1].in.get(s.id).best - a[1].in.get(s.id).best).slice(0, 6).map(([k]) => k).join(' ').slice(0, 60)
-      out.push({ shot: s.id, phone: true, say: `The product's own words here are too small to read on a phone: "${lost}", ${Math.round(top)}px at the largest and ${Math.round(small)} are needed.`, fix: 'Go closer to the words that matter, or lift a smaller part and show it larger, for long enough to read them.' })
+      const few = here.filter(([, m]) => m.big <= 0.5).sort((a, b) => b[1].in.get(s.id).best - a[1].in.get(s.id).best), lost = few.slice(0, 6).map(([k]) => k).join(', ').slice(0, 70)
+      out.push({ shot: s.id, phone: true, say: `${ok ? 'Most of the' : 'The'} product's own words here are too small to read on a phone: "${lost}". They reach ${Math.floor(few[0][1].in.get(s.id).best)}px and need ${Math.ceil(small)} for half a second.`, fix: 'Go closer to the words that matter, or lift a smaller part and show it larger, for long enough to read them.' })
     }
     return out
   }
