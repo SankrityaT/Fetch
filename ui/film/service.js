@@ -115,7 +115,15 @@ async function lift(id, parts) {
 /** The same parts off the product as it is today, so the film can be made again for it. */
 const relift = id => working(id, 'shoot', async () => { const f = Store.get(id); step(id, { doing: 'lift', say: 'Taking the parts again' }); const r = await lift(id, f.pieces.map(p => ({ name: p.name, what: p.what, steps: p.steps }))); if (r.problems.length) throw new Error(r.problems.join('. ')); return { parts: r.pieces.length } })
 /** The film for the live stage, once it is known to draw. */
-async function stage(id) { const f = Store.get(id); await Motion.stills(f, Store.dirOf(id)); return { film: Motion.build(f), key: Doc.cutKey(f) + f.pieces.map(p => p.at).join() } }
+// The pictures of the scenes, and the one that stands for the film: said to the page only when they changed
+function pictured(id, got) {
+  const first = Object.values(got)[Math.min(1, Object.keys(got).length - 1)] || null, f = Store.get(id)
+  if (f.poster === first && f.scenes.every(s => !got[s.id] || s.still === got[s.id])) return
+  Store.change(id, x => { for (const s of x.scenes) if (got[s.id]) s.still = got[s.id]; x.poster = first; return x }, { quiet: true, why: 'pictured' })
+}
+// A film opened after its pictures went out of date gets new ones
+const unpictured = f => f.kind === 'launch' && f.scenes.some(s => s.motion && !(s.still && fs.existsSync(s.still)))
+async function stage(id) { const f = Store.get(id); pictured(id, await Motion.stills(f, Store.dirOf(id))); return { film: Motion.build(f), key: Doc.cutKey(f) + f.pieces.map(p => p.at).join() } }
 
 // Stills for the page, made again a moment after the last change, one film at a time
 const waiting = new Map()
@@ -126,13 +134,13 @@ function picture(id) {
     try {
       const f = Store.get(id); if (f.kind !== 'launch' || !f.scenes.length) return
       if (jobs.get(id)) return picture(id)
-      const got = await Motion.stills(f, Store.dirOf(id)), first = Object.values(got)[Math.min(1, Object.keys(got).length - 1)]
-      Store.change(id, x => { for (const s of x.scenes) if (got[s.id]) s.still = got[s.id]; x.poster = first || null; return x }, { quiet: true, why: 'pictured' })
+      pictured(id, await Motion.stills(f, Store.dirOf(id)))
     } catch (e) { console.error('[film] stills:', e.message) }
   }, 1200))
 }
 Store.onChange((f, why) => { if (f.kind === 'launch' && !['pictured', 'gathered parts', 'cut'].includes(why)) picture(f.id) })
 const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o).then(r => { const j = likely(f); return { ...r, notes: [...j.notes, ...r.notes], near: j.near.slice(0, 3) } }) }
+const refreshPictures = id => { if (!waiting.has(id) && unpictured(Store.get(id))) picture(id) }
 // Held against the person's other launch films, newest first, and against the usual one
 const others = id => Store.list().filter(x => x.kind === 'launch' && x.id !== id && x.scenes).slice(0, 14).map(x => { try { return Store.get(x.id) } catch { return null } }).filter(Boolean)
 const likely = f => Direction.judge(f, others(f.id))
@@ -395,4 +403,4 @@ function srt(id) {
     return Voice.captions(s, s.voice ? s.voice.seconds : Doc.speakTime(s.say), Cut.LEAD).map(c => `${++n}\n${t(sp.start + c.start)} --> ${t(Math.min(sp.end, sp.start + c.end))}\n${c.text}\n`) }).join('\n')
 }
 
-module.exports = { another, follow, others, likely, noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }
+module.exports = { refreshPictures, another, follow, others, likely, noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }

@@ -125,7 +125,8 @@ body { display:flex; flex-direction:column; }
 .clip-body { container:clip / inline-size; }
 .clip-acts { display:flex; flex-wrap:nowrap; gap:6px; margin-top:var(--s-3); min-width:0; }
 .clip-acts .btn:first-child { flex:1 1 auto; min-width:0; }
-@container clip (max-width: 279px) {
+@container clip (max-width: 279px) { .clip-acts .btn:first-child { padding:0 6px; gap:5px; } }
+@container clip (max-width: 255px) {
   .clip-acts .btn:first-child { flex:0 0 auto; width:var(--ctl-h-sm, 28px); padding:0; border-radius:50%; }
   .clip-acts .btn:first-child .clip-act-label { display:none; }
   .clip-acts { justify-content:space-between; }

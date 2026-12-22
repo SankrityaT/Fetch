@@ -25,7 +25,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
   const host = u => { try { return new URL(Set_.address(u)).host } catch { return null } }
 
   const verbs = {
-    get: id => { Service.noticeHands(id); Crew.send(id); return Service.view(id) },
+    get: id => { Service.noticeHands(id); Service.refreshPictures(id); Crew.send(id); return Service.view(id) },
     set(id, patch) {
       let problems = []
       edit(id, f => {

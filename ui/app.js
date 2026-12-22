@@ -158,7 +158,7 @@ function paintHeroCta() {
   b.innerHTML = quick
     ? `<span class="dot"></span> Start recording`
     : `${ico('sliders-horizontal', 'icon-sm')} Set up recording`
-  const hint = document.querySelector('.hero-sub')
+  const hint = $('biscuitLine')
   if (hint) hint.textContent = quick
     ? 'Using your saved defaults. Change them in Settings.'
     : 'Screen, camera and mic. Set it up once and go.'
