@@ -4,7 +4,7 @@ const fs = require('fs'), os = require('os'), path = require('path')
 
 const $ = id => document.getElementById(id)
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n }
-const ico = (name, cls = 'icon') => `<svg class="${cls}"><use href="./assets/icons/sprite.svg#i-${name}"/></svg>`
+const ico = (name, cls = 'icon') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`
 // The one formatter (ui/fmt.js). Required here for its side effect: in the renderer it
 // sets window.Fmt, so this file and every classic script after it (editor.js reads
 // fmtTime) share one set of rules. No lexical name is declared, so a <script> tag for
@@ -933,12 +933,19 @@ async function refreshLibraryOnce() {
   const Sample = require('./ui/sample')
   if (Sample.active() && !(list || []).some(e => e && e.sample)) list = Sample.current() || []
   const grid = $('libGrid')
-  grid._cards = null                            // an empty state must not be re-dealt on resize
   const groups = groupTakes(list)
   paintNameAction(groups)
 
   // the folder bar lives above the grid and survives refreshes as its own element
   Library.renderBar(grid, groups, refreshLibrary)
+
+  const visible = Library.filterGroups(groups)
+  // Coming back to a library nothing has changed in shows the cards that are there. They
+  // were all thrown away and built again on every visit, pictures and all.
+  const sig = JSON.stringify([visible, visible.map(g => [takeTitle(g), takeWhere(g), fmtAgo(g.original.mtime), Library.tagHTML(g)]), Library.getActiveId()])
+  if (visible.length && grid._sig === sig && grid._cards && grid._cards[0].isConnected) return
+  grid._sig = sig
+  grid._cards = null                            // an empty state must not be re-dealt on resize
 
   if (!list.length) {
     $('libCount').textContent = 'Nothing yet'
@@ -949,7 +956,6 @@ async function refreshLibraryOnce() {
     return
   }
 
-  const visible = Library.filterGroups(groups)
   // "3 shots · 2 takes": the count says what kind of library this is
   $('libCount').textContent = Library.countLabel(visible)
 

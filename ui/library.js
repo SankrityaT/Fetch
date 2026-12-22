@@ -221,7 +221,7 @@ function platformsIn(groups) {
 
 // ── tiny local helpers, kept self-contained ─────────────────────────────────
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n }
-const ico = (name, cls = 'icon-sm') => `<svg class="${cls}"><use href="./assets/icons/sprite.svg#i-${name}"/></svg>`
+const ico = (name, cls = 'icon-sm') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 

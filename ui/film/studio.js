@@ -10,7 +10,7 @@
   const { pathToFileURL } = require('url')
   const $id = i => document.getElementById(i)
   const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-  const icon = (n, c = 'icon-sm') => `<svg class="${c}" aria-hidden="true"><use href="./assets/icons/sprite.svg#i-${n}"/></svg>`
+  const icon = (n, c = 'icon-sm') => `<svg class="${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`
   const clock = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
   const url = (f, v) => (f ? `${pathToFileURL(f).href}${v ? `?v=${v}` : ''}` : '')
   const say = (m, k, ms) => toast(esc(m), k, ms)
@@ -408,7 +408,7 @@
     if (el.dataset.key !== key) {
       el.dataset.key = key; el.innerHTML = html
       const v = $id('stageVid')
-      if (v) { v.ontimeupdate = v.onplay = v.onpause = v.onloadedmetadata = tick; v.onclick = toggle; if (v.dataset.end) v.onloadeddata = () => { if (v.currentTime < 0.1) v.currentTime = Math.max(0, v.duration - 0.05) } }
+      if (v) { v.ontimeupdate = v.onpause = v.onloadedmetadata = tick; v.onplay = () => { const step = () => { tick(); if (v.isConnected && !v.paused) requestAnimationFrame(step) }; step() }; v.onclick = toggle; if (v.dataset.end) v.onloadeddata = () => { if (v.currentTime < 0.1) v.currentTime = Math.max(0, v.duration - 0.05) } }
       el.querySelectorAll('[data-bar]').forEach(b => { b.onclick = barClick })
     }
     if (shooting) { const l = $id('stageLine'); l.textContent = f.busy.say || 'Getting there'; if (st.peek) $id('stageLive').src = st.peek }
@@ -416,19 +416,31 @@
   }
   // The film itself, playing live from what is composed: nothing has to be made to see it,
   // and a word changed on the left is changed in the picture a moment later.
-  const live = { t: 0, seconds: 0, on: false, key: null, asked: null, plan: null, up: false, el: null }
+  const live = { t: 0, seconds: 0, on: false, key: null, asked: null, plan: null, up: false, el: null, seen: new Set(), warming: false, then: false }
   const toStage = m => { if (live.el && live.el.contentWindow) live.el.contentWindow.postMessage(m, '*') }
-  const player_ = { get currentTime() { return live.t }, set currentTime(v) { live.t = v; toStage({ seek: v }) }, get duration() { return live.seconds }, get paused() { return !live.on }, play() { toStage({ play: true }); return Promise.resolve() }, pause() { toStage({ pause: true }) }, dataset: {} }
+  const player_ = { get currentTime() { return live.t }, set currentTime(v) { live.t = v; toStage({ seek: v }) }, get duration() { return live.seconds }, get paused() { return !live.on }, play() { if (live.warming || warmLive()) { live.then = true; toStage({ hurry: true }); const c = $id('stageCover'); if (c) c.classList.add('asked') } else toStage({ play: true }); return Promise.resolve() }, pause() { live.then = false; toStage({ pause: true }) }, dataset: {} }
   const media = () => $id('stageVid') || ($id('stageLiveFrame') && live.plan ? player_ : null)
   function paintLive(el) {
     if (el.dataset.key !== 'stage') {
-      el.dataset.key = 'stage'; Object.assign(live, { key: null, asked: null, plan: null, up: false, on: false })
+      el.dataset.key = 'stage'; Object.assign(live, { key: null, asked: null, plan: null, up: false, on: false, seen: new Set(), warming: false, then: false })
       el.innerHTML = '<iframe id="stageLiveFrame" class="stage-live" sandbox="allow-scripts" src="fetch-stage://stage/ui/film/motion/stage.html" tabindex="-1" title="The film"></iframe><div class="stage-tap"></div><p class="stage-none" id="stageWait"><span class="dots"></span></p>'
       live.el = $id('stageLiveFrame'); el.querySelector('.stage-tap').onclick = toggle
       new ResizeObserver(sizeLive).observe(el)
     }
     sizeLive(); loadLive(); paintBar()
   }
+  // Scenes nobody has watched yet are drawn once behind a still, so the first showing runs
+  // as evenly as the second. True when there was something to do.
+  function warmLive() {
+    const cold = live.plan.shots.map(s => s.id).filter(id => !live.seen.has(id)); if (!cold.length || live.warming) return false
+    live.warming = true
+    const s = scene(), pic = s && stillOf(s), c = document.createElement('div'); c.className = 'stage-cover'; c.id = 'stageCover'
+    if (pic) c.style.backgroundImage = `url('${url(pic)}')`
+    c.innerHTML = '<span class="stage-say"><span class="dots" style="margin:0"></span>Getting it ready</span>'
+    $id('stagePic').append(c); toStage({ warm: cold }); return true
+  }
+  // and never while somebody is doing something else with the page
+  for (const k of ['scroll', 'wheel', 'pointerdown', 'keydown']) window.addEventListener(k, () => { if (live.warming && !live.then) toStage({ wait: 450 }) }, { capture: true, passive: true })
   function sizeLive() { const el = $id('stagePic'), f = st.film; if (!live.el || !live.el.isConnected || !f) return; const [w, h] = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }[f.aspect]; live.el.style.width = w + 'px'; live.el.style.height = h + 'px'; live.el.style.transform = `scale(${el.clientWidth / w})` }
   async function loadLive() {
     const f = st.film, want = JSON.stringify([f.id, f.scenes.map(s => [s.id, { ...s.motion, energy: 0 }]), f.bpm, f.aspect, f.pieces.map(p => p.at)])
@@ -442,7 +454,8 @@
   window.addEventListener('message', e => {
     const m = e.data; if (!m || !m.stage || !live.el || e.source !== live.el.contentWindow) return
     if (m.ready) { live.up = true; return loadLive() }
-    if (m.loaded) { const first = !live.plan; live.plan = m.plan; live.seconds = m.plan.seconds; const w = $id('stageWait'); if (w) w.remove(); if (first || live.goto) { const s = m.plan.shots.find(x => x.id === (live.goto || st.at)); live.goto = null; if (s) player_.currentTime = Math.min(s.start + s.dur * 0.6, live.seconds) } paintBar() }
+    if (m.loaded) { const first = !live.plan; live.plan = m.plan; live.seconds = m.plan.seconds; const w = $id('stageWait'); if (w) w.remove(); if (first || live.goto) { const s = m.plan.shots.find(x => x.id === (live.goto || st.at)); live.goto = null; if (s) player_.currentTime = Math.min(s.start + s.dur * 0.6, live.seconds) } if (first) warmLive(); paintBar() }
+    if (m.warm) { m.warm.forEach(id => live.seen.add(id)); live.warming = false; const c = $id('stageCover'); if (c) { c.style.opacity = '0'; setTimeout(() => c.remove(), 200) } if (live.then) { live.then = false; toStage({ play: true }) } }
     if (m.t != null) { live.t = m.t; live.on = m.on; tick() }
   })
   function showShot(id) { const s = live.plan && live.plan.shots.find(x => x.id === id); if (s) { player_.pause(); player_.currentTime = s.start + s.dur * 0.6 } else live.goto = id }
@@ -469,7 +482,7 @@
     if (!v || !b) return
     if (b.dataset.on !== String(!v.paused)) { b.dataset.on = String(!v.paused); b.innerHTML = icon(v.paused ? 'play-fill' : 'pause-fill'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause') }
     if (sc && v.duration) { sc.value = v.currentTime / v.duration * 1000; sc.style.setProperty('--fill', `${v.currentTime / v.duration * 100}%`) }
-    $id('barTime').textContent = `${clock(Math.floor(v.currentTime))} / ${clock(v.duration || 0)}`
+    const said = `${clock(Math.floor(v.currentTime))} / ${clock(v.duration || 0)}`, bt = $id('barTime'); if (bt.textContent !== said) bt.textContent = said
     const head = $id('stripHead')
     const whole = v === player_ ? live.plan.shots.map(x => ({ id: x.id, start: x.start })) : st.showing === 'film' && st.film.cut ? st.film.cut.spans : null
     if (whole) {
@@ -491,8 +504,8 @@
     const el = $id('strip'), f = st.film
     el.hidden = !f.scenes.length
     const spans = f.fresh ? new Map(f.cut.spans.map(s => [s.id, s.end - s.start])) : null
-    const sig = JSON.stringify([f.scenes.map(s => [s.id, s.seconds, s.state, s.still || (s.take && s.take.still), s.card]), st.at, f.fresh, f.busy && f.busy.scene])
-    if (el.sig === sig) return
+    const sig = JSON.stringify([f.scenes.map(s => [s.id, s.seconds, s.state, s.still || (s.take && s.take.still), s.card]), f.fresh, f.busy && f.busy.scene])
+    if (el.sig === sig) return el.querySelectorAll('.block').forEach(b => { b.dataset.on = String(b.dataset.id === st.at) })
     el.sig = sig
     el.innerHTML = `<div class="strip-in">${f.scenes.map(s => { const n = spans ? spans.get(s.id) || s.seconds : s.seconds, pic = s.still || (s.take && s.take.still)
       return `<button class="block" draggable="true" data-id="${s.id}" data-on="${s.id === st.at}" data-state="${s.state}" data-busy="${!!(f.busy && f.busy.scene === s.id)}" style="flex-grow:${n};${pic ? `background-image:url('${url(pic)}')` : ''}" aria-label="${esc(s.title || s.say || 'Scene')}, ${Math.round(n)} seconds">${s.kind === 'card' ? `<i>${esc(s.card.headline)}</i>` : pic ? '' : `<i class="plain">${esc(s.title || s.show || s.say)}</i>`}<small>${launch(f) ? n.toFixed(1) : Math.round(n)}s</small></button>` }).join('')}<span id="stripHead" class="strip-head" hidden></span></div>`
@@ -667,7 +680,7 @@
     if (e.key === 'z' && e.metaKey) { e.preventDefault(); act(e.shiftKey ? 'redo' : 'undo') }
   })
   window.addEventListener('focus', () => { ipcRenderer.invoke('film-crew').then(c => { st.crew = c; paintCrewLine() }); if (st.id && view() === 'film') act('get').then(f => f && paint(f)) })
-  window.films = { open, refresh, state: st, onShow: v => { if (v === 'films') refresh(); if (v === 'film' && !st.id) return show('films'); window.side.onShow(v) } }
+  window.films = { open, refresh, state: st, onShow: v => { if (live.warming && !live.then) toStage({ wait: 700 }); if (v === 'films') refresh(); if (v === 'film' && !st.id) return show('films'); window.side.onShow(v) } }
 
   ipcRenderer.invoke('film-crew').then(c => { st.crew = c; paintHome(); refresh(); window.side.onShow(view()) })
 })()

@@ -54,7 +54,7 @@
   }
 
   var ico = function (name, cls) {
-    return '<svg class="' + (cls || 'icon-sm') + '"><use href="./assets/icons/sprite.svg#i-' + name + '"/></svg>'
+    return '<svg class="' + (cls || 'icon-sm') + '"><use href="#i-' + name + '"/></svg>'
   }
   var el = function (tag, cls, html) {
     var n = document.createElement(tag)

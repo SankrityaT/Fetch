@@ -576,6 +576,7 @@ async function openInEditor(src) {
   const mount = $('editorMount')
   mount.className = ''
   mount.innerHTML = EDITOR_HTML
+  keepStage()
   ed.shot = false; ed.view = 'styled'
 
   ed.src = src; ed.texts = []; ed.cues = []; ed.crop = null; ed.selText = null; ed.peaks = []
@@ -669,6 +670,7 @@ async function openShot(src) {
   const mount = $('editorMount')
   mount.className = ''
   mount.innerHTML = EDITOR_HTML
+  keepStage()
   ed.shot = true; ed.view = 'styled'
 
   ed.src = src; ed.texts = []; ed.cues = []; ed.crop = null; ed.selText = null; ed.peaks = []
@@ -1063,13 +1065,10 @@ function wireEditor() {
   $('edPlay').onclick = () => v.paused ? v.play() : v.pause()
   $('edBack').onclick = () => seek(Math.max(ed.in, v.currentTime - 5))
   $('edFwd').onclick = () => seek(Math.min(ed.out, v.currentTime + 5))
-  v.onplay = () => $('edPlay').innerHTML = ico('pause-fill', 'icon')
+  v.onplay = () => { $('edPlay').innerHTML = ico('pause-fill', 'icon'); followPlay(v) }
   v.onpause = () => $('edPlay').innerHTML = ico('play-fill', 'icon')
   v.ontimeupdate = () => {
-    ed.cur = v.currentTime
-    if (ed.cur > ed.out) { v.pause(); seek(ed.in) }
-    const inCut = ed.cuts.find(([a, b]) => ed.cur >= a && ed.cur < b - 0.05)
-    if (inCut) seek(inCut[1] + 0.02)          // playback jumps removed sections
+    keepToEdit(v)
     paintPlayhead(); paintTime(); highlightCue(); paintCaption(); syncCam(); highlightBeat()
   }
 
@@ -1734,12 +1733,44 @@ document.addEventListener('click', e => {
 })
 
 function paintTime() {
-  $('edTime').textContent = `${Fmt.clock(ed.cur)} / ${Fmt.clock(ed.dur)}`
+  const n = $('edTime'), t = `${Fmt.clock(ed.cur)} / ${Fmt.clock(ed.dur)}`
+  if (n.textContent !== t) n.textContent = t
 }
+// Moved, not laid out again: the lane's width is measured when it changes rather than on
+// every step, and the playhead is a transform
+const lane = { el: null, w: 0, ro: null }
 function paintPlayhead() {
-  const w = $('tlWrap').clientWidth
-  const x = ed.dur ? (ed.cur / ed.dur) * w : 0
-  $('playhead').style.left = Math.max(1, Math.min(w - 1, x)) + 'px'
+  const wrap = $('tlWrap')
+  if (lane.el !== wrap) {
+    if (lane.ro) lane.ro.disconnect()
+    lane.el = wrap; lane.w = wrap.clientWidth
+    lane.ro = new ResizeObserver(() => { if (lane.w !== wrap.clientWidth) { lane.w = wrap.clientWidth; if (wrap.isConnected) paintPlayhead() } })
+    lane.ro.observe(wrap)
+  }
+  const w = lane.w, x = ed.dur ? (ed.cur / ed.dur) * w : 0
+  $('playhead').style.transform = `translateX(${Math.max(1, Math.min(w - 1, x))}px)`
+}
+// Playback jumps what was cut and stops at the end of the trim
+function keepToEdit(v) {
+  ed.cur = v.currentTime
+  if (v.seeking) return
+  if (ed.cur > ed.out) { v.pause(); seek(ed.in); return }
+  const inCut = ed.cuts.find(([a, b]) => ed.cur >= a && ed.cur < b - 0.05)
+  if (inCut) seek(inCut[1] + 0.02)
+}
+// The playhead goes with the picture. `timeupdate` comes four times a second, so it used to
+// jump along the timeline, and a cut played up to a quarter of a second of what was removed.
+function followPlay(v) {
+  let last = 0
+  const step = now => {
+    if (!v.isConnected || v.paused) return
+    // sixty a second is as often as the picture itself changes, on any display
+    if (now - last < 15) return requestAnimationFrame(step)
+    last = now
+    keepToEdit(v); paintPlayhead(); paintTime()
+    requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
 }
 function renderCuts() {
   const wrap = $('tlWrap'); if (!wrap) return
@@ -3291,6 +3322,39 @@ async function doExport(pick) {
 // at the first frame is not black. The Crop tab shows the whole recording, so the
 // canvas steps aside there. Without WebGL2 the old CSS stage is left as it was.
 var stageGL = null          // { comp, spec, key, clock, ready } once made; false if WebGL2 is missing
+// One stage for the life of the window. Building it compiles every shader, and the first
+// frame it draws has the graphics driver compile them again for the card: together a
+// quarter of a second in which nothing on screen moved, on every take that was opened.
+// So the canvas goes with the editor from take to take, and it is made, and draws one
+// frame nobody sees, while the app is sitting idle after launch.
+function newStage(cv) {
+  const { Compositor } = require('./ui/compositor/gl')
+  stageGL = { canvas: cv, comp: new Compositor(2, 2, { canvas: cv }), spec: null, key: null, ready: false }
+  // only this canvas's own loss. A lost canvas stays on the CSS stage; the next take gets a
+  // fresh one and tries again.
+  cv.addEventListener('webglcontextlost', () => { cv._lost = true; if (stageGL && stageGL.canvas === cv) { stageGL = null; const f = $('stageFrame'); if (f && f.dataset.gl === 'on') { f.dataset.gl = 'off'; paintCam() } } })
+}
+function keepStage() {
+  if (!stageGL || stageGL.canvas._lost) return
+  const cv = stageGL.canvas, comp = stageGL.comp
+  cv.removeAttribute('style'); $('stageGL').replaceWith(cv)
+  comp.forget()
+  stageGL = { canvas: cv, comp, spec: null, key: null, ready: false }
+}
+function warmStage() {
+  if (stageGL !== null || ed.src) return
+  try {
+    const cv = document.createElement('canvas'); cv.className = 'stage-gl'; cv.id = 'stageGL'; cv.setAttribute('aria-hidden', 'true')
+    newStage(cv)
+    const Plan = require('./ui/compositor/plan'), comp = stageGL.comp, w = 320, h = 180
+    const pic = document.createElement('canvas'); pic.width = w; pic.height = h; pic.getContext('2d').fillRect(0, 0, w, h)
+    const spec = Plan.prepare({ look: LookLib.defaults(), start: 0, end: 1 }, { width: w, height: h, duration: 1, fps: 30 }, {})
+    comp.resize(w, h); comp.uploadImage('content', pic, w, h)
+    comp.render(spec, Plan.framePlan(spec, 0), { cropUV: [0, 0, 1, 1], cam: false, camUV: [0, 0, 1, 1], n: 0 }); comp.present()
+    comp.gl.flush()
+  } catch (e) { console.warn('the stage could not be warmed:', e && e.message) }
+}
+window.addEventListener('load', () => setTimeout(() => requestIdleCallback(warmStage, { timeout: 4000 }), 1200))
 // What the take's pixels say about the edit (ui/compositor/prepare.js: lifts fitted to
 // their element, steps on their card's corner, the Mac's pointer and its clean patches,
 // the cursor's rests, caption timings), asked of the main process once the edit settles
@@ -3413,14 +3477,8 @@ function paintStageGL({ fresh = false, upload = false, t = null } = {}) {
   }
   try {
     if (!stageGL || stageGL.canvas !== cv) {
-      // a fresh stage per take: the last one's context goes, or they pile up to the limit
-      if (stageGL && stageGL.comp) stageGL.comp.destroy()
-      const { Compositor } = require('./ui/compositor/gl')
-      stageGL = { canvas: cv, comp: new Compositor(2, 2, { canvas: cv }), spec: null, key: null, ready: false }
-      // only this canvas's own loss: destroying the last take's context fires one too,
-      // after the new stage is made. A lost canvas stays on the CSS stage; the next take
-      // gets a fresh canvas and tries again.
-      cv.addEventListener('webglcontextlost', () => { cv._lost = true; if (stageGL && stageGL.canvas === cv) { stageGL = null; off() } })
+      if (stageGL && stageGL.comp) stageGL.comp.destroy()      // or the contexts pile up to the limit
+      newStage(cv)
     }
     const spec = stageGLSpec(fresh)
     const comp = stageGL.comp

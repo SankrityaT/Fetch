@@ -71,10 +71,10 @@ WHAT s CAN DO. Times are seconds from the scene's own start. Every call takes a 
   s.from(q, props, o)   arrive from these to how it is laid out. s.set(q, props, at)
   s.words(q, { style, by, at, gap, dur })   a line arriving word by word: blur, rise, lift, ink, slam, pop, swing, cut (on the beat, no movement), wipe, grow, stamp, tumble, slide. by:'letters' for one word
   s.wordsOut(q, { style, at })   blur, rise, lift, fade, cut, drop
-  s.camera(where, o)    where is { to: q, fill: .7, dx, dy } to look at a thing filling that much of the frame, or { x, y, scale }, plus tiltX tiltY rotate, and from: { the same } for where it starts. Calls follow one another
+  s.camera(where, o)    where is { to: q, fill: .7, dx, dy } to look at a thing filling that much of the frame, or { x, y, scale }, plus tiltX tiltY rotate, and from: { the same } for where it starts. Calls follow one another. A move across half the frame takes about .8s and across the whole of it 1.2s; less than that is a blur nobody can follow, unless it is meant as one (ease 'whip', at most once in a film)
   s.focus(q, { at, dur, blur, dim, until })   rack focus: everything around q goes soft
   s.shine(q, { at, dur })   light passes over a surface.   s.float(q, { by })   a slow drift
-  s.cursor(q, { at, dur, dx, dy })  s.click(q, at)  s.ring(q, { at, colour, size })  s.cursorOut(at)
+  s.cursor(q, { at, dur, dx, dy })  s.click(q, at)  s.ring(q, { at, colour, size })  s.cursorOut(at)   The hand is a person's: one place at a time, .5 to .9s to get there, and a beat before it presses
   s.type(q, text, { at, cps })   type into a lifted field (its data-part) or any element
   s.count(q, { from, to, at, dur, format })   s.draw('path', o)   s.each(t => ...)  anything else, from t alone
   s.sound(name, at)   hit, whoosh, pop, tick (tuned to the chord, { pitch }), shine, riser. Clicks, keys and turns sound by themselves

@@ -123,6 +123,10 @@
 .stage-pic .ghost { opacity:.16; filter:saturate(.4); object-fit:cover; }
 .stage-live { position:absolute; left:0; top:0; border:0; transform-origin:0 0; background:none; max-width:none; }
 .stage-tap { position:absolute; inset:0; }
+/* not quite opaque, or what is under it is never drawn, which is the point of it */
+.stage-cover:not(.asked) .stage-say { opacity:0; }
+.stage-cover .stage-say { transition:opacity 160ms var(--ease-in); }
+.stage-cover { position:absolute; inset:0; z-index:2; background:var(--ink-1) center/cover; opacity:.995; transition:opacity 200ms var(--ease-in); }
 .stage-none { grid-area:1/1; color:var(--text-2); font-size:var(--t-13); z-index:1; }
 .stage-say { position:absolute; left:12px; bottom:12px; max-width:calc(100% - 24px); display:flex; align-items:center; gap:9px; height:30px; padding:0 13px 0 11px; border-radius:var(--r-pill); background:rgba(19,17,16,.9); font-size:var(--t-12); font-weight:500; }
 #stageLine { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

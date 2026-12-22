@@ -41,7 +41,7 @@
   }
 
   const ico = (name, cls) =>
-    `<svg class="${cls || 'icon-sm'}"><use href="./assets/icons/sprite.svg#i-${name}"/></svg>`
+    `<svg class="${cls || 'icon-sm'}"><use href="#i-${name}"/></svg>`
 
   const esc = t => String(t == null ? '' : t)
     .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -54,8 +54,10 @@
     return parts.length > 2 ? Fmt.ELL + '/' + parts.slice(-2).join('/') : str
   }
 
-  const fmtClock = at => new Date(at)
-    .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  // One formatter: toLocaleTimeString builds a new one for every row, which was most of the
+  // time it took to open this page
+  const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
+  const fmtClock = at => clock.format(new Date(at))
 
   // Day headings people actually use, rather than a date on every row.
   function dayLabel(at) {
@@ -97,9 +99,14 @@
         <p class="dim">Everything Fetch has done on this Mac. A row with no logo was you.</p>
       </div>`
 
+  let drawn = null
   function render(entries) {
     const mount = document.getElementById('activityMount')
     if (!mount) return
+    // the page as it was, when nothing has happened since: the newest row and how many
+    const sig = JSON.stringify([entries.length, entries[0], entries[entries.length - 1], new Date().toDateString()])
+    if (sig === drawn && mount.firstChild) return
+    drawn = sig
     mount.classList.add('act-mount')
 
     // Biscuit, one line and one action, centred in the space under the title (DESIGN,

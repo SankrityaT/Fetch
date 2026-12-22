@@ -185,7 +185,7 @@
 .tl-handle::after { content:''; width:14px; height:34px; border-radius:5px; background:var(--fur-1);
   box-shadow:0 2px 8px rgba(0,0,0,.5); }
 .tl-handle.in { transform:translateX(-7px); } .tl-handle.out { transform:translateX(-7px); }
-#playhead { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none;
+#playhead { position:absolute; top:0; bottom:0; left:0; will-change:transform; width:2px; background:#fff; pointer-events:none;
   box-shadow:0 0 8px rgba(255,255,255,.5); }
 /* over a cut's hatch, so a removed span still reads its times; under the handles */
 .tl-ticks { position:absolute; inset:0; pointer-events:none; z-index:4; }

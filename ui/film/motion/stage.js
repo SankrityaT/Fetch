@@ -32,8 +32,9 @@
     linear: x => x,
     arrive: bez(0.16, 1, 0.3, 1),       // lands on a long tail
     settle: bez(0.22, 0.8, 0.24, 1),
-    move: bez(0.7, 0, 0.2, 1),          // a camera, or a colour: eases both ways
-    glide: bez(0.45, 0, 0.15, 1),
+    move: bez(0.5, 0, 0.3, 1),          // a camera, or a colour: eases both ways
+    glide: bez(0.42, 0, 0.3, 1),
+    hand: x => x * x * x * (10 - 15 * x + 6 * x * x),   // how an arm really moves: never faster than it must
     leave: bez(0.6, 0, 0.9, 0.3),       // gone faster than it came
     whip: bez(0.86, 0, 0.1, 1),
     spring: spring(0.78), bounce: spring(0.52), snap: spring(0.92),
@@ -76,7 +77,9 @@
     let l = m.get(k); if (!l) m.set(k, l = { base: undefined, segs: [] })
     return l
   }
+  const leaving = g => { const v = (1 - g.ease(0.98)) / 0.02; return v > 0.4 ? v / (g.t1 - g.t0) : 0 }
   function settle(shot) {
+    operate(shot)
     for (const [el, m] of shot.tracks) {
       shot.own.set(el, el.style ? { transform: getComputedStyle(el).transform, filter: getComputedStyle(el).filter } : null)
       for (const [k, l] of m) {
@@ -87,6 +90,8 @@
           if (g.to === undefined) g.to = l.base
           // px said as a number for a property that has a unit
           for (const w of ['from', 'to']) if (typeof g[w] === 'number' && typeof l.base === 'string' && /px$/.test(l.base)) g[w] += 'px'
+          // still going when its scene is over: it goes on through the turn, and does not stop dead in view
+          if (k in MOVE && typeof g.from === 'number' && typeof g.to === 'number' && g.t1 > g.t0 && g.t1 >= shot.dur - 0.03) g.on = leaving(g)
         })
       }
     }
@@ -95,7 +100,7 @@
     let g = null
     for (let i = last; i >= 0; i--) if (l.segs[i].t0 <= t + 1e-9) { g = l.segs[i]; break }
     if (!g) { const f = l.segs[0]; return f && f.hold ? f.from : l.base }
-    if (g.t1 <= g.t0 || t >= g.t1) return g.to
+    if (g.t1 <= g.t0 || t >= g.t1) return g.on && t > g.t1 ? mix(g.from, g.to, 1 + g.on * (t - g.t1)) : g.to
     return between(g.from, g.to, g.ease((t - g.t0) / (g.t1 - g.t0)))
   }
   function pose(shot, t) {
@@ -116,16 +121,54 @@
   // ── the camera ───────────────────────────────────────────────────────────
   // Where it looks and how close. Closeness runs on a log scale and the pan follows it, so
   // a move that does both goes to its subject in a straight line, as a lens would.
-  function lens(shot, t) {
+  const STILL = () => ({ x: W / 2, y: H / 2, s: 1, r: 0, rx: 0, ry: 0 })
+  function aimed(shot, t, last = shot.lens.length - 1) {
     const l = shot.lens
-    let c = l.length && l[0].t0 > t ? l[0].from : { x: W / 2, y: H / 2, s: 1, r: 0, rx: 0, ry: 0 }
-    for (const g of l) { if (g.t0 > t) break
-      const p = g.t1 > g.t0 ? g.ease(clamp((t - g.t0) / (g.t1 - g.t0))) : 1
-      const a = g.from, b = g.to, s = Math.exp(mix(Math.log(a.s), Math.log(b.s), p))
-      const q = Math.abs(a.s - b.s) < 1e-3 ? p : (1 / a.s - 1 / s) / (1 / a.s - 1 / b.s)
-      c = { x: mix(a.x, b.x, q), y: mix(a.y, b.y, q), s, r: mix(a.r, b.r, p), rx: mix(a.rx, b.rx, p), ry: mix(a.ry, b.ry, p) } }
-    return c
+    let i = -1; while (i < last && l[i + 1].t0 <= t + 1e-9) i++
+    if (i < 0) return l.length ? l[0].from : STILL()
+    const g = l[i], a = g.from, b = g.to
+    let p = g.t1 > g.t0 ? g.ease(clamp((t - g.t0) / (g.t1 - g.t0))) : 1
+    if (g.on && t > g.t1) p = 1 + g.on * (t - g.t1)
+    const s = Math.exp(mix(Math.log(a.s), Math.log(b.s), p)), q = Math.abs(a.s - b.s) < 1e-3 ? p : (1 / a.s - 1 / s) / (1 / a.s - 1 / b.s)
+    return { x: mix(a.x, b.x, q), y: mix(a.y, b.y, q), s, r: mix(a.r, b.r, p), rx: mix(a.rx, b.rx, p), ry: mix(a.ry, b.ry, p) }
   }
+  // A camera has weight. Where it is said to look is averaged over a moment either side, so a
+  // drift that turns into a move, or a move cut short by the next one, is one path and not
+  // two with a jerk between. A scene opens exactly where it was told to.
+  const TAPS = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map(x => [x, 0.5 + 0.5 * Math.cos(Math.PI * x * 0.9)])
+  function lens(shot, t) {
+    // a move given its own start, later in a scene, is a cut and stays one
+    let lo = 0, hi = Infinity; shot.lens.forEach((g, i) => { if (i && g.set) { if (g.t0 <= t + 1e-9) lo = g.t0; else hi = Math.min(hi, g.t0) } })
+    const h = Math.min(shot.weight ?? 0.13, Math.max(0, t - lo), hi - t - 1e-6); if (shot.lens.length < 2 || h < 0.004) return aimed(shot, t)
+    const c = { x: 0, y: 0, s: 0, r: 0, rx: 0, ry: 0 }; let n = 0
+    for (const [x, w] of TAPS) { const o = aimed(shot, t + x * h); n += w; for (const k in c) c[k] += w * (k === 's' ? Math.log(o.s) : o[k]) }
+    for (const k in c) c[k] /= n
+    c.s = Math.exp(c.s); return c
+  }
+  // How far the picture goes between two aims, in pixels of the frame
+  const swing = (a, b) => { const z = Math.max(a.s, b.s); return Math.hypot((a.x - b.x) * z, (a.y - b.y) * z) + Math.abs(Math.log(a.s / b.s)) * W * 0.5 + (Math.abs(a.r - b.r) + Math.abs(a.rx - b.rx) + Math.abs(a.ry - b.ry)) * W * 0.006 }
+  // What was asked of the camera and the hand, made into something a person could operate:
+  // a move gets the time its distance needs. Only a whip is let off, since that is its point.
+  const REACH = 2500, ARM = 2300
+  function operate(shot) {
+    const l = shot.lens, k = Math.max(W, H) / 1920
+    l.sort((a, b) => a.t0 - b.t0)
+    l.forEach((g, i) => {
+      if (i && !g.set) g.from = aimed(shot, g.t0, i - 1)
+      const need = swing(g.from, g.to) / (REACH * k) * (g.free ? 1 : 0), d = g.t1 - g.t0
+      if (d > 0.05 && need > d) g.t1 = g.t0 + Math.min(need, d * 1.8)
+      if (g.t1 >= shot.dur - 0.03) g.on = leaving(g)
+    })
+    if (l.some(g => g.whip)) shot.weight = 0.05
+    // the hand arrives when it was told to, so it sets off sooner
+    const h = shot.hand; h.sort((a, b) => a.t0 - b.t0)
+    h.forEach((g, i) => { const from = i ? spot(h[i - 1]) : null, to = spot(g), far = Math.hypot(to.x - (from ? from.x : W * 0.86), to.y - (from ? from.y : H + 60)) / k
+      const need = 0.24 + far / ARM, first = i ? h[i - 1].t1 + 0.04 : 0
+      if (g.t1 - g.t0 < need) g.t0 = Math.min(g.t0, Math.max(first, g.t1 - need))
+      // no room to come all the way: it is already on its way when we first see it
+      if (!i) g.near = clamp((g.t1 - g.t0 - 0.24) * ARM / Math.max(1, far), 0.12, 1) })
+  }
+  const spot = g => { if (g.pt) return { x: g.pt[0] * W, y: g.pt[1] * H }; if (!g.el) return { x: W / 2, y: H }; const r = g.el.getBoundingClientRect(); return { x: r.x + r.width / 2 + g.dx, y: r.y + r.height / 2 + g.dy } }
   // an element's place in its shot's own space, before anything has moved it
   function place(shot, el) {
     let r = el.getBoundingClientRect(); const o = shot.world.getBoundingClientRect(), k = o.width / W || 1
@@ -225,9 +268,9 @@
           if (q.to) { const el = one(q.to); if (el) { const b = place(shot, el), f = q.fill || 0.62; c.s = q.scale || Math.min(f * W / b.w, f * H / b.h); c.x = b.x + b.w / 2 + (q.dx || 0) / c.s; c.y = b.y + b.h / 2 + (q.dy || 0) / c.s } } else { if (q.scale) c.s = q.scale; if (q.x != null) c.x = q.x; if (q.y != null) c.y = q.y }
           if (q.rotate != null) c.r = q.rotate; if (q.tiltX != null) c.rx = q.tiltX; if (q.tiltY != null) c.ry = q.tiltY; return c }
         const to = aim(p), from = p.from ? aim(p.from) : prev
-        shot.lens.push({ t0, t1: t0 + (o.dur ?? 0.8), from, to, ease: ease(o.ease || 'move') }); return s },
+        shot.lens.push({ t0, t1: t0 + (o.dur ?? 0.8), from, to, set: !!p.from, whip: o.ease === 'whip', free: o.ease !== 'whip', ease: ease(o.ease || 'move') }); return s },
       /** A hand: s.cursor('#button', {at, dur}), then s.click('#button', at). */
-      cursor: (q, o = {}) => { shot.hand.push({ t0: o.at || 0, t1: (o.at || 0) + (o.dur ?? 0.7), el: typeof q === 'string' ? one(q) : null, pt: Array.isArray(q) ? q : null, ease: ease(o.ease || 'glide'), dx: o.dx || 0, dy: o.dy || 0 }); return s },
+      cursor: (q, o = {}) => { shot.hand.push({ t0: o.at || 0, t1: (o.at || 0) + (o.dur ?? 0.7), el: typeof q === 'string' ? one(q) : null, pt: Array.isArray(q) ? q : null, ease: ease(o.ease && o.ease !== 'glide' ? o.ease : 'hand'), dx: o.dx || 0, dy: o.dy || 0 }); return s },
       cursorOut: (t = 0, dur = 0.2) => { shot.handOut = [t, dur]; return s },
       click: (q, t = 0, o = {}) => { const el = q ? one(q) : null; if (el) { lay(el, 'press', t - 0.07, 0.09, undefined, 1, 'settle'); lay(el, 'press', t + 0.05, 0.45, undefined, 0, 'spring') } shot.clicks.push(t); if (o.sound !== false) cues.push({ t: T + t, name: 'click', gain: o.gain ?? 1 }); return s },
       /** A light passing over something's surface. */
@@ -416,9 +459,10 @@
   }
 
   function seek(t) {
-    // a film can be shot on twelves: everything holds still between one drawing and the next
-    if (film.step && film.step < FPS) t = Math.floor(t * film.step + 1e-6) / film.step
     t = Math.max(0, Math.min(film.seconds - 1e-4, t))
+    // A film can be drawn on twelves: what is drawn holds between one drawing and the next.
+    // The camera, the hand and the way from scene to scene do not, or it only looks broken.
+    const held = l => (film.step && film.step < FPS ? Math.floor(l * film.step + 1e-6) / film.step : l)
     let i = shots.length - 1; while (i > 0 && shots[i].start > t + 1e-9) i--
     const b = shots[i], a = i && t < b.start + b.enter.dur ? shots[i - 1] : null
     $('cover').style.display = 'none'; $('flare').style.display = 'none'
@@ -430,9 +474,10 @@
       Object.assign(s.groundWrap.style, { transform: 'none', filter: 'none', clipPath: 'none' }); Object.assign(s.worldWrap.style, { clipPath: 'none', transform: 'none', opacity: '1', filter: 'none' }); Object.assign(s.over.style, { transform: 'none', opacity: '1', filter: 'none' }); s.groundWrap.style.opacity = '1'
       for (const n of s.el.querySelectorAll('[data-carry]')) { n.style.visibility = ''; if (n.__touched) { n.style.transform = n.__css || ''; n.style.opacity = n.__op || '' } if (n.__ghost) n.__ghost.style.display = 'none' }
       const l = t - s.start
-      if (s.paint) s.paint(l)
-      pose(s, l)
-      for (const f of s.fx) { try { f(l) } catch (e) { if (!s.broke) { s.broke = true; notes.push({ shot: s.id, level: 'error', say: `A function in its js stopped: ${e.message}` }) } } }
+      const d = held(l)
+      if (s.paint) s.paint(d)
+      pose(s, d)
+      for (const f of s.fx) { try { f(d) } catch (e) { if (!s.broke) { s.broke = true; notes.push({ shot: s.id, level: 'error', say: `A function in its js stopped: ${e.message}` }) } } }
       const c = lens(s, l); s.scaleNow = c.s
       s.world.style.transform = `translate(${W / 2}px,${H / 2}px) ${s.deep ? `perspective(${s.deep}px) ` : ''}scale(${c.s}) rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotate(${c.r}deg) translate(${-c.x}px,${-c.y}px)`
     }
@@ -443,9 +488,8 @@
   function hand(s, t) {
     const c = $('cursor'), l = t - s.start, h = s.hand
     if (!h.length || l < h[0].t0 - 0.001 || (s.handOut && l > s.handOut[0] + s.handOut[1])) { c.style.display = 'none'; return }
-    const where = g => { if (g.pt) return { x: g.pt[0] * W, y: g.pt[1] * H }; if (!g.el) return { x: W / 2, y: H }; const r = g.el.getBoundingClientRect(); return { x: r.x + r.width / 2 + g.dx, y: r.y + r.height / 2 + g.dy } }
     let i = h.length - 1; while (i > 0 && h[i].t0 > l) i--
-    const to = where(h[i]), from = i ? where(h[i - 1]) : { x: W * 0.86, y: H + 60 }, p = h[i].ease(clamp((l - h[i].t0) / Math.max(0.01, h[i].t1 - h[i].t0)))
+    const to = spot(h[i]), near = h[0].near ?? 1, from = i ? spot(h[i - 1]) : { x: mix(to.x, W * 0.86, near), y: mix(to.y, H + 60, near) }, p = h[i].ease(clamp((l - h[i].t0) / Math.max(0.01, h[i].t1 - h[i].t0)))
     // a wrist, so the way there bows a little
     const bow = Math.sin(Math.PI * p) * Math.hypot(to.x - from.x, to.y - from.y) * 0.07, n = Math.atan2(to.y - from.y, to.x - from.x) + Math.PI / 2
     let k = 1; for (const q of s.clicks) { const d = l - q; if (d > -0.09 && d < 0.3) k = d < 0 ? mix(1, 0.8, (d + 0.09) / 0.09) : mix(0.8, 1, EASE.spring(d / 0.3)) }
@@ -495,7 +539,9 @@
       // a stretch where nothing at all happens
       let quiet = 0, worst = 0
       for (let t = 0; t < s.dur; t += 0.2) { quiet = travel(s.start + t, 0.1) < 0.4 && !s.fx.length ? quiet + 0.2 : 0; worst = Math.max(worst, quiet) }
-      if (worst > 2.4 && !s.held && next) said.set('q' + s.id, { shot: s.id, say: `Nothing moves for ${worst.toFixed(1)}s.` })
+      let fast = 0, when = 0; for (let t = 1 / FPS; t < s.dur; t += 1 / FPS) { if (s.lens.some((g, i) => i && g.set && Math.abs(g.t0 - t) < 1.5 / FPS)) continue; const v = swing(lens(s, t - 1 / FPS), lens(s, t)); if (v > fast) { fast = v; when = t } }
+      if (fast > Math.max(W, H) * 0.032 && !s.lens.some(g => g.whip)) said.set('v' + s.id, { shot: s.id, say: `The camera crosses the frame too fast to follow at ${when.toFixed(1)}s. Give that move longer, or go less far.` })
+      if ((worst > 2.4 || (!next && worst > 1.3)) && !s.held) said.set('q' + s.id, { shot: s.id, say: next ? `Nothing moves for ${worst.toFixed(1)}s.` : `The film stops moving ${worst.toFixed(1)}s before it ends. Let something carry on slowly under the last line.` })
     }
     seek(0)
     return [...said.values()]
@@ -505,13 +551,33 @@
 // Shown live inside the studio: the page there says what to play and hears where it is up
 // to. It sits in a frame with an origin of its own, so nothing a shot does reaches the app.
 if (window.parent !== window) (() => {
-  let t = 0, on = false, last = 0, n = 0, len = 0
+  let t = 0, on = false, last = 0, n = 0, len = 0, plan = null, warming = false, quiet = 0, hurry = false, quit = false
+  // An effect is compiled by the graphics driver the first time it is drawn, which froze the
+  // picture for half a second in the middle of the first showing. So before that showing,
+  // while the page has a still over the frame, every scene is drawn at its joins and in its
+  // middle, and then the film is put back where it was. It gives way to whoever is using the
+  // page, and only stops being polite about it when they have asked to see the film.
+  const warm = async ids => {
+    if (warming || on || !plan) return
+    warming = true; quit = false; const done = []
+    const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))), rest = ms => new Promise(r => setTimeout(r, ms))
+    const beat = async () => { await frame(); if (!hurry) await rest(24); while (!hurry && !quit && performance.now() < quiet) await rest(60) }
+    for (const s of plan.shots) { if (!ids.includes(s.id)) continue
+      if (quit) break
+      const join = s.turn || 0.4
+      for (const x of [0.02, join * 0.2, join * 0.4, join * 0.6, join * 0.8, join + 0.15, s.dur * 0.4, s.dur * 0.7, s.dur - 0.1]) { window.stage.seek(Math.min(len - 0.01, s.start + Math.max(0, x)), ++n % 60000); await beat(); if (quit) break }
+      if (!quit) done.push(s.id) }
+    warming = hurry = false; window.stage.seek(t, ++n % 60000); await frame(); tell({ warm: done })
+  }
   const tell = m => window.parent.postMessage({ stage: true, ...m }, '*')
   const frame = now => { if (!on) return; t += Math.min(0.1, (now - last) / 1000); last = now; if (t >= len) { t = len - 0.001; on = false } window.stage.seek(t, ++n % 60000); tell({ t, on }); if (on) requestAnimationFrame(frame) }
   window.addEventListener('message', async e => {
     const m = e.data || {}; if (e.source !== window.parent) return
-    if (m.film) { on = false; try { const p = await window.stage.load(m.film); len = p.seconds; t = Math.min(m.t || 0, len - 0.01); window.stage.seek(t, 1); tell({ loaded: m.key, plan: { seconds: p.seconds, shots: p.shots }, t, on }) } catch (x) { tell({ failed: x.message }) } }
-    if (m.seek != null && len) { t = Math.max(0, Math.min(len - 0.001, m.seek)); window.stage.seek(t, ++n % 60000); tell({ t, on }) }
+    if (m.film) { on = false; try { const p = await window.stage.load(m.film); plan = p; len = p.seconds; t = Math.min(m.t || 0, len - 0.01); window.stage.seek(t, 1); tell({ loaded: m.key, plan: { seconds: p.seconds, shots: p.shots }, t, on }) } catch (x) { tell({ failed: x.message }) } }
+    if (m.warm) { hurry = !!m.hurry; return warm(m.warm) }
+    if (m.hurry) hurry = true
+    if (m.wait) quiet = performance.now() + m.wait
+    if (m.seek != null && len) { t = Math.max(0, Math.min(len - 0.001, m.seek)); quit = warming && !hurry; if (!warming) window.stage.seek(t, ++n % 60000); tell({ t, on }) }
     if (m.play && len) { if (t >= len - 0.05) t = 0; if (!on) { on = true; last = performance.now(); requestAnimationFrame(frame) } }
     if (m.pause) { on = false; tell({ t, on }) }
   })

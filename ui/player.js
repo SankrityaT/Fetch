@@ -21,27 +21,27 @@ function openPlayer(clip) {
         <span class="pl-name">${name.replace(/</g, '&lt;')}</span>
         <div style="flex:1"></div>
         <button class="btn btn-ghost btn-icon btn-sm" data-act="edit" data-tip="Edit">
-          <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-scissors"/></svg></button>
+          <svg class="icon-sm"><use href="#i-scissors"/></svg></button>
         <button class="btn btn-ghost btn-icon btn-sm" data-act="reveal" data-tip="Show in Finder">
-          <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-folder-open"/></svg></button>
+          <svg class="icon-sm"><use href="#i-folder-open"/></svg></button>
         <button class="btn btn-ghost btn-icon btn-sm" data-close data-tip="Close">
-          <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-x"/></svg></button>
+          <svg class="icon-sm"><use href="#i-x"/></svg></button>
       </div>
 
       <div class="pl-stage"><video id="plVideo" preload="auto"></video>
         <button class="pl-tapzone" data-act="toggle" aria-label="Play or pause"></button>
-        <div class="pl-big" id="plBig"><svg class="icon-lg"><use href="./assets/icons/sprite.svg#i-play-fill"/></svg></div>
+        <div class="pl-big" id="plBig"><svg class="icon-lg"><use href="#i-play-fill"/></svg></div>
       </div>
 
       <div class="pl-bar">
         <button class="pl-btn" data-act="toggle" id="plToggle">
-          <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-play-fill"/></svg></button>
+          <svg class="icon-sm"><use href="#i-play-fill"/></svg></button>
         <span class="pl-time mono" id="plTime">0:00</span>
         <div class="pl-track" id="plTrack"><div class="pl-buf"></div><div class="pl-fill" id="plFill"></div>
           <div class="pl-knob" id="plKnob"></div></div>
         <span class="pl-time mono dimmer" id="plDur">0:00</span>
         <button class="pl-btn" data-act="mute" id="plMute">
-          <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-speaker-high"/></svg></button>
+          <svg class="icon-sm"><use href="#i-speaker-high"/></svg></button>
       </div>
     </div>`
   document.body.appendChild(scrim)
@@ -64,7 +64,7 @@ function openPlayer(clip) {
   v.addEventListener('loadedmetadata', settle)
   if (v.readyState >= 1) settle()
 
-  const icon = n => `<svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-${n}"/></svg>`
+  const icon = n => `<svg class="icon-sm"><use href="#i-${n}"/></svg>`
   const paint = () => {
     const p = v.duration ? (v.currentTime / v.duration) * 100 : 0
     $$('#plFill').style.width = p + '%'

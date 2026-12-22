@@ -10,7 +10,7 @@
   const { pathToFileURL } = require('url')
   const root = document.documentElement, side = document.getElementById('side'), $id = i => document.getElementById(i)
   const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-  const icon = n => `<svg aria-hidden="true"><use href="./assets/icons/sprite.svg#i-${n}"/></svg>`
+  const icon = n => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`
   const clock = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
   const kept = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} } }
 
@@ -114,12 +114,12 @@
   function fold(on, how) {
     const now = root.dataset.side === 'folded'
     if (now === on) return
-    const page = $id('stage'), from = page.getBoundingClientRect().left
+    const slide = how !== 'still' && !matchMedia('(prefers-reduced-motion: reduce)').matches, page = $id('stage'), from = slide && page.getBoundingClientRect().left
     root.dataset.side = on ? 'folded' : 'open'
     side.querySelectorAll('[data-say]').forEach(n => { on ? n.setAttribute('data-tip', n.dataset.say) : n.removeAttribute('data-tip') })
     $id('sideFold').setAttribute('data-tip', on ? 'Show the names' : 'Fold the sidebar')
     hide()
-    if (how !== 'still' && !matchMedia('(prefers-reduced-motion: reduce)').matches) page.animate([{ transform: `translateX(${from - page.getBoundingClientRect().left}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' })
+    if (slide) page.animate([{ transform: `translateX(${from - page.getBoundingClientRect().left}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' })
   }
   const toggle = () => { const on = root.dataset.side !== 'folded'; want[where()] = on; if (where() === 'rest') kept.set('side-folded', on ? '1' : '0'); fold(on) }
   $id('sideFold').onclick = toggle

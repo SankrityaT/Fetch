@@ -165,7 +165,7 @@
   const Fmt = window.Fmt || require('./ui/fmt')
 
   const MARK = { claude: 'claude', codex: 'codex' }
-  const ico = (n, c) => `<svg class="${c || 'icon-sm'}"><use href="./assets/icons/sprite.svg#i-${n}"/></svg>`
+  const ico = (n, c) => `<svg class="${c || 'icon-sm'}"><use href="#i-${n}"/></svg>`
   const esc = t => String(t == null ? '' : t)
     .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 

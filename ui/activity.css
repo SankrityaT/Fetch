@@ -16,7 +16,7 @@
 }
 .act-day:first-child { padding-top:0; }
 
-.act-row {
+.act-row { content-visibility:auto; contain-intrinsic-size:auto 44px;
   display:grid; grid-template-columns:60px 30px minmax(0,1fr) auto auto 20px;
   align-items:center; gap:var(--s-3);
   padding:var(--s-3) 0; border-top:1px solid var(--ink-2);
