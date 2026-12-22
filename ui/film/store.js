@@ -150,7 +150,7 @@ const canUndo = id => { const u = undo.get(id); return { undo: !!(u && u.past.le
 function copy(id) {
   const x = entry(id), name = `${x.film.name.replace(/ copy( \d+)?$/, '')} copy`, to = freeDir(name)
   fs.cpSync(x.dir, to, { recursive: true, mode: fs.constants.COPYFILE_FICLONE })
-  const y = { dir: x.dir, film: { ...JSON.parse(JSON.stringify(x.film)), id: Doc.blank({ now: Date.now() }).id, name: name + path.basename(to).slice(safeName(name).length), created: Date.now(), updated: Date.now(), rev: 1 } }
+  const y = { dir: x.dir, film: { ...JSON.parse(JSON.stringify(x.film)), id: Doc.blank({ now: Date.now() }).id, copyOf: x.film.copyOf || x.film.shapeOf || x.film.id, name: name + path.basename(to).slice(safeName(name).length), created: Date.now(), updated: Date.now(), rev: 1 } }
   carried(y, x.dir, to); live.set(y.film.id, y); save(y.film.id); tell(y.film, 'copied')
   return y.film.id
 }

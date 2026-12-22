@@ -27,7 +27,8 @@ ok('two meant to share a look may, and one that loses it is told', () => {
   const a = quiet('q'), b = quiet('r', { brief: { like: 'q' } }); assert.deepEqual(D.judge(b, [a]).notes, []); assert.deepEqual(D.judge(a, [b]).notes, [])
   assert.match(D.judge(usual('u', { brief: { like: 'q' } }), [a]).notes[0].say, /keep the look/)
 })
-ok('the same film in another shape is not a copy', () => { const a = quiet('q'), b = quiet('r', { shapeOf: 'q' }); assert.deepEqual(D.judge(b, [a]).notes, []); assert.ok(D.judge(quiet('z'), [a]).notes.length) })
+ok('the same film in another shape is not a copy', () => { const a = quiet('q'), b = quiet('r', { shapeOf: 'q' }); assert.deepEqual(D.judge(b, [a]).notes, []); assert.ok(D.judge(quiet('z'), [a]).notes.length)
+  const c = quiet('c', { copyOf: 'q' }); assert.deepEqual(D.judge(quiet('t', { shapeOf: 'c', copyOf: 'q' }), [a, b, c]).notes, []) })
 ok('how it is shot draws it again, and its band only writes the music again', () => {
   const f = quiet('q'), key = x => x.scenes.map(s => Doc.motionKey(s, x)).join(), a = Doc.set(f, { direction: { craft: { frames: 12 } } }).film, b = Doc.set(f, { direction: { score: { kit: 'chip', harmony: 'chip' } } }).film
   assert.notEqual(key(a), key(f)); assert.equal(key(b), key(f)); assert.notEqual(Doc.cutKey(b), Doc.cutKey(f))

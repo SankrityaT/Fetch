@@ -121,7 +121,9 @@ const HABIT = { opening: 'line', ending: 'both', story: ['line', 'line', 'line',
 const TOO = 0.58, KEPT = 0.5
 const list = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`)
 // The same film in another shape, or two meant to share a look, are allowed to be alike.
-const kin = (a, b) => { const x = a.brief || {}, y = b.brief || {}; return x.like === b.id || y.like === a.id || (!!x.like && x.like === y.like) || (!!(a.shapeOf || b.shapeOf) && (a.shapeOf || a.id) === (b.shapeOf || b.id)) }
+// A film, its copies and its other shapes are one film
+const root = f => f.copyOf || f.shapeOf || f.id
+const kin = (a, b) => { const x = a.brief || {}, y = b.brief || {}; return x.like === b.id || y.like === a.id || (!!x.like && x.like === y.like) || root(a) === root(b) }
 /**
  * What there is to say about it. `others` are the person's films: one it was asked to
  * look like has to, and every other one, and the habit, it must not.
