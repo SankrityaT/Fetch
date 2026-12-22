@@ -45,10 +45,11 @@ goes to whichever of those you use. Recording and editing by hand need neither.
 - **Export** to MP4, WebM, GIF, and audio-only formats
 
 Unless you ask an agent for help, your recordings, transcripts and exports never leave
-your machine: there is no account, no cloud processing and nothing to sign into. The app talks to the network
-for exactly two things, both switchable off in Settings: checking for updates, and a
-once-a-day ping that counts the install (a random id, the app version, the macOS
-version, and nothing else).
+your machine: there is no account, no cloud processing and nothing to sign into. By itself the
+app talks to the network for exactly two things, both switchable off in Settings: checking for
+updates, and a once-a-day ping that counts the install (a random id, the app version, the macOS
+version, and nothing else). Beyond that it goes only where you send it: the address of a
+product you film, a photo backdrop you look for, and ElevenLabs if you connect your own account.
 
 ## Layout
 
@@ -58,6 +59,9 @@ version, and nothing else).
 | `processor.js` | The ffmpeg engine. Every export, transcode, probe and analysis |
 | `ui/` | Renderer. `app.js` (shell, record, library), `editor.js` (the editor), plus self-installing modules |
 | `ui/film/` | Films: the script, the hidden set, the director, the motion stage and the score |
+| `ui/bussin/` | The message box, menus, search and toasts, built. `tools/bussin/` is their source, needed only to change them |
+| `mcp/` | The tools an outside agent drives Fetch with |
+| `docs/VISION.md` | What a film is, and the rules every one is held to |
 | `CamBubble.swift` | The native camera bubble. Chromium cannot open the camera on some Macs, so this is AVFoundation |
 | `WindowList.swift` | Window enumeration via ScreenCaptureKit, which sees windows `desktopCapturer` misses |
 | `assets/` | Mascot art, motion clips, icon sprite, fonts |

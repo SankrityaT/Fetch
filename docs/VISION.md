@@ -114,6 +114,9 @@ tested, and each scene's take is an ordinary Fetch take that opens in the full e
 | Set | `ui/film/set.js` | A hidden browser that performs a scene's steps and films itself |
 | Voice | `ui/film/voice.js` | Your voice, a Mac voice, or your own ElevenLabs account |
 | Cut | `ui/film/cut.js` | Scene to picture through the compositor, cached per scene, then joined |
+| Direction | `ui/film/motion/direction.js` | How alike two films are, and the error when it is too much |
+| Stage | `ui/film/motion/stage.js` | Draws launch films and demos from the product's own pieces, and says what can't be read or is cut off |
+| Score | `ui/film/motion/` | Music and sounds written for the film, on this Mac |
 | Crew | `ui/film/crew.js` | The agent turns, on the person's own Claude Code or Codex |
 | Studio | `ui/film/studio.js` | The surface |
 

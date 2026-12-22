@@ -56,6 +56,35 @@ Two structural wins, both real:
    `Tap`. An agent can be told "zoom into the bit where I pick the family label" and find
    it. That cannot be copied without an audio pipeline.
 
+## New since 2.0: films (December 2026)
+
+This is now the first page of the app ("What are we making today?") and should lead the site.
+**Not released yet: publish these claims with the version that has them, not before.**
+
+> Say what people should see. Biscuit directs it, films it and cuts it.
+
+- **From an idea to an MP4, in one place.** The person says what to show and where the product
+  is. Their own Claude Code or Codex opens it, looks, and writes the film scene by scene. They
+  read it like a page, change any of it by hand or by asking, and export.
+- **Launch films and product demos.** A launch is moving type, camera and music around pieces
+  lifted off the real product. A demo teaches the product one feature at a time, in chapters
+  that can each be filmed again, taken out or saved as a clip.
+- **The real product, never a drawing of it.** Buttons, cards, pictures and typefaces come off
+  the running product, and lines are checked against what was filmed.
+- **No two films alike.** The look is worked out from the product and the brief, shown in plain
+  words, and measured against the person's other films. Too alike is an error.
+- **Change a word and only that scene is made again.** Wide, square and tall from one film.
+- **Music is written on the Mac,** and the voice can be yours, the Mac's own, or none.
+- **It says what looks wrong before you export**: words cut off, words too small for a phone,
+  a line that may not be true. One press has it put right.
+
+Anything on the web, localhost included, Fetch films by itself in a browser of its own that
+nobody sees. For any other app, the person records and Fetch puts the line and the steps in
+front of them. Say it that way: see "Do not claim".
+
+What the agent looks at goes to whichever of Claude or Codex they use. Say so where films are
+described; the privacy section's "nothing leaves your Mac" is about recording and editing.
+
 ## Shipped in 2.0
 
 Group these into three or four sections. Do not render them as a grid of identical
@@ -223,17 +252,13 @@ thing nobody else has.
 
 These are **not** built. Putting them on the page would be false.
 
-- **Fetch does not drive apps or browsers.** It records. Playwright drives browsers,
-  a computer-use agent drives native apps, `simctl` drives the Simulator. Say
-  "composes with", never "controls your apps".
-- **Driving apps.** Fetch records and captures. It composes with the tools that drive
-  (a browser driver, a computer-use agent, the Simulator's own command line). Say
-  "composes with", never "controls your apps".
+- **Driving your apps or your browser.** For a film, Fetch works a web page in a hidden
+  browser of its own, and only the site the film is of. It does not touch the person's
+  browser or any native app. For those it composes with the tools that drive (a browser
+  driver, a computer-use agent, the Simulator's own command line). Say "composes with",
+  never "controls your apps".
 - **Injecting taps into a simulator.** Fetch draws the tap and records the result. It
   does not send the touch. Do not imply otherwise.
-- Understanding your codebase or reading your source. Not built.
-- Cross-platform. macOS only (13 or later for native capture).
-- "AI-generated" anything. The agent is the person's own, not Fetch's.
 - (**Screenshots, multi-device shots, arrows, the loupe, lift, redaction, spotlight,
   numbered steps, device frames and styled backdrops are all built** as of 20 September
   and are fine to claim. Two earlier versions of this brief said they were not, and the
