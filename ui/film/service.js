@@ -139,7 +139,9 @@ function picture(id) {
   }, 1200))
 }
 Store.onChange((f, why) => { if (f.kind === 'launch' && !['pictured', 'gathered parts', 'cut'].includes(why)) picture(f.id) })
-const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o).then(r => { const j = likely(f); return { ...r, notes: [...j.notes, ...r.notes], near: j.near.slice(0, 3) } }) }
+// The length is the person's choice, so a film that has wandered from it says so first
+const offLength = f => { const n = Doc.totalSeconds(f), want = f.brief.seconds; return !want || Math.abs(n - want) <= Math.max(2, want * 0.12) ? [] : [{ level: 'error', say: `This runs ${Math.round(n)} seconds and the person asked for ${want}. ${n > want ? 'Take scenes out until what is left has the room it needs' : 'Give what is there more room, or tell more of it'}.` }] }
+const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o).then(r => { const j = likely(f); return { ...r, notes: [...offLength(f), ...j.notes, ...r.notes], near: j.near.slice(0, 3) } }) }
 const refreshPictures = id => { if (!waiting.has(id) && unpictured(Store.get(id))) picture(id) }
 // Held against the person's other launch films, newest first, and against the usual one
 const others = id => Store.list().filter(x => x.kind === 'launch' && x.id !== id && x.scenes).slice(0, 14).map(x => { try { return Store.get(x.id) } catch { return null } }).filter(Boolean)

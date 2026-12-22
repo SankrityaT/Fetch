@@ -326,6 +326,9 @@ function stateOf(scene, film) {
 }
 
 /** How long a scene will run: what it has to say, or what it has to show. */
+/** Whether somebody's words ask for another length. Null, when a film was never talked about here, leaves it open. */
+const asksLength = t => t == null || /\b\d+\s*-?\s*(s|secs?|seconds?|mins?|minutes?)\b|\b(shorter|longer|shorten|lengthen|length|too (long|short)|(half|twice|double) (as long|the length)|cut it down|trim it)\b/i.test(t)
+
 function secondsOf(scene, film) {
   if (scene.kind === 'motion') return Math.round((scene.motion ? scene.motion.beats : 4) * 60 / ((film && film.bpm) || 118) * 60) / 60
   const spoken = scene.voice && scene.voice.seconds ? scene.voice.seconds : speakTime(scene.say)
@@ -368,4 +371,4 @@ const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kin
 const cutKey = f => f.kind === 'launch' ? hash([f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
 module.exports = { V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, move, set,
-  cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }
+  cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, asksLength, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

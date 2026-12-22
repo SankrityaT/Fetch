@@ -62,6 +62,7 @@ THE MOTION
 - Every line stays readable for .35s plus .22s for each word once it has landed.
 - Contrast: something quick beside something still. In a still film one small thing moves and matters. s.hold() says a stillness is meant. The last frame is alive too: something goes on, slowly, until the end.
 - Cut on beats, or against them on purpose. Seconds in a scene are its beats times 60 over bpm.
+- meant_seconds is the length the person chose. Plan the beats to it before you compose, and come within a tenth of it: fewer scenes with room in them, never the same scenes hurried. A story that does not fit is two stories.
 - The way in to each scene:  enter: { kind, from: a selector in the scene BEFORE, dur, dir, colour }
   cut. flash: a cut with a flare of colour. dissolve. blur. push and wipe (dir). stack: the next is laid on top (dir). flip: a leaf turns (dir). blinds (dir). tiles: square by square. iris: a circle from from. become: the from element opens until it is this scene. dive: a zoom in through from. through: past the letters of from. pull: a zoom out. carry: elements with the same data-carry in both scenes travel between them. flare: a sweep of light.
   own: this film's own way in. In the arriving scene's js: s.arrive((p, was, now) => { now.frame.style.clipPath = ... }), p from 0 to 1, each side with .frame .world .ground.

@@ -625,7 +625,7 @@
         <div class="set-row"><span>Captions</span>${set('captions', [[true, 'On'], [false, 'Off']], f.captions)}</div>
         <div class="set-row"><span>Shape</span>${set('aspect', Object.entries(SHAPES).map(([k, [w]]) => [k, w]), f.aspect)}</div>`}
         <div class="set-row"><span>Aim for</span>${set('seconds', LENGTHS[f.kind].map(n => [n, `${n}s`]), f.brief.seconds)}</div>
-        <div class="set-row acts"><button class="btn btn-sm btn-ghost" data-go="signIn" ${f.product.url ? '' : 'disabled'}>Sign in on the set</button><button class="btn btn-sm btn-ghost" data-go="copy" ${launch(f) ? 'hidden' : ''}>Copy the script</button><span class="grow"></span><button class="btn btn-sm btn-ghost" data-go="trash">Move to Trash</button></div>`
+        <div class="set-row acts"><button class="btn btn-sm btn-ghost" data-go="signIn" ${f.product.url ? '' : 'disabled'}>Sign in on the set</button><button class="btn btn-sm btn-ghost" data-go="copy" ${launch(f) ? 'hidden' : ''}>Copy the script</button>${launch(f) && f.scenes.length ? `<button class="btn btn-sm btn-ghost" data-go="relift" data-tip="Bring in the product's parts as they are today">Take the parts again</button>` : ''}<span class="grow"></span><button class="btn btn-sm btn-ghost" data-go="trash">Move to Trash</button></div>`
       $id('setUrl').onchange = e => act('set', { product: { url: e.target.value } })
       if ($id('setVoice')) $id('setVoice').onchange = e => { const i = e.target.value.indexOf(':'); act('set', { voice: { kind: e.target.value.slice(0, i), id: e.target.value.slice(i + 1) || null } }) }
     }
@@ -638,6 +638,7 @@
       if (k) { const x = b.dataset.v; b.blur(); await act('set', { [k]: k === 'seconds' || k === 'bpm' ? +x : k === 'captions' ? x === 'true' : k === 'music' ? x || null : x }) }
       if (g) closePop()
       if (g === 'signIn') signIn()
+      if (g === 'relift') act('relift')
       if (g === 'copy') { await act('copyScript'); say('The script is on the clipboard.', 'ok') }
       if (g === 'trash') { const id = st.id; if (await act('trash') !== undefined) { st.id = null; st.film = null; show('films'); refresh(); say('Moved to the Trash. You can put it back from there.') } void id }
     }

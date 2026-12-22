@@ -13,6 +13,7 @@ const Store = require('./store')
 const Set_ = require('./set')
 const Service = require('./service')
 const Direction = require('./motion/direction')
+const Crew = require('./crew')
 const proc = require('../../processor')
 
 const yes = new Set()               // hosts the person said yes to, until Fetch quits
@@ -78,8 +79,12 @@ module.exports = ({ askPerson, prefs }) => {
       let problems = []
       const drop = Array.isArray(args.remove) ? args.remove : []
       delete args.ask            // the person's own words are theirs to write, and mayOpen trusts them
+      // How long it runs is theirs too, once they have chosen: it moves when they ask for that
+      const keep = args.film && args.seconds != null && +args.seconds !== f.brief.seconds && !Doc.asksLength(Crew.said(f.id))
+      if (keep) delete args.seconds
       f = Store.change(f.id, x => {
         const r = Doc.set(x, args); problems = r.problems
+        if (keep) problems.push(`the person chose ${f.brief.seconds} seconds, and that stays until they ask for another length: fit the film to it`)
         let y = r.film
         for (const id of drop) y = Doc.remove(y, id)
         if (Array.isArray(args.order)) { const at = new Map(args.order.map((id, i) => [id, i])); y = { ...y, scenes: y.scenes.slice().sort((a, b) => (at.has(a.id) ? at.get(a.id) : 99) - (at.has(b.id) ? at.get(b.id) : 99)) } }

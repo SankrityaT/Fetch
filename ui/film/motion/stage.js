@@ -554,6 +554,8 @@
     const bits = all.filter(n => /^(IMG|svg|CANVAS)$/.test(n.tagName) || (!n.children.length && n.textContent.trim()) || n.matches('[data-field]'))
     const cards = all.filter(n => { const c = getComputedStyle(n); return Math.max(...['borderBottomLeftRadius', 'borderTopLeftRadius'].map(k => parseFloat(c[k]) || 0)) > 0 && solidity(c.backgroundColor) > 0.8 })
     const named = n => { const p = n.closest('[data-part]'), t = (n.textContent || '').trim(); return t ? t.replace(/\s+/g, ' ') : (p ? p.dataset.part : 'a picture').replace(/-\d+$/, '') }
+    // flush with an edge and square on that side: made to grow out of it, a drawer or a notch, not a card that slipped
+    const welded = (n, side) => { const c = getComputedStyle(n), at = { top: ['TopLeft', 'TopRight'], bottom: ['BottomLeft', 'BottomRight'], left: ['TopLeft', 'BottomLeft'], right: ['TopRight', 'BottomRight'] }; return at[side].every(k => (parseFloat(c[`border${k}Radius`]) || 0) < 1) }
     const shown = n => { let o = 1; for (let e = n; e && e !== s.el; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none') return false; o *= +c.opacity } return o > 0.5 }
     for (let t = s.enter.dur + 0.1; t < s.dur - 0.05; t += 0.2) {
       if (swing(lens(s, t), lens(s, Math.min(s.dur, t + 0.1))) > W * 0.018) continue
@@ -565,6 +567,7 @@
         const side = b < a ? (r.top < 0 ? 'top' : 'bottom') : r.left < 0 ? 'left' : 'right', k = named(n); const m = cut.get(k) || { n: 0, side, t }; m.n++; cut.set(k, m) }
       for (const n of cards) { const r = n.getBoundingClientRect(); if (r.width < W * 0.2 || r.height < H * 0.12 || !shown(n)) continue
         const sides = { top: r.top, bottom: H - r.bottom, left: r.left, right: W - r.right }, near = Object.keys(sides).filter(k => sides[k] < edge); if (near.length !== 1) continue
+        if (Math.abs(sides[near[0]]) < 2 && welded(n, near[0])) continue
         const over = -sides[near[0]] / (/top|bottom/.test(near[0]) ? r.height : r.width); if (over > 0.12) continue
         const k = named(n), m = flat.get(k) || { n: 0, side: near[0], t }; m.n++; flat.set(k, m) }
     }

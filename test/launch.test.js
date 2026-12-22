@@ -34,6 +34,10 @@ ok('a part brings the typefaces it is set in and no others', () => {
   const got = Lift.facesFor([face('Inter', 400, 'U+0000-00FF'), face('Inter', 400, 'U+0400-04FF'), face('Inter', 700, 'U+0000-00FF'), face('Lobster', 400)], ['Inter, sans-serif|600|normal'], [72, 105])
   assert.equal(got.length, 1); assert.equal(got[0].weight, '700')
 })
+ok('only the person moves the length they chose', () => {
+  for (const t of ['make it 60 seconds', 'Can it be shorter?', 'too long', 'a 15s one', null]) assert.ok(Doc.asksLength(t), String(t))
+  for (const t of ['A launch film for Marlow. Show the real product.', 'The second scene feels slow', 'the login screen is wrong']) assert.ok(!Doc.asksLength(t), t)
+})
 ok('a drawing written into a stylesheet is lifted whole, addresses inside it and all', () => {
   const page = { window: {} }; require('vm').runInNewContext(Lift.source, page)
   const at = page.window.__fetchAddresses, seen = [], to = u => { seen.push(u); return `<${u}>` }
