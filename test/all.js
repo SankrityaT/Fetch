@@ -20,7 +20,7 @@ const SUITES = [
   // nothing, and a second of it up front says whether a wrong number anywhere else is
   // this module or the call site. unsplash is next to it because it is the same shape:
   // pure, no network (its client is injected), and no Keychain of the person's touched.
-  'fmt', 'unsplash', 'dev-profile',
+  'fmt', 'unsplash', 'dev-profile', 'launch',
   'simulator', 'policy', 'simctl', 'fetchdoc', 'shot-doc', 'look', 'levels', 'timeline',
   'plan', 'fit', 'director', 'review', 'memory', 'guidelines', 'trackedit', 'focus', 'beats', 'naming',
   'zoom', 'overlays', 'zoomview', 'motion', 'stage-pick', 'targets', 'guard', 'guard-breaches', 'project-folder', 'lasso', 'pointer',

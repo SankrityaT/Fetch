@@ -1,0 +1,42 @@
+// A launch film's document, the parts lifted for it, and what it is made from. No Electron.
+const assert = require('assert')
+const Doc = require('../ui/film/doc')
+const Lift = require('../ui/film/motion/lift')
+let n = 0; const ok = (name, fn) => { fn(); n++; console.log('ok', name) }
+
+const shot = (o = {}) => ({ kind: 'motion', title: 'Ask', beats: 4, words: { line: 'Decide it *once*' }, html: '<div class="l">{{line}}</div>', css: '.l{font-size:200px}', js: "s.words('.l')", ground: { kind: 'silk', colours: ['#101010', '#808080'] }, ...o })
+const film = (...list) => { const r = Doc.write(Doc.blank({ kind: 'launch' }), list, { replace: true }); assert.deepEqual(r.problems, []); return r.film }
+
+ok('a film from before there were two kinds is a walkthrough, and keeps its scenes', () => {
+  const old = JSON.parse(JSON.stringify(Doc.write(Doc.blank({ name: 'Old' }), [{ title: 'One', say: 'Hello there', steps: [{ do: 'open' }] }]).film)); for (const k of ['kind', 'bpm', 'mood', 'pieces']) delete old[k]; delete old.scenes[0].motion; delete old.scenes[0].drawn
+  const f = Doc.normalize(old); assert.equal(f.kind, 'walk'); assert.equal(f.scenes[0].say, 'Hello there'); assert.equal(Doc.stateOf(f.scenes[0], f), 'written'); assert.equal(Doc.nextStep(f).do, 'shoot')
+})
+ok('code keeps its line breaks and words lose theirs', () => {
+  const f = film(shot({ js: 'a()\nb()', words: { line: 'two\n  lines' } })); assert.equal(f.scenes[0].motion.js, 'a()\nb()'); assert.equal(f.scenes[0].motion.words.line, 'two lines')
+})
+ok('a changed word keeps everything else about the scene', () => {
+  const f = film(shot()), g = Doc.write(f, [{ id: 'S1', words: { line: 'Done' } }]).film; assert.equal(g.scenes[0].motion.words.line, 'Done'); assert.equal(g.scenes[0].motion.html, f.scenes[0].motion.html); assert.equal(g.scenes[0].motion.beats, 4)
+})
+ok('a slot with no words, a ground that is not one and markup that runs are all said', () => {
+  const p = Doc.write(Doc.blank({ kind: 'launch' }), [shot({ html: '{{gone}}<script>x</script>', ground: { kind: 'fire', colours: ['red'] } })]).problems.join(' ')
+  assert.match(p, /gone/); assert.match(p, /ground\.kind/); assert.match(p, /only markup/)
+})
+ok('a ground cannot fetch anything', () => { const r = Doc.write(Doc.blank({ kind: 'launch' }), [shot({ ground: 'url(http://a.example/x.png)' })]); assert.equal(r.film.scenes[0].motion.ground, null) })
+ok('length is beats at the film\'s tempo, on whole frames', () => { const f = { ...film(shot({ beats: 7 })), bpm: 118 }, s = Doc.secondsOf(f.scenes[0], f); assert.ok(Math.abs(s * 60 - Math.round(s * 60)) < 1e-6); assert.ok(Math.abs(s - 7 * 60 / 118) < 0.01) })
+ok('changing a scene draws it again, and the next one only when they meet', () => {
+  const f = film(shot(), shot({ enter: { kind: 'become', from: '.l' } }), shot({ enter: 'cut' })), was = f.scenes.map(s => Doc.motionKey(s, f)), g = Doc.write(f, [{ id: 'S1', words: { line: 'New' } }]).film, now = g.scenes.map(s => Doc.motionKey(s, g))
+  assert.notEqual(now[0], was[0]); assert.notEqual(now[1], was[1]); assert.equal(now[2], was[2])
+})
+ok('music alone changes the film and draws nothing again', () => { const f = film(shot()), g = Doc.set(f, { mood: 'epic' }).film; assert.equal(Doc.motionKey(g.scenes[0], g), Doc.motionKey(f.scenes[0], f)); assert.notEqual(Doc.cutKey(g), Doc.cutKey(f)) })
+ok('the next thing for a launch film', () => { const b = Doc.blank({ kind: 'launch' }); assert.equal(Doc.nextStep(b).do, 'write'); const f = film(shot()); assert.equal(Doc.nextStep(f).do, 'cut'); f.cut = { key: Doc.cutKey(f) }; assert.equal(Doc.nextStep(f).do, 'export') })
+ok('a part brings the typefaces it is set in and no others', () => {
+  const face = (f, w, r) => ({ css: `@font-face { font-family: "${f}"; font-weight: ${w}; ${r ? `unicode-range: ${r};` : ''} src: url(a.woff2) }`, base: 'http://a.example/' })
+  const got = Lift.facesFor([face('Inter', 400, 'U+0000-00FF'), face('Inter', 400, 'U+0400-04FF'), face('Inter', 700, 'U+0000-00FF'), face('Lobster', 400)], ['Inter, sans-serif|600|normal'], [72, 105])
+  assert.equal(got.length, 1); assert.equal(got[0].weight, '700')
+})
+;(async () => {
+  const raw = { html: '<img src="fetch-lift:0:"><i style="background:url(\'fetch-lift:1:\')"></i>', urls: ['http://a.example/a.png', 'http://a.example/gone.png'], faces: [], sheets: [], fams: [], chars: [], parts: [] }
+  const it = await Lift.whole(raw, async u => { if (/gone/.test(u)) throw new Error('404'); return { body: Buffer.from('x'), type: 'image/png' } })
+  ok('a lifted part points at nothing outside itself', () => { assert.ok(!/fetch-lift|http/.test(it.html)); assert.match(it.html, /data:image\/png;base64,eA==/) })
+  console.log(`\n${n} launch film checks passed`)
+})().catch(e => { console.error(e); process.exit(1) })

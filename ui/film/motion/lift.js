@@ -150,7 +150,7 @@ function facesFor(faces, fams, chars) {
 const MIME = { woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif' }
 
 /** Make a lifted part whole: nothing in it points anywhere outside itself. */
-async function whole(raw, get, resize = b => b) {
+async function whole(raw, get, resize = (b, t) => [b, t]) {
   const data = async u => { try { const { body, type } = await get(u); const ext = (/\.(\w+)(?:[?#]|$)/.exec(u) || [])[1]; const [b, t] = resize(body, (type || '').split(';')[0] || MIME[(ext || '').toLowerCase()] || 'application/octet-stream'); return `data:${t};base64,${b.toString('base64')}` } catch { return 'data:,' } }
   let html = raw.html
   const got = await Promise.all(raw.urls.map(u => data(u)))
