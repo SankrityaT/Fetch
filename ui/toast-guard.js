@@ -8,7 +8,7 @@
 //   3. Background chatter is dropped entirely, it is not news.
 ;(() => {
   const MAX = 3
-  const QUIET = /^(thumbnail|waveform|filmstrip|soundline)\b/i
+  const QUIET = /^(thumbnail|waveform|filmstrip|soundline|join)\b/i
 
   const install = () => {
     if (typeof window.toast !== 'function' || window.toast.__guarded) return false

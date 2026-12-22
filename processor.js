@@ -598,6 +598,40 @@ function findTranscriber() {
   throw new Error('Transcribe.app is missing from this build')
 }
 
+/**
+ * Cuts, checked by listening to them. A recogniser's idea of where a word starts is not good
+ * enough to join on, and no measure of loudness always is. So each join is made a couple of
+ * dozen ways, a few hundredths of a second apart, and heard back on this Mac: the one kept is
+ * the one that says the words that were meant to be left, and nothing else.
+ *   joins: [{ cut: [a, b], from, to, words: [...] }]   what surrounds it, and what it should say
+ */
+async function hearJoins(srcArg, opts = {}, onProgress, jobId) {
+  const { src, meta, done } = await ensureSeekable(srcArg, jobId), Words = require('./ui/words')
+  const own = path.join(os.tmpdir(), `qr-join-${process.pid}-${Math.random().toString(36).slice(2, 8)}`), R = 16000, GAP = 0.9
+  try {
+    if (!meta.hasAudio) return { cuts: (opts.joins || []).map(j => ({ cut: j.cut, heard: false })) }
+    const parts = [], tries = []; let at = 0
+    const put = b => { parts.push(b); at += b.length / 2 / R }
+    for (const [n, j] of (opts.joins || []).entries()) {
+      const pcm = await new Promise((resolve, reject) => { const got = [], p = spawn(FFMPEG, ['-v', 'quiet', '-i', src, ...alignArgs(meta), '-ss', String(j.from), '-to', String(j.to), '-vn', '-ac', '1', '-ar', String(R), '-f', 's16le', '-']); register(jobId, p); p.stdout.on('data', d => got.push(d)); p.on('error', e => { unregister(jobId, p); reject(e) }); p.on('close', () => { unregister(jobId, p); resolve(Buffer.concat(got)) }) })
+      const total = pcm.length >> 1, sample = s => Math.max(0, Math.min(total, Math.round((s - j.from) * R)))
+      for (const o of Words.tries(j.cut)) { const a = sample(o.cut[0]), b = sample(o.cut[1]); if (b <= a) continue
+        const one = Buffer.concat([pcm.subarray(0, a * 2), pcm.subarray(b * 2)]), F = Math.round(JOIN_XF * R)
+        for (let i = 0; i < F; i++) for (const [k, g] of [[a - 1 - i, i / F], [a + i, i / F]]) if (k >= 0 && k * 2 + 1 < one.length) one.writeInt16LE(Math.round(one.readInt16LE(k * 2) * g), k * 2)
+        put(Buffer.alloc(Math.round(GAP * R) * 2)); tries.push({ n, ...o, a: at, b: at + one.length / 2 / R }); put(one) }
+    }
+    put(Buffer.alloc(R * 2))
+    const body = Buffer.concat(parts), head = Buffer.alloc(44)
+    head.write('RIFF', 0); head.writeUInt32LE(36 + body.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(R, 24); head.writeUInt32LE(R * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(body.length, 40)
+    fs.writeFileSync(own + '.wav', Buffer.concat([head, body]))
+    await run(findTranscriber(), ['transcribe', own + '.wav', '--output-json', own + '.json', '--language', opts.locale || 'en'], null, jobId)
+    const words = JSON.parse(fs.readFileSync(own + '.json', 'utf8')).wordTimings || []
+    // a word after a silence is given a time inside the silence, so half of each belongs to what follows it
+    for (const t of tries) t.said = words.filter(w => w.startTime >= t.a - GAP * 0.55 && w.startTime < t.b + GAP * 0.45).map(w => w.word).join(' ')
+    return { cuts: opts.joins.map((j, n) => Words.heard(tries.filter(t => t.n === n), j.words, j.cut)) }
+  } finally { for (const x of ['.wav', '.json']) try { fs.unlinkSync(own + x) } catch {} done() }
+}
+
 async function transcribe(srcArg, opts, onProgress, jobId) {
   const bin = findTranscriber()
   // Checked up front: otherwise ffmpeg's own "Output file does not contain any
@@ -606,8 +640,10 @@ async function transcribe(srcArg, opts, onProgress, jobId) {
   const tmeta = await probeMeta(srcArg)
   if (!tmeta.hasAudio) throw new Error('This take has no audio, so there is nothing to transcribe.')
   const locale = (opts && opts.locale) || 'en'
-  const wav = path.join(os.tmpdir(), `qr-${Date.now()}.wav`)
-  const jsonPath = path.join(os.tmpdir(), `qr-tr-${Date.now()}.json`)
+  // two started in the same instant must not write over each other
+  const own = `${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
+  const wav = path.join(os.tmpdir(), `qr-${own}.wav`)
+  const jsonPath = path.join(os.tmpdir(), `qr-tr-${own}.json`)
   // `head` transcribes only the opening seconds, for a quick path that needs a take's
   // first words (naming it) rather than all of them
   const head = opts && opts.quick && +opts.head > 0 ? ['-t', String(+opts.head)] : []
@@ -3720,7 +3756,7 @@ module.exports = {
   frameAt, findOnScreen, boxSamples, previewFrame, frameGutter, audioGraph,
   backdropList, userBackdropDir, musicList, filmstrip,
   toMp4, convert, removeSilence, enhanceAudio, trim, transcribe, burnCaptions, toGif,
-  thumbnail, waveform, soundline, findPrivate, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
+  thumbnail, waveform, soundline, hearJoins, findPrivate, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
   probeMeta, probeAudioEnd, readCues, writeCues, cancel, runningJobs, formatList, FFMPEG, flattenAudio, alignArgs,
   sidecarOut, sidecarIn, migrateSidecars,
   setTakesRoot, takeDir, deliverablePath, exportDest, renameTake, readNameNote, writeNameNote, takeName,

@@ -30,6 +30,12 @@ ok('cuts join up, and words come back', () => {
   assert.deepEqual(W.back([[1, 3]], [1.5, 2]), [[1, 1.5], [2, 3]]); assert.deepEqual(W.back([[1, 3]], [0, 4]), [])
   const all = W.add([], W.span(ws, 1, 3)); assert.deepEqual(W.run(ws, 2, all), [1, 3]); assert.ok(!ws.some(w => W.out(w, W.back(all, W.span(ws, 1, 3)))))
 })
+ok('a cut is tried a few ways and the one that says what was meant is kept', () => {
+  const j = W.join(ws, 1, 1), t = W.tries(j.cut); assert.deepEqual(j.words, ['So', 'I', 'think', 'this', 'this', 'is']); assert.deepEqual(t[0].cut, j.cut); assert.ok(t.length > 20 && t.every(x => x.cut[1] > x.cut[0]))
+  assert.deepEqual(W.join(ws, 1, 1, null, W.add([], W.span(ws, 4, 4))).words, ['So', 'I', 'think'])
+  const say = x => ({ ...x, said: x.cut[0] > j.cut[0] ? 'So um I think this this is' : x.cut[1] > j.cut[1] ? 'So think this this is' : 'so, I think this this is' }), r = W.heard(t.map(say), j.words, j.cut)
+  assert.ok(r.clean && r.cut[0] <= j.cut[0] && r.cut[1] <= j.cut[1]); assert.equal(W.heard(t.map(x => ({ ...x, said: 'nothing like it' })), j.words, j.cut).clean, false); assert.deepEqual(W.heard([], [], [1, 2]).cut, [1, 2])
+})
 ok('ums and stumbles are found, and words said twice on purpose are not', () => {
   assert.deepEqual(W.slips(ws), [[1, 1], [4, 4]]); assert.deepEqual(W.slips(ws, W.add([], W.span(ws, 1, 1))), [[4, 4]])
   const t = s => W.slips(W.list({ words: s.split(' ').map((w, i) => ({ w, t: i * 0.3 })) })).length

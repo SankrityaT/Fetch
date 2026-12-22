@@ -54,6 +54,29 @@ function span(ws, i, j, line = null) {
   return [r3(Math.max(0, a)), r3(Math.max(a + 0.02, b))]
 }
 
+// ── heard back (processor.hearJoins) ─────────────────────────────────────────
+/** What to listen to for a cut of words i to j: a few words each side of it, up to any other cut. */
+function join(ws, i, j, line = null, cuts = [], side = 5) {
+  let a = i, b = j; while (a > 0 && i - a < side && !out(ws[a - 1], cuts)) a--; while (b < ws.length - 1 && b - j < side && !out(ws[b + 1], cuts)) b++
+  const cut = span(ws, i, j, line)
+  return { cut, from: r3(Math.max(0, (edge(ws, a, line) || 0) - 0.03)), to: r3(b + 1 < ws.length ? edge(ws, b + 1, line) : ws[b].b + 0.2), words: ws.filter((_, k) => k >= a && k <= b && (k < i || k > j)).map(w => w.w) }
+}
+const STEPS = [-0.09, -0.06, -0.03, 0, 0.03, 0.06]
+/** The same cut with either side moved a little, the likeliest first. */
+const tries = ([a, b]) => STEPS.flatMap(x => STEPS.map(y => ({ cut: [r3(Math.max(0, a + x)), r3(b + y)], off: Math.abs(x) + Math.abs(y) }))).filter(t => t.cut[1] - t.cut[0] > 0.03).sort((p, q) => p.off - q.off)
+const spoken = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, ' ').split(/\s+/).filter(Boolean)
+/** How many words differ between what was said and what was meant. */
+function apart(a, b) { let row = b.map((_, i) => i + 1); row.unshift(0); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next } return row[b.length] }
+/** Of the ways a join was made, the one that says what it should: the middle of those that all do. */
+function heard(list, words, cut) {
+  if (!list.length) return { cut, heard: false }
+  const want = spoken(words.join(' ')), all = list.map(t => ({ ...t, miss: apart(spoken(t.said), want) })), least = Math.min(...all.map(t => t.miss)), good = all.filter(t => t.miss === least)
+  // one that only just works is next to ones that do not, so the best is the one with the most company
+  const near = t => good.filter(o => Math.abs(o.cut[0] - t.cut[0]) < 0.035 && Math.abs(o.cut[1] - t.cut[1]) < 0.035).length
+  const best = good.map(t => ({ t, v: near(t) - t.off * 12 })).sort((p, q) => q.v - p.v)[0].t
+  return { cut: best.cut, heard: true, clean: least === 0, said: best.said }
+}
+
 /** Cuts with one more taken out, in order and never overlapping. */
 function add(cuts, [a, b]) {
   const out = []
@@ -82,4 +105,4 @@ function slips(ws, cuts = []) {
   return got
 }
 
-module.exports = { list, span, add, back, out, run, slips, edge, FILLER }
+module.exports = { list, span, add, back, out, run, slips, edge, join, tries, heard, FILLER }

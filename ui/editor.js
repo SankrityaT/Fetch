@@ -1829,7 +1829,7 @@ function renderCuts() {
 const Words = require('./ui/words')
 const said = { src: null, ws: [], line: null, asked: null, on: -1, writing: false }
 function readSaid() {
-  if (said.src !== ed.src) Object.assign(said, { src: ed.src, line: null, asked: null })
+  if (said.src !== ed.src) Object.assign(said, { src: ed.src, line: null, asked: null, rough: null, hearing: false })
   let doc = null; try { doc = JSON.parse(fs.readFileSync(sidecarIn(ed.src, '.words.json'), 'utf8')) } catch {}
   said.ws = Words.list(doc); said.on = -1; drawSaid()
 }
@@ -1853,7 +1853,7 @@ function paintSaid() {
   const slips = some ? Words.slips(said.ws, cuts).length : 0, b = $('saidSlips')
   b.hidden = !slips; b.textContent = `Take out ${slips} stumble${slips === 1 ? '' : 's'}`
   const cut = $('saidCut'); cut.disabled = !!some && !saidPicked(); cut.textContent = some ? 'Take out' : said.writing ? 'Listening' : 'Write it out'; if (said.writing) cut.disabled = true
-  $('saidHint').textContent = some ? 'Select words and press Delete. Press a struck out word to put it back.' : 'Write out what was said on this Mac, then cut the video by deleting words.'
+  $('saidHint').textContent = some && said.hearing ? 'Listening to the join.' : some && said.rough ? said.rough : some ? 'Select words and press Delete. Press a struck out word to put it back.' : 'Write out what was said on this Mac, then cut the video by deleting words.'
 }
 // The words the selection touches, first and last, or nothing
 function saidPicked() {
@@ -1866,10 +1866,28 @@ function saidPicked() {
 }
 function takeOutSaid(runs) {
   if (!runs.length) return
-  let cuts = ed.cuts; for (const [i, j] of runs) cuts = Words.add(cuts, Words.span(said.ws, i, j, said.line))
+  const before = ed.cuts; let cuts = before; for (const [i, j] of runs) cuts = Words.add(cuts, Words.span(said.ws, i, j, said.line))
   // nothing left is not an edit
   if (cuts.some(([a, b]) => a <= ed.in + 0.05 && b >= ed.out - 0.05)) return toast('That would take out the whole recording', 'bad')
   ed.cuts = cuts; getSelection().removeAllRanges(); paintTrim(); paintCaption()
+  hearSaid(runs, before)
+}
+// The cut is on screen at once. Then it is listened to, and moved by the few hundredths of a
+// second that leave the words beside it whole. If nothing does, the person is told which.
+async function hearSaid(runs, before) {
+  const src = ed.src, now = () => JSON.stringify(ed.cuts), mine = now()
+  said.rough = null; said.hearing = true; paintSaid()
+  const r = await runJob({ op: 'joins', src, opts: { joins: runs.map(([i, j]) => Words.join(said.ws, i, j, said.line, ed.cuts)) } }, 'Join')
+  if (said.src !== src) return
+  said.hearing = false
+  if (!r || !r.cuts || now() !== mine) return paintSaid()     // changed again since: that change stands
+  let cuts = before; for (const c of r.cuts) cuts = Words.add(cuts, c.cut)
+  const was = JSON.stringify(liveDoc().get()), h = edHistory
+  ed.cuts = cuts; const rough = r.cuts.findIndex(c => c.heard && !c.clean)
+  if (rough >= 0) { const [i, j] = runs[rough], a = said.ws[i - 1], b = said.ws[j + 1]; said.rough = `The join ${a && b ? `between \u201c${a.w}\u201d and \u201c${b.w}\u201d` : 'there'} may sound clipped. Play it, or take out a word more.` }
+  paintTrim(); paintCaption()
+  // one press is one step back, not two
+  if (h.stack[h.i] === was) { const j = JSON.stringify(liveDoc().get()); h.stack[h.i] = docSaveLast = j; ipcRenderer.invoke(docWrite(), src, JSON.parse(j)).catch(() => {}) }
 }
 function followSaid() {
   const box = $('saidText'); if (!box || box.hidden || said.src !== ed.src) return
@@ -1900,7 +1918,7 @@ function wireSaid() {
   box.onclick = e => { const n = e.target.closest('.said-w'); if (!n || saidPicked()) return
     const i = +n.dataset.i; if (!Words.out(said.ws[i], ed.cuts)) return seek(said.ws[i].a)
     const [a, b] = Words.run(said.ws, i, ed.cuts), hole = ed.cuts.find(c => Words.out(said.ws[i], [c]))
-    ed.cuts = Words.back(ed.cuts, hole || Words.span(said.ws, a, b, said.line)); paintTrim(); paintCaption() }
+    said.rough = null; ed.cuts = Words.back(ed.cuts, hole || Words.span(said.ws, a, b, said.line)); paintTrim(); paintCaption() }
   box.onkeydown = e => { if (e.key !== 'Delete' && e.key !== 'Backspace') return
     e.preventDefault(); e.stopPropagation(); const p = saidPicked(); if (p) takeOutSaid([p]) }
   document.addEventListener('selectionchange', () => { const b = $('saidCut'); if (b && said.ws.length) b.disabled = !saidPicked() })

@@ -2287,7 +2287,7 @@ const JOB_TITLES = {
 }
 // Thumbnails, waveforms and filmstrips are how the UI draws itself rather than things
 // anyone did, and logging them would bury everything that matters.
-const JOB_QUIET = new Set(['thumb', 'waveform', 'filmstrip', 'soundline'])
+const JOB_QUIET = new Set(['thumb', 'waveform', 'filmstrip', 'soundline', 'joins'])
 
 // Which renderer drew an export, for its Activity row: the compositor with its speed, or
 // the classic ffmpeg renderer and what sent it there
@@ -2341,6 +2341,7 @@ ipcMain.handle('edit-job', async (e, payload) => {
         case 'gif':        result = await proc.toGif(payload.src, o, onP, id); break
         case 'thumb':      result = await proc.thumbnail(payload.src, payload.atSec, onP, id); break
         case 'waveform':   result = await proc.waveform(payload.src, o, onP, id); break
+      case 'joins':      result = await proc.hearJoins(payload.src, o, onP, id); break
       case 'soundline':  result = await proc.soundline(payload.src, o, onP, id); break
       case 'private':    result = await proc.findPrivate(payload.src, o, onP, id); break
       case 'filmstrip':  result = await proc.filmstrip(payload.src, o, onP, id); break
