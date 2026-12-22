@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marlow</title><meta name="description" content="Plan a week of dinners and get one shopping list.">
+<style>
+:root{--ink:#17211c;--dim:#5d6a63;--line:#e3e8e4;--ground:#fbfcfa;--go:#1f7a4d}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 -apple-system,'Helvetica Neue',sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 40px;border-bottom:1px solid var(--line)}
+header b{font-size:19px;letter-spacing:-.01em}nav{display:flex;gap:24px}nav a{color:var(--dim);text-decoration:none;font-size:15px}nav a.on{color:var(--ink)}
+main{max-width:1080px;margin:0 auto;padding:56px 40px 160px}
+h1{font-size:46px;line-height:1.08;letter-spacing:-.03em;margin:0 0 28px;max-width:14em;font-weight:650}
+h2{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+form{display:flex;gap:10px;max-width:720px}input[type=text]{flex:1;min-width:0;height:52px;border:1px solid #cdd6d0;border-radius:12px;padding:0 16px;font:inherit;background:#fff;color:inherit}
+input:focus{outline:3px solid #1f7a4d33;border-color:var(--go)}
+button{height:52px;padding:0 22px;border:0;border-radius:12px;background:var(--go);color:#fff;font:600 16px/1 inherit;font-family:inherit;cursor:pointer;transition:background .15s,transform .1s}button:hover{background:#18633e}button:active{transform:scale(.97)}
+.hint{color:var(--dim);margin:14px 0 0;font-size:15px}
+#week{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:36px 0 28px}
+.day{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;animation:in .5s both cubic-bezier(.2,.8,.2,1)}
+.day i{display:block;height:132px}.day div{padding:14px 16px 18px}.day small{color:var(--dim);font-size:14px}.day strong{display:block;font-size:17px;line-height:1.25;margin-top:2px}
+@keyframes in{from{opacity:0;transform:translateY(14px)}}
+.busy{display:flex;gap:12px;align-items:center;color:var(--dim);margin-top:36px}.busy::before{content:"";width:18px;height:18px;border-radius:50%;border:2.5px solid #cdd6d0;border-top-color:var(--go);animation:s .8s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
+.row{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.cols{columns:3;column-gap:28px;margin-top:28px}.cols section{break-inside:avoid;margin-bottom:26px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.cols label{display:flex;gap:10px;padding:6px 0;font-size:16px}.cols span{margin-left:auto;color:var(--dim)}
+.sum{background:#e4f2ea;border-radius:16px;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:19px}.sum b{font-size:26px;letter-spacing:-.02em}
+[hidden]{display:none!important}
+@media(max-width:700px){header{padding:16px 20px}nav{gap:16px}main{padding:32px 20px 120px}h1{font-size:34px}form{flex-direction:column}input[type=text],button{flex:none;width:100%}#week{grid-template-columns:1fr 1fr}.day i{height:90px}.cols{columns:1}.row{flex-direction:column;align-items:stretch}.sum{font-size:16px}}
+</style></head><body>
+<header><b>Marlow</b><nav><a href="/">Plan</a><a href="/list">Shopping list</a><a href="#account">Account</a></nav></header>
+<main id="plan" hidden>
+  <h1>Five dinners, one trip to the shop.</h1>
+  <form><input type="text" aria-label="Who is eating?" placeholder="Who is eating?"><button>Plan the week</button></form>
+  <p class="hint">Say how many, and anything they will not touch.</p>
+  <div class="busy" hidden>Working out five dinners</div>
+  <div id="done" hidden><div id="week"></div><div class="row"><div><h2>Your week is planned</h2><span class="hint">Everything here uses the same six vegetables.</span></div><button id="make">Make the list</button></div></div>
+</main>
+<main id="list" hidden>
+  <h1>One list, in the order of the shop.</h1>
+  <div class="sum"><span>23 things for five dinners</span><b>£41.60</b></div>
+  <div class="cols"></div>
+</main>
+<script>
+const at = location.pathname === '/list' ? 'list' : 'plan', $ = s => document.querySelector(s)
+$('#' + at).hidden = false; $(`nav a[href="${at === 'list' ? '/list' : '/'}"]`).className = 'on'
+const days = [['Monday', 'Aubergine katsu', '#6d4a7d,#c98b4b'], ['Tuesday', 'Lemon orzo and peas', '#d8c24a,#7fae62'], ['Wednesday', 'Black bean tacos', '#a8432f,#e0a13f'], ['Thursday', 'Tomato and fennel bake', '#c8402f,#eec27a'], ['Friday', 'Mushroom ramen', '#8a5a34,#e7cf9f']]
+$('form').onsubmit = e => { e.preventDefault(); $('.busy').hidden = false; $('#done').hidden = true
+  setTimeout(() => { $('.busy').hidden = true; $('#done').hidden = false
+    $('#week').innerHTML = days.map(([d, n, c], i) => `<div class="day" style="animation-delay:${i * 70}ms"><i style="background:linear-gradient(150deg,${c})"></i><div><small>${d}</small><strong>${n}</strong></div></div>`).join('') }, 2600) }
+$('#make').onclick = () => { location.href = '/list' }
+$('.cols').innerHTML = [['Vegetables', [['Aubergines', '3'], ['Fennel', '2'], ['Tomatoes', '1.2 kg'], ['Mushrooms', '500 g'], ['Lemons', '4'], ['Spring onions', '2']]], ['Cupboard', [['Orzo', '500 g'], ['Black beans', '3 tins'], ['Ramen noodles', '6'], ['Panko', '1'], ['Miso', '1']]], ['Fridge', [['Feta', '200 g'], ['Eggs', '6'], ['Butter', '1'], ['Yoghurt', '500 g']]], ['Bakery', [['Corn tortillas', '12'], ['Sourdough', '1']]]].map(([h, r]) => `<section><h2>${h}</h2>${r.map(([a, b]) => `<label><input type="checkbox">${a}<span>${b}</span></label>`).join('')}</section>`).join('')
+</script></body></html>

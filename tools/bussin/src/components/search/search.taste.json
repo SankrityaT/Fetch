@@ -1,0 +1,221 @@
+{
+  "component": "Search",
+  "job": "Get someone to the thing they have in mind, from the little they remember of it.",
+  "idea": "A search is a drawer of cards, and the bar is its front. Pull it open and the cards fall flat one after the other. How far each one leans is worked out from the room it has. When you type, the ones that don't fit lose their room, stand up on their edge and are covered by the next. The ones that stay slide to their new place.",
+  "needs": [
+    "icons",
+    "buttons",
+    "menus"
+  ],
+  "shares": [
+    "components/composer/types.ts",
+    "components/composer/reach.ts",
+    "components/connectors/types.ts",
+    "components/model-picker/types.ts",
+    "components/dialog/room.tsx",
+    "components/dialog/morph.ts",
+    "lib/sight.ts"
+  ],
+  "words": {
+    "things": "Everything there is, as one array that stays the same. Five thousand are read in 10 ms, once.",
+    "acts": "What can be done with a kind of thing. The first is Enter, the second is Enter with Cmd or Ctrl.",
+    "into": "One level deeper: water, then which plant.",
+    "asks": "It needs a few words first. The bar takes them.",
+    "late": "Results from somewhere that takes its time. Your app asks, and says how it is going.",
+    "shelves": "What is there before anything is typed: what is likely now, and what was opened last.",
+    "quiet": "A filter that isn't in the row. It is offered when someone types its name.",
+    "onAsk": "Gets the words as they were typed. Give it to your chat.",
+    "answers": "Sums, units and dates are answered in the first line.",
+    "material": "solid, frost or glass, as in the menus.",
+    "clear": "For frost and glass: how much of what is behind comes through, from 0 to 1."
+  },
+  "choose": {
+    "Search small": "In a header, on every page. It opens to the width you give it.",
+    "Search large": "On a page that is there to search: a library, an archive, a start page.",
+    "SearchPalette": "Over everything, for people who know what they want. Leave a SearchOpener on the page, or nobody finds it.",
+    "SearchCard": "Lying open on a page or in a side panel, with nothing to open.",
+    "SearchFound": "In an answer, when an agent has looked something up.",
+    "late": "Only for what can't be on the device. Anything you can load once belongs in things.",
+    "material solid": "Nearly always.",
+    "material glass": "Over something worth seeing through."
+  },
+  "compose": {
+    "why": "Search and SearchPalette are the same parts in two places. To put them together your own way, put them in a SearchKit.",
+    "example": "<Search things={things} kinds={kinds} filters={filters} shelves={shelves}\n  picture={(t, size) => <Photo of={t} size={size} />}\n  onOpen={(t) => router.push(t.id)} onAsk={(words) => chat.send(words)} />",
+    "your own layout": "<SearchKit {...props} open><SearchBar /><SearchFilters /><SearchResults /><SearchAsk /></SearchKit>",
+    "from anywhere": "useSearchKeys(\"mod+K\", () => setOpen(true)) with <SearchOpener ref={bar} keys=\"mod+K\" /> and <SearchPalette from={bar} />."
+  },
+  "inChat": {
+    "tool": "showFoundTool and showFound in tool.ts",
+    "show": "const found = showFound(call.input, { things: MY_THINGS })\nfound.ok && <SearchFound found={found} kinds={KINDS} picture={picture} onOpen={(t) => { open(t); tell(whatTheyDid({ opened: t })) }} onNarrow={(words, left) => tell(whatTheyDid({ narrowed: words, left }))} />",
+    "why": "An agent that found six things and writes them out as text makes someone search again. Here each has its picture and the line that matched, and can be opened. It names them by id, and a line it quotes has to be in the thing word for word.",
+    "never": "Show one result as a list. Name it in the sentence."
+  },
+  "finishes": {
+    "compact": {
+      "radius": 14,
+      "gap": 6,
+      "feel": "Tools and dashboards."
+    },
+    "soft": {
+      "radius": 24,
+      "gap": 8,
+      "feel": "Apps for everyone."
+    },
+    "outline": {
+      "radius": 18,
+      "gap": 7,
+      "feel": "Documents and quiet pages."
+    }
+  },
+  "sizes": {
+    "small": {
+      "height": 36,
+      "for": "A header."
+    },
+    "medium": {
+      "height": 44,
+      "for": "A side panel or a list."
+    },
+    "large": {
+      "height": 56,
+      "for": "A page of its own."
+    }
+  },
+  "behaviour": {
+    "what matches": "Names first, then the quiet line, then the words inside. Accents don't matter, and one slip in a word of four letters, two in a long one. If the match is in the middle of a text, that line is shown.",
+    "filters": "Two of one sort add up, two of different sorts cut. Each says how many there would be. Type its name and press Tab, press it, or write in:desert. Backspace at the start takes the last one away.",
+    "late results": "They come in at the end and move nothing above them. What is lit stays lit.",
+    "nothing found": "It says which filter to leave out and how many there would be, or shows what is nearest. The last line sends the words to the agent.",
+    "keyboard": "Arrows go round, Home and End go to the ends, Page Up and Page Down by five. Enter opens, with Cmd or Ctrl it does the second thing, with Shift it asks the agent. The right arrow goes in, the left one back.",
+    "escape": "One step at a time: stops listening, shuts the look, clears the words, goes up a level, then closes.",
+    "other scripts": "While letters are being put together, in Japanese for example, the keys belong to that.",
+    "pointer": "What lies under a resting pointer isn't lit by lying there. It has to move.",
+    "narrow": "Under 560px it is a sheet over the screen, and stands on the phone's keyboard. A look is one press on the arrow.",
+    "glass": "While the drawer moves its cards are paper. At rest they are part of the glass."
+  },
+  "motion": {
+    "drawer": {
+      "ms": 420,
+      "why": "The bar goes to its place and the drawer comes out from under it, so you see that it is the same bar. Turned round half way, it goes back from there. Without it, it is simply open."
+    },
+    "leaf": {
+      "ms": 260,
+      "why": "What doesn't fit stands up and is covered, what stays slides to its new place. So you see what a letter did, instead of reading it all again."
+    },
+    "glide": {
+      "ms": 140,
+      "why": "One light goes along with the arrows, so your eye doesn't have to look for it."
+    },
+    "look": {
+      "ms": 220,
+      "why": "The next look is laid over the one before, from the side you came from."
+    },
+    "pull": {
+      "ms": 440,
+      "why": "The card you chose is pulled out of the drawer, and its picture lands on the page that opens. Mark the place there with data-lands."
+    },
+    "work": {
+      "ms": 900,
+      "why": "The glass goes looking while something is still being searched."
+    }
+  },
+  "whole": [
+    {
+      "law": "filed",
+      "name": "One left edge",
+      "derive": "bar, heads and rows start within 0.5px",
+      "why": "What you type stands right above the names it finds."
+    }
+  ],
+  "parts": [
+    {
+      "id": "bar",
+      "name": "Bar",
+      "use": "SearchBar",
+      "does": "Takes your words. The keyboard is always here, whatever is lit below.",
+      "why": "It is the front of the drawer, so it stays while everything under it changes.",
+      "law": "touch",
+      "min": 36,
+      "derive": "≥ 36px, and 44px tall to a finger",
+      "never": "Put a button that says Search in it."
+    },
+    {
+      "id": "token",
+      "name": "Token",
+      "use": "SearchBar",
+      "does": "One thing it is narrowed down to. Press it or Backspace, and it is gone.",
+      "why": "It stands among your words, because it is part of the question.",
+      "law": "touch",
+      "min": 26,
+      "derive": "≥ 26px, and 44px tall to a finger",
+      "never": "Hide a filter that is on. People then search for what they can't find."
+    },
+    {
+      "id": "filters",
+      "name": "Filters",
+      "use": "SearchFilters",
+      "does": "What it can be narrowed down to, with how many there would be.",
+      "why": "The number is there before the press, so nobody walks into an empty list.",
+      "law": "apart",
+      "min": 4,
+      "derive": "≥ 4px between them",
+      "never": "Take one away because it has none left. The others would jump."
+    },
+    {
+      "id": "picture",
+      "name": "The thing",
+      "use": "picture",
+      "does": "The plant, the face, the photo itself.",
+      "why": "You know it before you have read its name.",
+      "law": "known",
+      "min": 32,
+      "derive": "≥ 32px, enough to know it",
+      "never": "Give every row the same icon when there is a picture."
+    },
+    {
+      "id": "more",
+      "name": "The rest",
+      "use": "most",
+      "does": "How many are still in the drawer, as a pack of edges that gets thinner while you type.",
+      "why": "You see how close you are without counting.",
+      "law": "touch",
+      "min": 36,
+      "derive": "≥ 36px, and 44px tall to a finger",
+      "never": "Let one kind fill the list and push the others out."
+    },
+    {
+      "id": "match",
+      "name": "What matched",
+      "use": "SearchResults",
+      "does": "The line in its text that is the reason it is here, with the words lit.",
+      "why": "Without it a result looks like a mistake.",
+      "law": "contrast",
+      "min": 4.5,
+      "derive": "contrast ≥ 4.5 : 1",
+      "never": "Show the first line of the text when the match is in the tenth."
+    },
+    {
+      "id": "look",
+      "name": "Look",
+      "use": "SearchSeen",
+      "does": "The lit one, large, with what can be done with it and the keys for that.",
+      "why": "You make sure before you leave where you are.",
+      "law": "roomy",
+      "else": "[data-slot=peek]",
+      "derive": "nothing sticks out of its box",
+      "never": "Load it only after a click. It is for looking."
+    },
+    {
+      "id": "ask",
+      "name": "Ask",
+      "use": "SearchAsk",
+      "does": "Hands your words to the agent. Always the last line, always in the same place.",
+      "why": "Some questions aren't names of things. You shouldn't have to type them twice.",
+      "law": "touch",
+      "min": 36,
+      "derive": "≥ 36px, and 44px tall to a finger",
+      "never": "Answer in the list by itself. The person asked for a thing until they press this."
+    }
+  ]
+}

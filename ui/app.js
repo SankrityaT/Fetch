@@ -4,7 +4,7 @@ const fs = require('fs'), os = require('os'), path = require('path')
 
 const $ = id => document.getElementById(id)
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n }
-const ico = (name, cls = 'icon') => `<svg class="${cls}"><use href="./assets/icons/sprite.svg#i-${name}"/></svg>`
+const ico = (name, cls = 'icon') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`
 // The one formatter (ui/fmt.js). Required here for its side effect: in the renderer it
 // sets window.Fmt, so this file and every classic script after it (editor.js reads
 // fmtTime) share one set of rules. No lexical name is declared, so a <script> tag for
@@ -64,11 +64,19 @@ function modalCloser(scrim, canClose = () => true) {
 }
 
 // ── toasts ───────────────────────────────────────────────────────────────
-function toast(msg, kind = '', ms = 3800) {
-  const icon = kind === 'ok' ? 'check-circle-fill' : kind === 'bad' ? 'warning-circle-fill' : 'paw-print'
-  const t = el('div', `toast ${kind}`, `${ico(icon, 'icon-sm')}<span>${msg}</span>`)
-  $('toasts').appendChild(t)
-  setTimeout(() => { t.style.transition = 'opacity .25s, transform .25s'; t.style.opacity = 0; t.style.transform = 'translateY(8px)'; setTimeout(() => t.remove(), 260) }, ms)
+// What happened, said by Bussin's own toasts (ui/bussin). `more` is what can be done about
+// it: { undo } takes it back, { go: { name, go } } goes to it, { onGone } hears how it left.
+// A failure says itself in full and stays a little longer, never for good.
+const plainly = new DOMParser()
+function toast(msg, kind = '', ms = 3800, more = {}) {
+  if (!window.Bussin) { addEventListener('load', () => toast(msg, kind, ms, more), { once: true }); return { close() {}, change() {} } }
+  const text = plainly.parseFromString(String(msg == null ? '' : msg), 'text/html').body.textContent.trim()
+  const cut = /^(.{8,70}?[.?!])\s+(\S[\s\S]*)$/.exec(text)
+  Bussin.toast.at(document.documentElement.dataset.view === 'editor' ? 'top' : 'bottom')
+  const bad = kind === 'bad', stays = Math.max(ms, bad ? 7000 : 0, more.undo ? 8000 : 0)
+  const t = Bussin.toast({ title: (cut ? cut[1] : text).replace(/\.$/, ''), says: more.says || (cut ? cut[2] : undefined), state: bad ? 'failed' : kind === 'ok' ? 'done' : 'news', same: text, stays, ...more })
+  if (bad) setTimeout(t.close, stays)
+  return t
 }
 
 // ── views ────────────────────────────────────────────────────────────────
@@ -83,7 +91,11 @@ function show(view) {
   if (view === 'library') refreshLibrary()
   if (view === 'activity' && window.refreshActivity) window.refreshActivity()
   if (view === 'record') paintHeroCta()      // the pref may have changed in Settings
+  if (window.films) window.films.onShow(view)
 }
+// The films page is already up in control.html, so opening on it paints once. Any other
+// page named there is put up here, when everything it needs has loaded.
+addEventListener('DOMContentLoaded', () => { const first = document.documentElement.dataset.view; if (first !== 'films') show(first) })
 $('nav').addEventListener('click', e => {
   const b = e.target.closest('button[data-view]')
   if (b && !b.disabled) show(b.dataset.view)
@@ -157,7 +169,7 @@ function paintHeroCta() {
   b.innerHTML = quick
     ? `<span class="dot"></span> Start recording`
     : `${ico('sliders-horizontal', 'icon-sm')} Set up recording`
-  const hint = document.querySelector('.hero-sub')
+  const hint = $('biscuitLine')
   if (hint) hint.textContent = quick
     ? 'Using your saved defaults. Change them in Settings.'
     : 'Screen, camera and mic. Set it up once and go.'
@@ -398,6 +410,11 @@ function restorePersonSetup() {
 }
 
 async function finishTake(file, mb, info = {}) {
+  if (window.__forScene && window.filmTake) {          // it was for a scene of a film, which has it from here
+    restorePersonSetup(); mood('done')
+    try { ipcRenderer.send('take-finished', { ...info, file, mb: +mb, named: true }) } catch {}
+    return window.filmTake(file)
+  }
   const given = window.__takeName || null
   file = await nameTake(file, given)
   restorePersonSetup()
@@ -481,7 +498,7 @@ async function stopNativeOnce(ended) {
     const why = r && r.endedAlone ? `${gone} went away before anything was recorded.`
       : r && r.error ? r.error : 'Nothing was captured'
     try { ipcRenderer.send('take-failed', { error: why }) } catch {}
-    restorePersonSetup()
+    restorePersonSetup(); sceneOff()
     mood('error'); toast(why, 'bad')
     if (r && r.endedAlone) refreshWindowTarget()
     return
@@ -490,7 +507,7 @@ async function stopNativeOnce(ended) {
   const c = await ipcRenderer.invoke('native-commit', r.tmp)
   if (!c || !c.ok) {
     // the take is still on disk, so say where rather than losing someone's recording
-    restorePersonSetup()
+    restorePersonSetup(); sceneOff()
     mood('error')
     toast(`Could not save it. The recording is at ${r.tmp}`, 'bad', 12000)
     try { ipcRenderer.send('take-failed', { error: `could not save the take, it is at ${r.tmp}` }) } catch {}
@@ -587,7 +604,7 @@ async function startRecording() {
       const blob = new Blob(chunks, { type: 'video/webm' })
       if (!blob.size) {
         try { ipcRenderer.send('take-failed', { error: 'Nothing was captured' }) } catch {}
-        restorePersonSetup()
+        restorePersonSetup(); sceneOff()
         mood('error'); toast('Nothing was captured', 'bad'); return
       }
       mood('working')
@@ -618,13 +635,17 @@ async function startRecording() {
     // An agent's take that never started still hands the card back, and must not
     // leave the person's next take running as a hidden background one.
     window.__quietTake = false
-    restorePersonSetup()
+    restorePersonSetup(); sceneOff()
     if (/screen recording is blocked/i.test(e.message || '')) screenBlocked()
     else { mood('error'); toast(e.message, 'bad', 7000) }
   }
 }
 
 $('start').onclick = startRecording
+// A scene the person films: whatever they last chose to record, or the choice first
+// and when nothing came of it, the words come off the screen and the film is back
+const sceneOff = () => { if (window.filmTakeOff) window.filmTakeOff() }
+window.takeForScene = () => { if ($('heroReady').hidden) openSetup(); else startRecording() }
 function stopRecording() {
   if (nativeTake) { stopNative(); return }
   if (rec && rec.state !== 'inactive') { rec.requestData(); rec.stop() }
@@ -667,7 +688,7 @@ document.addEventListener('keydown', e => {
 // ── the menu bar's shortcuts ─────────────────────────────────────────────
 // main.js owns every accelerator (appMenu) and sends the intent here, so a key and the
 // menu item it stands for take one path.
-const SHORTCUT_VIEWS = { 'view:record': 'record', 'view:library': 'library', 'view:editor': 'editor', 'view:activity': 'activity' }
+const SHORTCUT_VIEWS = { 'view:films': 'films', 'view:record': 'record', 'view:library': 'library', 'view:editor': 'editor', 'view:activity': 'activity' }
 function focusLibrarySearch() {
   show('library')
   // the bar is drawn by the refresh show() starts, so it may not exist for a frame or two
@@ -688,6 +709,8 @@ function onShortcut(what) {
     return show(view)
   }
   if (what === 'search') return focusLibrarySearch()
+  if (what === 'find') return window.findAnything && window.findAnything()
+  if (what === 'new-film') return window.films && window.films.start()
   if (what === 'chat') return window.toggleChat && window.toggleChat()
   if (what === 'settings') return show('settings')
   if (what === 'import') return doImport()
@@ -704,6 +727,7 @@ ipcRenderer.on('shortcut', (e, what) => onShortcut(what))
 // listener here is the same key in this window for the whole time an agent is connected.
 const AGENT_MARK = { 'claude code': 'claude', claude: 'claude', codex: 'codex', cursor: 'cursor', windsurf: 'windsurf', zed: 'zed' }
 const agentMark = by => {
+  if (by === 'Biscuit') return '<img src="./assets/mascot/idle.png" alt="">'
   const f = AGENT_MARK[String(by || '').toLowerCase()]
   return f ? `<img src="./assets/agents/${f}.svg" alt="" onerror="this.remove()">` : ico('sparkle', 'icon-sm')
 }
@@ -725,6 +749,7 @@ function paintBrake(s) {
   const s2 = brakeState, who = escHtml((s2.held && s2.held.by) || s2.by || 'Your agent')
   pill.hidden = false
   pill.dataset.held = String(!!s2.held)
+  pill.dataset.own = String(filmCrew())     // the film's own crew, whose page has its own Stop
   pill.innerHTML = s2.held
     ? `<span class="agent-brake-mark">${ico('pause-fill', 'icon-sm')}</span>` +
       `<span class="agent-brake-line">Stopped ${who}. It can do nothing in Fetch until you say so.</span>` +
@@ -732,17 +757,20 @@ function paintBrake(s) {
     : `<span class="agent-brake-mark">${agentMark(s2.by)}</span>` +
       // Esc here stops it; the chord does it from any app. Plain Esc is never claimed
       // system wide, so a terminal's own interrupt stays that terminal's.
-      `<span class="agent-brake-line">${who} is working${s2.esc ? '. Esc here, or Shift-Cmd-Esc from any app' : ''}</span>` +
-      `<button class="btn btn-sm agent-brake-stop" data-brake="stop" aria-keyshortcuts="Escape">` +
-      `${ico('stop-fill', 'icon-sm')}Stop<kbd class="mono">esc</kbd></button>`
+      `<span class="agent-brake-line">${who} is working${!s2.esc ? '' : filmCrew() ? '. Shift-Cmd-Esc stops it' : '. Esc here, or Shift-Cmd-Esc from any app'}</span>` +
+      `<button class="btn btn-sm agent-brake-stop" data-brake="stop"${filmCrew() ? '' : ' aria-keyshortcuts="Escape"'}>` +
+      `${ico('stop-fill', 'icon-sm')}Stop${filmCrew() ? '' : '<kbd class="mono">esc</kbd>'}</button>`
 }
 ipcRenderer.on('agent-brake', (e, s) => paintBrake(s))
 // after this script has run to its end, since the pill leans on helpers declared below
 setTimeout(() => { try { paintBrake(ipcRenderer.sendSync('agent-brake-get')) } catch {} })
+// Biscuit at work on a film: out of sight, for many minutes, with a Stop of its own on the
+// film's page. Esc there closes what is open, as it does anywhere, and never throws that away.
+const filmCrew = () => !brakeState.held && !!brakeState.film
 // Capture phase, ahead of every Escape handler in the window, and on purpose in a text
 // field too: with an agent at work, Esc means stop before it means anything else.
 window.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || e.repeat || !brakeState.driving) return
+  if (e.key !== 'Escape' || e.repeat || !brakeState.driving || filmCrew()) return
   e.preventDefault(); e.stopImmediatePropagation()
   ipcRenderer.send('agent-stop', 'Esc')
 }, true)
@@ -924,12 +952,19 @@ async function refreshLibraryOnce() {
   const Sample = require('./ui/sample')
   if (Sample.active() && !(list || []).some(e => e && e.sample)) list = Sample.current() || []
   const grid = $('libGrid')
-  grid._cards = null                            // an empty state must not be re-dealt on resize
   const groups = groupTakes(list)
   paintNameAction(groups)
 
   // the folder bar lives above the grid and survives refreshes as its own element
   Library.renderBar(grid, groups, refreshLibrary)
+
+  const visible = Library.filterGroups(groups)
+  // Coming back to a library nothing has changed in shows the cards that are there. They
+  // were all thrown away and built again on every visit, pictures and all.
+  const sig = JSON.stringify([visible, visible.map(g => [takeTitle(g), takeWhere(g), fmtAgo(g.original.mtime), Library.tagHTML(g)]), Library.getActiveId()])
+  if (visible.length && grid._sig === sig && grid._cards && grid._cards[0].isConnected) return
+  grid._sig = sig
+  grid._cards = null                            // an empty state must not be re-dealt on resize
 
   if (!list.length) {
     $('libCount').textContent = 'Nothing yet'
@@ -940,7 +975,6 @@ async function refreshLibraryOnce() {
     return
   }
 
-  const visible = Library.filterGroups(groups)
   // "3 shots · 2 takes": the count says what kind of library this is
   $('libCount').textContent = Library.countLabel(visible)
 
@@ -1242,7 +1276,7 @@ function showNamed(done, asked) {
 // this file, so window.startOnboarding does not exist yet at this point.
 window.addEventListener('load', () => {
   try {
-    const p = path.join(os.homedir(), 'Library/Application Support/Fetch/prefs.json')
+    const p = path.join(process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch'), 'prefs.json')
     const saved = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {}
     if (!saved.onboarded && typeof window.startOnboarding === 'function') {
       setTimeout(() => window.startOnboarding(), 300)

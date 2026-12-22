@@ -1,0 +1,91 @@
+{
+  "component": "Buttons",
+  "job": "Let someone do a thing, see that it is happening, know how it went and take it back, without looking anywhere else.",
+  "idea": "A button tells you how it went. Send, Sending, Sent and Undo stand in one place, with room for the longest kept from the start, so nothing around it moves and a second press always does the sensible thing.",
+  "needs": ["icons"],
+  "shares": ["components/sidebar/menu.tsx", "components/sidebar/types.ts"],
+  "words": {
+    "main": "The one thing to do here. One in a view, never two.",
+    "quiet": "Anything else that can be done.",
+    "plain": "A helper. Only words and an icon until you point at it.",
+    "says": "What it says while busy, done and failed. Give it these and return a promise from onPress, and it does the rest.",
+    "hold": "For what can't be taken back. It is held, not pressed.",
+    "off": "Why it can't be pressed now, in words for the person.",
+    "shape": "Of the segments: pill, squircle, block or leaf. Left out, the finish decides.",
+    "material": "Of the segments: solid, frost, glass, ink or line. Any shape goes with any material.",
+    "clear": "For frost and glass: how much of what is behind comes through, from 0 to 1."
+  },
+  "choose": {
+    "onUndo": "Always, when it can be taken back. It is better than asking first.",
+    "hold": "Only when it can't be taken back: deleting for good, paying, sending to many people.",
+    "SplitButton": "One thing that can be done in a few ways, with one way most people want.",
+    "ButtonGroup": "Small helpers for the same thing, such as bold, italic and link.",
+    "Segments": "Two to five views of the same thing, one at a time. For more, use a dropdown. For on and off, use a switch.",
+    "material solid": "On a plain page or card. Nearly always.",
+    "material frost": "Floating over something that scrolls or is busy, such as photos or a list.",
+    "material glass": "Floating over something worth seeing, such as a map, a photo or a video. One on a screen: glass on a plain page has nothing to bend.",
+    "material ink": "A choice that matters by itself, such as monthly or yearly.",
+    "material line": "Views of a whole page, across its top.",
+    "shape pill": "Friendly, and for anything that floats.",
+    "shape squircle": "Beside app icons and photos. Its corners ease in instead of starting at once.",
+    "shape block": "Editors, tables and tools, where things stand edge to edge.",
+    "shape leaf": "Playful. Two round corners, two sharp. One on a screen."
+  },
+  "compose": {
+    "why": "Each stands alone. ButtonGroup hands its finish, size and icons to the buttons in it.",
+    "example": "<Button kind=\"main\" icon=\"send\" says={{ busy: \"Sending\", done: \"Sent\", failed: \"Try again\" }} onPress={() => send(letter)} onUndo={() => unsend(letter)}>Send</Button>",
+    "your own part": "useStory() is the part that remembers: busy, done, failed, undo. Put it under a button you draw yourself."
+  },
+  "inChat": {
+    "tool": "actionsTool and showActions in tool.ts",
+    "show": "const shown = showActions(call.input, { can: MY_ACTIONS })\nshown.ok && shown.actions.map((a) => <Button key={a.key} kind={a.main ? \"main\" : \"quiet\"} icon={a.icon} hold={a.hold} says={a.says} onPress={() => run(a)} onUndo={a.undo && (() => undo(a))}>{a.name}</Button>)",
+    "why": "The agent offers things to do, but only from the list your app gives it. What can't be undone has to be held, and your app says which those are, not the agent. It may add to a name, Send to Ines, but not change what it says is done.",
+    "never": "Let the agent invent an action, or decide by itself that one is safe."
+  },
+  "finishes": {
+    "compact": { "radius": 14, "gap": 5, "feel": "Editors and side panels." },
+    "soft": { "radius": 22, "gap": 7, "feel": "Apps for everyone." },
+    "outline": { "radius": 18, "gap": 6, "feel": "Documents and quiet pages." }
+  },
+  "sizes": {
+    "small": { "height": 30, "for": "Inside a row or a tight toolbar." },
+    "medium": { "height": 36, "for": "Nearly everything." },
+    "large": { "height": 44, "for": "The one button of a page or a phone screen." }
+  },
+  "behaviour": {
+    "pressing twice": "A second press within a third of a second does nothing. After that it undoes, stops or tries again: whatever the button says at that moment. That third of a second starts again whenever the words change.",
+    "busy": "Shown for at least half a second. A flash reads as a fault.",
+    "done": "Sent for a second, then Undo for a few more, if it can be taken back. Its first words come back when the pointer has moved or left, never under a still hand. Without a mouse all of it lasts twice as long.",
+    "at work": "Never a spinner. Every action has an act of its own (work.tsx): send flies, upload climbs out of its tray, download lands in it, publish turns the globe, delete and put away open the lid, a reminder rings, a note is written, a search looks round. An icon without one fills itself. With no icon, a light goes through the words. The same act works with every set of icons.",
+    "stopping": "One that can be stopped has a small square after its words while it works.",
+    "failed": "It says what pressing does now: Try again. Why it failed belongs beside it, not in it.",
+    "how far": "Call progress with a number from 0 to 1 and the button fills. Without a number it only shows that it is at work.",
+    "holding": "It fills while held and drains when let go. A short press says what to do. A screen reader asks once and does it on the second press. After it failed it has to be held again. Another window, or a dialog that closes half way, lets go.",
+    "off": "It can still be reached and pressed, and then says why it can't. A dead grey button helps nobody.",
+    "picking a way": "In a split button, picking from the list only changes what the button will do. It does nothing yet. Picked while it is sending, it waits until that is done and can no longer be undone.",
+    "sliding": "Take the thumb of the segments and slide: the view follows at once. Escape puts it back.",
+    "too narrow": "The words of the segments go under their icons. All stay the same width, so nothing jumps when you pick.",
+    "glass": "The tray bends what is behind it at its rim, and the lens bends the words it passes. Held, the lens rises and grows past the tray. Safari and Firefox can't bend, so there it is frosted. For someone who asked for less transparency it is solid.",
+    "how clear": "Up to 0.25 the words can be read over anything. Go further only over a picture you know, and look at it in both themes.",
+    "ink": "Its words turn colour letter by letter, just where the dark part passes.",
+    "by keyboard": "Tab reaches a group or the segments once, arrows go on inside. Hold Enter to hold."
+  },
+  "motion": {
+    "press": { "ms": 200, "why": "The face gives way a little. The place you press never moves." },
+    "swap": { "ms": 260, "why": "New words come from below and old ones leave upwards, so you see it went on." },
+    "glide": { "ms": 300, "why": "One thumb and one light travel between choices. Two things are never lit at once." },
+    "heat": { "ms": 1400, "why": "The icon does what it stands for while it works: the letter is in the air, the globe turns, the lid lets things in. It ends the same way: the letter shoots across the button and leaves Sent behind it. A line shows the time left to undo." }
+  },
+  "whole": [
+    { "law": "shapes", "name": "One left edge", "derive": "rows start within 0.5px", "why": "Buttons are filled shapes. Under each other they share an edge, like everything else." }
+  ],
+  "parts": [
+    { "id": "segments", "name": "Segments", "use": "Segments", "does": "Shows a few views, and which one you are in. Press or slide.", "why": "All choices can be seen before choosing, which no dropdown can do.", "law": "concentric", "derive": "outer corner − gap = inner corner", "never": "Use it for more than five, or for something that acts at once." },
+    { "id": "choice", "name": "Choice", "use": "Segments", "does": "The view you are in, raised out of the track.", "why": "Raised and dark against flat and soft: clear without a colour, so colour can go on meaning now.", "law": "contrast", "min": 7, "derive": "contrast ≥ 7 : 1", "never": "Tell picked from unpicked by colour alone." },
+    { "id": "group", "name": "Group", "use": "ButtonGroup", "does": "Keeps small helpers together. One light goes with you from one to the next.", "why": "Five boxes in a row are noise. One tray with one light is a place.", "law": "apart", "min": 4, "derive": "≥ 4px between buttons", "never": "Mix helpers with the main thing to do." },
+    { "id": "says", "name": "How it went", "use": "Button", "does": "Busy, done with a way back, or failed with another try.", "why": "You are looking at the button you pressed. A message in a far corner is missed, and covers something.", "law": "room", "derive": "all it can say fits, so its width stays", "never": "Change width, or put something else under a finger that is about to press again." },
+    { "id": "hold", "name": "Hold", "use": "Button hold", "does": "Fills while you hold it, and does it at the end.", "why": "“Are you sure?” is answered yes without reading. Holding takes a second of meaning it.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px tall to a finger", "never": "Ask this for something that can be undone." },
+    { "id": "split", "name": "Split", "use": "SplitButton", "does": "The usual way on the button, the others behind it. Your last one stays.", "why": "Most people want one way, some want another, and nobody should meet a list first.", "law": "apart", "min": 4, "derive": "≥ 4px between its halves", "never": "Do something the moment a way is picked." },
+    { "id": "more", "name": "Other ways", "use": "SplitButton", "does": "Opens the other ways, each with its icon and what it means.", "why": "A small target beside a big one is pressed by mistake, so it is as tall and never narrow.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px tall to a finger", "never": "Make it smaller than the button it belongs to." }
+  ]
+}

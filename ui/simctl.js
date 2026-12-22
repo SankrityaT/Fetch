@@ -205,7 +205,7 @@ function make(deps = {}) {
   const fsx = deps.fs || require('fs')
   const stashPath = deps.stashPath || (() => {
     const path = require('path'), os = require('os')
-    return path.join(os.homedir(), 'Library', 'Application Support', 'Fetch', 'sim-status-bar.json')
+    return path.join(process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library', 'Application Support', 'Fetch'), 'sim-status-bar.json')
   })()
 
   // A device's entry in the stash holds every override Fetch is currently wearing on it,

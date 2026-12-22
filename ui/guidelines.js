@@ -1090,5 +1090,5 @@ function op(where, args = {}, opts = {}) {
 module.exports = {
   SECTIONS, sectionOf, place, sealOf,
   read, write, show, adopt, reject,
-  termsOf, avoidedIn, neverOf, neverKinds, onScreen, nameOf, misnamed, lookWants, check, gate, op,
+  KINDS, termsOf, avoidedIn, neverOf, neverKinds, onScreen, nameOf, misnamed, lookWants, check, gate, op,
 }

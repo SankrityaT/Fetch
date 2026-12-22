@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'">
+<style>
+@font-face { font-family:'Fetch Title'; src:url('../../assets/fonts/HedvigLettersSerif.woff2') format('woff2'); }
+@font-face { font-family:'Geist'; src:url('../../assets/fonts/Geist-400.woff2') format('woff2'); font-weight:400; }
+html,body { margin:0; height:100%; overflow:hidden; background:#121110; }
+body { display:grid; place-items:center; color:var(--ink); }
+#ground { position:fixed; inset:-2%; background:var(--ground); }
+main { position:relative; width:74vw; text-align:center; display:grid; gap:calc(var(--u) * 2.4); justify-items:center; }
+h1 { margin:0; font:400 calc(var(--u) * var(--size)) / 1.08 var(--face); letter-spacing:-.018em; text-wrap:balance; }
+p { margin:0; font:400 calc(var(--u) * 2.9) / 1.4 'Geist', system-ui; color:color-mix(in oklab, var(--ink) 68%, transparent); max-width:34em; text-wrap:balance; }
+.w { display:inline-block; opacity:0; transform:translateY(.38em); filter:blur(7px); }
+@keyframes rise { to { opacity:1; transform:none; filter:none } }
+.go .w { animation:rise .72s cubic-bezier(.16,1,.3,1) forwards; animation-delay:calc(var(--i) * 46ms); }
+.go p .w { animation-duration:.6s; animation-delay:calc(260ms + var(--i) * 18ms); }
+</style></head><body><div id="ground"></div><main><h1></h1><p></p></main>
+<script>
+// The words arrive one after another, in reading order, and then hold still.
+window.lay = o => {
+  const r = document.documentElement.style
+  r.setProperty('--ground', o.ground); r.setProperty('--ink', o.ink)
+  r.setProperty('--face', o.face ? `"${o.face}", 'Fetch Title', serif` : `'Fetch Title', serif`)
+  r.setProperty('--u', o.tall ? '1.55vw' : 'min(1vh, .62vw)')
+  const n = o.headline.length
+  r.setProperty('--size', o.tall ? (n > 60 ? 5.4 : n > 30 ? 6.6 : 8) : n > 70 ? 7 : n > 40 ? 8.6 : n > 18 ? 10.4 : 13)
+  const put = (el, t) => { el.textContent = ''; t.split(' ').filter(Boolean).forEach((w, i) => { const s = document.createElement('span'); s.className = 'w'; s.style.setProperty('--i', i); s.textContent = w; el.append(s, ' ') }) }
+  put(document.querySelector('h1'), o.headline); put(document.querySelector('p'), o.sub || '')
+  document.querySelector('p').hidden = !o.sub
+  return document.fonts.ready.then(() => Promise.all([document.fonts.load(`40px 'Fetch Title'`), document.fonts.load('16px Geist')])).then(() => true)
+}
+// Drawn a frame at a time rather than filmed as it plays, so a busy Mac makes a card
+// slower to draw and never makes it stutter. ready() says how long the arrival is.
+let moves = []
+window.ready = () => { document.body.classList.add('go'); moves = document.getAnimations(); for (const a of moves) a.pause(); return Math.max(...moves.map(a => a.effect.getComputedTiming().endTime)) }
+window.seek = ms => { for (const a of moves) a.currentTime = ms; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))) }
+</script></body></html>

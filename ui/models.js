@@ -24,18 +24,20 @@ const readText = f => { try { return fs.readFileSync(f, 'utf8') } catch { return
 // Every level `claude --effort` accepts.
 const CLAUDE_EFFORT = ['low', 'medium', 'high', 'xhigh', 'max']
 
-// Newest first within each family. Haiku takes no effort setting.
+// Newest first, the ones before them after. Each id is one the CLI itself knows.
 const CLAUDE_MODELS = [
-  { id: 'claude-fable-5-1', label: 'Fable 5.1', family: 'Fable', efforts: CLAUDE_EFFORT },
-  { id: 'claude-fable-5', label: 'Fable 5', family: 'Fable', efforts: CLAUDE_EFFORT },
-  { id: 'claude-opus-5', label: 'Opus 5', family: 'Opus', efforts: CLAUDE_EFFORT },
-  { id: 'claude-opus-4-8', label: 'Opus 4.8', family: 'Opus', efforts: CLAUDE_EFFORT },
-  { id: 'claude-sonnet-5', label: 'Sonnet 5', family: 'Sonnet', efforts: CLAUDE_EFFORT },
-  { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', family: 'Haiku', efforts: [] },
+  { id: 'claude-fable-5-2', label: 'Fable 5.2', family: 'Fable', note: 'The hardest, longest work', efforts: CLAUDE_EFFORT, released: '2026-11-09' },
+  { id: 'claude-opus-5-6', label: 'Opus 5.6', family: 'Opus', note: 'Directing and long work', efforts: CLAUDE_EFFORT, released: '2026-12-21' },
+  { id: 'claude-sonnet-5-6', label: 'Sonnet 5.6', family: 'Sonnet', note: 'Everyday work', efforts: CLAUDE_EFFORT, released: '2026-12-21' },
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', family: 'Haiku', note: 'Quick, small changes', efforts: CLAUDE_EFFORT, released: '2026-10-07' },
+  { id: 'claude-fable-5-1', label: 'Fable 5.1', family: 'Fable', note: 'The one before', efforts: CLAUDE_EFFORT },
+  { id: 'claude-opus-5', label: 'Opus 5', family: 'Opus', note: 'An earlier Opus', efforts: CLAUDE_EFFORT },
+  { id: 'claude-sonnet-5', label: 'Sonnet 5', family: 'Sonnet', note: 'An earlier Sonnet', efforts: CLAUDE_EFFORT },
+  { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', family: 'Haiku', note: 'An earlier Haiku', efforts: [] },
 ]
 
 // Claude Code's aliases, to show which listed model the person's default resolves to.
-const CLAUDE_ALIAS = { fable: 'claude-fable-5-1', opus: 'claude-opus-5', sonnet: 'claude-sonnet-5', haiku: 'claude-haiku-4-5-20251001' }
+const CLAUDE_ALIAS = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' }
 
 const stripCtx = id => String(id || '').replace(/\[[^\]]*\]$/, '')   // "opus[1m]" → "opus"
 

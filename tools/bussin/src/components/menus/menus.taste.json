@@ -1,0 +1,80 @@
+{
+  "component": "Menus",
+  "job": "Keep what is needed now and then one press away, and show what each choice does before it is made.",
+  "idea": "A menu is a sheet rolled up in its button. It comes out as a drum, nearest to you in the middle, and lies flat. A select turns round your pick, so your eye stays where it was, and what you point at is shown for real before you take it. Of a long list, what you haven't seen is still on the roll.",
+  "needs": ["icons", "buttons"],
+  "shares": ["lib/sight.ts"],
+  "words": {
+    "items": "The lines of a menu. A group has a line above it, and a name if it needs one.",
+    "note": "A second, quieter line: what it means or costs.",
+    "off": "Why it can't be picked now, in words for the person. It is always shown.",
+    "on": "On or off. The menu stays open, so you see it change.",
+    "said": "Said in the line's own place once it is done: Copied. Then the menu goes.",
+    "hold": "For what can't be taken back. It is held, not pressed.",
+    "keys": "mod+shift+D. Shown as this computer writes it, and it works.",
+    "joined": "The button is the top of its menu, one piece with it.",
+    "onLook": "Told what is pointed at, so you can show it. Null puts it back.",
+    "many": "More than one can be picked. The list stays open and in its order.",
+    "material": "solid, frost or glass.",
+    "clear": "For frost and glass: how much of what is behind comes through, from 0 to 1."
+  },
+  "choose": {
+    "Menu": "Things to do with one thing: copy, move, delete.",
+    "Menu joined": "A workspace, an account, a shop: what is on the button is what the menu is about.",
+    "ContextMenu": "The same lines, at the thing itself. Never the only way to them.",
+    "Select": "One of six or more, or fewer where there is no room. For two to five, Segments show them all at once.",
+    "Select many": "Several of a list, such as labels or places.",
+    "Tips": "Once, round a whole app. For what a bare icon does, and its keys. Never for something someone has to know.",
+    "Choices": "The agent asks, and the answers can be listed.",
+    "material solid": "Nearly always.",
+    "material frost": "Over photos, a video or a busy canvas.",
+    "material glass": "Over something worth seeing, such as a map. One on a screen."
+  },
+  "compose": {
+    "why": "Each stands alone. The lines are plain data, so one list serves the button and the right click.",
+    "example": "<Select label=\"Typeface\" options={faces} value={face} onChange={setFace} onLook={setPreview} />",
+    "tips": "<Tips>{app}</Tips>, and every title in it becomes a tip. Add data-keys=\"mod+B\" for its keys.",
+    "your own part": "useRoll() in roll.ts rolls out any sheet you draw, and useEdges() rolls the ends of any list."
+  },
+  "inChat": {
+    "tool": "choiceTool and showChoice in tool.ts",
+    "show": "const shown = showChoice(call.input)\nshown.ok && <Choices asked={shown.asked} value={taken} onChange={(ids) => { setTaken(ids); if (ids) send(tellChoice(shown.asked, ids)) }} />",
+    "why": "When the answers can be listed, pressing one is quicker than writing it. After that only the answer stays, with a way back."
+  },
+  "finishes": {
+    "compact": { "radius": 14, "gap": 5, "feel": "Editors and side panels." },
+    "soft": { "radius": 20, "gap": 6, "feel": "Apps for everyone." },
+    "outline": { "radius": 16, "gap": 5, "feel": "Documents and quiet pages." }
+  },
+  "sizes": { "line": "36, 44 with a note, 44 to a finger", "icon": "16 in 18", "logo or letter": "28", "keys": 13, "group line": 1 },
+  "behaviour": {
+    "one gesture": "With a mouse: press, drag to a line, let go. Or press, look, press.",
+    "a further level": "Beside its line. On the way there the hand may cross other lines, and they wait for it. On a phone it takes the place of the first, with a way back.",
+    "didn't work": "The line says so and stays, and pressing it tries again.",
+    "looking": "Pointing at a choice, or going to it with the arrows, shows it. Escape or leaving puts back what was.",
+    "typing": "Type the start of a name to go there. A list of more than nine has a field.",
+    "tips": "The first waits 450 ms. After that they come at once, and one tip goes with you. A press, a scroll or Escape takes it away. None on a touch screen.",
+    "too long for the screen": "It scrolls, and its ends go round the edge. At the last line it lies flat.",
+    "glass": "Its rim bends what is behind it. Safari and Firefox can't bend, so there it is frosted. For someone who asked for less transparency it is solid.",
+    "by keyboard": "Arrows, Home, End, Enter, Escape, letters. Right opens a further level, left goes back. Hold Enter for what has to be held."
+  },
+  "motion": {
+    "roll": { "ms": 520, "why": "It comes out of its button and goes back in, so you know where it lives. What is still rolled up is what you haven't seen." },
+    "glide": { "ms": 140, "why": "One light goes with you from line to line, and one tip from button to button." },
+    "swap": { "ms": 200, "why": "What a line says next comes from below, where the old words went up." },
+    "heat": { "ms": 900, "why": "A line fills for as long as you hold it, and a ring turns while it works." }
+  },
+  "whole": [
+    { "law": "lined", "name": "One edge for icons, one for names", "derive": "all start within 0.5px", "why": "You go down a menu by its left edge. A name that starts elsewhere stops the eye for nothing." }
+  ],
+  "parts": [
+    { "id": "menu", "name": "Menu", "use": "Menu", "does": "Everything that can be done with one thing, one press away.", "why": "Laid over the page and out of its button, it moves nothing and leaves no doubt what it is about.", "law": "concentric", "derive": "outer corner − gap = inner corner", "never": "Hide the thing most people came for in it." },
+    { "id": "line", "name": "Line", "use": "Menu items", "does": "An icon, a name, and its keys at the end.", "why": "The icon is found first and the name makes sure. The keys teach themselves to who comes back often.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px to a finger", "never": "Leave the icon off one line of a group that has them." },
+    { "id": "sub", "name": "One level more", "use": "items on an item", "does": "Opens beside its line, and waits for a hand on its way there.", "why": "A few related choices don't belong in the first list, but two levels are the most anybody follows.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px to a finger", "never": "Put a third level behind the second." },
+    { "id": "why", "name": "Not now", "use": "off", "does": "Can't be picked, and says why.", "why": "A grey line alone leaves you guessing what you did wrong.", "law": "contrast", "min": 4.5, "derive": "contrast ≥ 4.5 : 1", "never": "Take it out of the list. It would be looked for." },
+    { "id": "hold", "name": "Hold", "use": "hold", "does": "Fills while you hold it, and does it at the end.", "why": "It stands among harmless lines, one slip away. Holding can't happen by mistake.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px to a finger", "never": "Ask this for something that can be undone." },
+    { "id": "select", "name": "Select", "use": "Select", "does": "Shows what is picked as it looks, and keeps its width whatever that is.", "why": "The answer is on the button. You only open it to change it.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px tall to a finger", "never": "Use it for two or three. Show them." },
+    { "id": "pick", "name": "Your pick", "use": "Select", "does": "Opens right on top of where it was, with the others round it.", "why": "Your eye is there already, and the next one up or down is the shortest way.", "law": "contrast", "min": 7, "derive": "contrast ≥ 7 : 1", "never": "Move it to the top. The order is how things are found again." },
+    { "id": "tip", "name": "Tip", "use": "Tips", "does": "What a bare icon does, and its keys.", "why": "Only for who rests on it. The next one comes at once, because by then you are reading.", "law": "contrast", "min": 7, "derive": "contrast ≥ 7 : 1", "never": "Say something in it that is needed to go on." }
+  ]
+}

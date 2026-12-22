@@ -3,6 +3,7 @@
 //   npx electron tools/spike-compositor --mode=bench --src=/path.mov --sink=nv12 [--decoder=ffmpeg]
 // Modes: bench, stages, parity, vfr, throttle, rvfc. See RESULTS.md.
 const { app, BrowserWindow, ipcMain } = require('electron');
+app.setPath('userData', require('path').join(require('os').tmpdir(), 'fetch-spike')); app.commandLine.appendSwitch('use-mock-keychain');
 const fs = require('fs');
 const path = require('path');
 

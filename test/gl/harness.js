@@ -87,6 +87,7 @@ if (app.dock) app.dock.hide()
 // while they are using the app on the same Mac.
 fs.mkdirSync('/tmp/fetch-gl/userdata', { recursive: true })
 app.setPath('userData', '/tmp/fetch-gl/userdata')
+app.commandLine.appendSwitch('use-mock-keychain')     // and never their Keychain (ui/dev-profile.js)
 
 let pass = 0, fail = 0
 const is = (name, ok, detail) => {

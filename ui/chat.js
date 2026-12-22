@@ -10,146 +10,10 @@
 ;(function () {
   'use strict'
 
-  // ── what @ can point at ────────────────────────────────────────────────
-  // A recording, and since this round a project: a workspace in Conductor or Orca, or
-  // a folder Claude Code has worked in. "Record a demo of @majuro" is the person saying
-  // which app without knowing its path, so the tag carries what the agent needs to find
-  // it: the path, the branch, and a line saying what the thing is.
-  //
-  // Pure, and above the DOM, so test/chat.test.js can run it under plain node.
-  const SOURCE = { conductor: 'Conductor', orca: 'Orca', claude: 'Claude Code' }
-  // one folder seen by two tools is one project; the one that knows most names it
-  const SOURCE_RANK = { conductor: 0, orca: 1, claude: 2 }
-  const ABOUT_MAX = 280
-
-  const timeOf = x => +(x && (x.at || x.lastUsed || x.mtime || x.updatedAt)) || 0
-  const oneLine = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim()
-
-  // The index is another module's, so read it the forgiving way: a bare list or
-  // { projects }, fields that may be missing, and one folder listed by every tool that
-  // has touched it.
-  function normProjects(raw) {
-    const arr = Array.isArray(raw) ? raw : raw && Array.isArray(raw.projects) ? raw.projects : []
-    const byPath = new Map()
-    for (const p of arr) {
-      if (!p || !p.path) continue
-      const source = SOURCE[p.source] ? p.source : 'claude'
-      const name = oneLine(p.name) || String(p.path).split('/').filter(Boolean).pop() || p.path
-      const one = {
-        kind: 'project', source, name, path: String(p.path).replace(/\/+$/, '') || '/',
-        // what the person can type after @ to mean it, as the bridge resolves it
-        // (ui/agent-bridge.js resolveProject): its id, its handle, or any of its aliases
-        id: p.id || null,
-        handle: oneLine(p.handle).toLowerCase() || null,
-        aliases: Array.isArray(p.aliases) ? p.aliases.map(a => oneLine(a).toLowerCase()).filter(Boolean) : [],
-        repo: oneLine(p.repo) || null,
-        branch: oneLine(p.branch) || null,
-        remote: oneLine(p.remote) || null,
-        about: oneLine(p.about || p.description || p.summary).slice(0, ABOUT_MAX) || null,
-        at: timeOf(p),
-      }
-      const had = byPath.get(one.path)
-      if (!had) { byPath.set(one.path, one); continue }
-      const [a, b] = SOURCE_RANK[one.source] < SOURCE_RANK[had.source] ? [one, had] : [had, one]
-      byPath.set(one.path, {
-        ...a,
-        id: a.id || b.id, handle: a.handle || b.handle, aliases: [...new Set([...a.aliases, ...b.aliases])],
-        repo: a.repo || b.repo, branch: a.branch || b.branch, remote: a.remote || b.remote,
-        about: a.about || b.about, at: Math.max(a.at, b.at),
-      })
-    }
-    return [...byPath.values()]
-  }
-
-  // How well a row answers what was typed: the start of its name, then anywhere in it,
-  // then the repo or branch it sits on. Nothing typed ranks everything alike.
-  function matchRank(item, q) {
-    if (!q) return 0
-    const name = String(item.name).toLowerCase()
-    if (name.startsWith(q)) return 0
-    if (name.includes(q)) return 1
-    const also = [item.repo, item.branch, item.kind === 'project' ? item.path.split('/').slice(-2).join('/') : '']
-    return also.some(s => s && String(s).toLowerCase().includes(q)) ? 2 : -1
-  }
-
-  // Recordings and projects in one list: best match first, and among equals the most
-  // recent, whichever kind it is.
-  function mentionItems(recordings, projects, q, limit) {
-    q = String(q || '').toLowerCase()
-    const all = (recordings || []).map(r => ({ ...r, kind: 'recording', at: timeOf(r) }))
-      .concat(normProjects(projects))
-    return all
-      .map(x => ({ x, r: matchRank(x, q) }))
-      .filter(o => o.r >= 0)
-      .sort((a, b) => a.r - b.r || b.x.at - a.x.at)
-      .slice(0, limit || 8)
-      .map(o => o.x)
-  }
-
-  // What rides on the message and is kept in the chat's log (userData/chat.jsonl), so
-  // only what the chip draws and the turn needs to find it again: never the description
-  // or the remote. Those are another tool's data about another project; main reads them
-  // from the index for the prompt of the turn that tagged it (agent-bridge projectTurn)
-  // and nothing writes them down.
-  function tagFor(item) {
-    if (item.kind !== 'project') return { name: item.name, path: item.path }
-    const t = { kind: 'project', name: item.name, path: item.path, source: item.source }
-    if (item.branch) t.branch = item.branch
-    return t
-  }
-
-  // "@majuro record a demo" typed straight through, without stopping on the picker,
-  // still tags majuro. Only an exact, unambiguous name counts, by the same rule the
-  // bridge resolves a project by (its id, its name, its handle or any alias): a guess
-  // here would point the agent at the wrong project with the person's authority, and a
-  // word two projects answer to tags neither.
-  const answersTo = (x, raw, word) => String(x.name).toLowerCase() === word ||
-    (x.kind === 'project' && (x.id === raw || x.handle === word || (x.aliases || []).includes(word)))
-  function bareMentions(text, recordings, projects) {
-    const out = []
-    const re = /(^|\s)@([^\s@]+)/g
-    const pool = (recordings || []).map(r => ({ ...r, kind: 'recording' })).concat(normProjects(projects))
-    let m
-    while ((m = re.exec(String(text || '')))) {
-      const raw = m[2].replace(/[.,;:!?)]+$/, '')
-      const word = raw.toLowerCase()
-      const hits = pool.filter(x => answersTo(x, raw, word))
-      if (hits.length === 1 && !out.some(t => t.path === hits[0].path)) out.push(tagFor(hits[0]))
-    }
-    return out
-  }
-
-  // record_start and take_shot take project and find its window themselves
-  // (ui/project-windows.js). The path is what the tag carries and it names one project
-  // and no other, so it is what the agent passes.
-  const PROJECT_HOW =
-    'To record or capture one of these, call record_start or take_shot with project set to its path; Fetch finds ' +
-    'its running window at that moment. Do not ask the person for a path or a window id; they tagged the project ' +
-    'so they would not have to.'
-
-  // The prompt lines for what was tagged. Recordings go as exact paths, as before.
-  // Projects go with where they are, so "record a demo of @majuro" has something to act
-  // on. What each one is, in its own words, and what runs from it, main adds from the
-  // index as the turn starts (agent-bridge projectTurn), so none of it is kept here.
-  function tagPrompt(tags) {
-    const recs = (tags || []).filter(t => t.kind !== 'project')
-    const projs = (tags || []).filter(t => t.kind === 'project')
-    let s = ''
-    if (recs.length) s += '\n\nRecordings the user tagged:\n' + recs.map(t => `- ${t.name}: ${t.path}`).join('\n')
-    if (projs.length) {
-      s += '\n\nProjects the user tagged:\n' + projs.map(t => {
-        const where = [SOURCE[t.source] || 'Project', t.branch ? `branch ${t.branch}` : ''].filter(Boolean).join(', ')
-        return `- ${t.name}: ${t.path}\n  ${where}`
-      }).join('\n') + '\n' + PROJECT_HOW
-    }
-    return s
-  }
-
-  const Pure = { SOURCE, normProjects, mentionItems, tagFor, bareMentions, tagPrompt, matchRank }
-  if (typeof document === 'undefined') {
-    if (typeof module !== 'undefined') module.exports = Pure
-    return
-  }
+  // What a message can point at, and how the agent is told, live in ui/chat-refs.js: plain
+  // functions the composer and the tests read too.
+  if (typeof document === 'undefined') { module.exports = require('./chat-refs'); return }
+  const { SOURCE, bareMentions, tagPrompt, isStill, titleOf, normProjects } = window.ChatRefs
 
   if (!document.querySelector('link[data-chat-style]')) {
     const link = document.createElement('link')
@@ -165,7 +29,7 @@
   const Fmt = window.Fmt || require('./ui/fmt')
 
   const MARK = { claude: 'claude', codex: 'codex' }
-  const ico = (n, c) => `<svg class="${c || 'icon-sm'}"><use href="./assets/icons/sprite.svg#i-${n}"/></svg>`
+  const ico = (n, c) => `<svg class="${c || 'icon-sm'}"><use href="#i-${n}"/></svg>`
   const esc = t => String(t == null ? '' : t)
     .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
@@ -217,7 +81,8 @@
     tools: new Map(),      // tool id -> its row, so the result can land on it
   }
 
-  let pane, list, input, sendBtn, enginePill
+  let pane, list
+  let box = null                 // the pane's composer (ui/ask.js)
 
   // What is actually true of the engine that will run this turn, which is not the same
   // promise on both. Claude Code is spawned with its own tools removed and the Fetch
@@ -231,128 +96,13 @@
   }
 
   // ── attachments ────────────────────────────────────────────────────────
-  // Paste or drop a file into either composer and it becomes a tile above the text,
-  // never its filename as text. Images reach the model as images (ui/agent-chat.js);
-  // recordings and other files travel as paths the Fetch tools can use. One list for
-  // both composers, since the hero hands its message to this pane's thread.
-  const { webUtils, clipboard } = require('electron')
-  const MAX_ATT = 8
+  // The composer takes them in (ui/ask.js). Images reach the model as images
+  // (ui/agent-chat.js); recordings and other files travel as paths the Fetch tools can use.
   const IMG_RE = /\.(png|jpe?g|gif|webp|heic|tiff?)$/i
   const VID_RE = /\.(mov|mp4|m4v|webm|mkv)$/i
   const kindOf = p => IMG_RE.test(p) ? 'image' : VID_RE.test(p) ? 'video' : 'file'
   const fileUrl = p => 'file://' + encodeURI(p).replace(/#/g, '%23').replace(/\?/g, '%3F')
   const baseName = p => String(p).split('/').pop()
-  let attach = []                // [{ path, kind, name }]
-  let heroSync = () => {}
-
-  function addAttachments(paths) {
-    let over = 0
-    for (const p of paths) {
-      if (!p || attach.some(a => a.path === p)) continue
-      if (attach.length >= MAX_ATT) { over++; continue }
-      attach.push({ path: p, kind: kindOf(p), name: baseName(p) })
-    }
-    if (over && window.toast) toast(`Up to ${MAX_ATT} attachments per message`, 'bad')
-    paintAttach()
-  }
-
-  function tileHtml(a, i) {
-    const x = `<button type="button" class="att-x" data-unattach="${i}" aria-label="Remove ${esc(a.name)}">${ico('x', 'icon-xs')}</button>`
-    if (a.kind === 'image') {
-      return `<div class="att att-img" title="${esc(a.name)}"><img src="${esc(fileUrl(a.path))}" alt="">${x}</div>`
-    }
-    if (a.kind === 'video') {
-      return `<div class="att att-img att-vid" title="${esc(a.name)}">
-        <video src="${esc(fileUrl(a.path))}#t=0.4" muted preload="metadata" playsinline></video>
-        <span class="att-badge">${ico('play-fill', 'icon-xs')}<span class="att-dur"></span></span>${x}</div>`
-    }
-    const ext = (a.name.match(/\.([a-z0-9]{1,5})$/i) || [, 'file'])[1]
-    return `<div class="att att-file" title="${esc(a.path)}">
-      <span class="att-ico">${ico('file-text', 'icon-sm')}</span>
-      <span class="att-meta"><span class="att-name">${esc(a.name)}</span><span class="att-ext">${esc(ext.toUpperCase())}</span></span>${x}</div>`
-  }
-
-  function paintAttach() {
-    for (const id of ['chatAtt', 'heroAtt']) {
-      const tray = document.getElementById(id)
-      if (!tray) continue
-      tray.hidden = !attach.length
-      tray.innerHTML = attach.map(tileHtml).join('')
-      tray.querySelectorAll('video').forEach(v => v.addEventListener('loadedmetadata', () => {
-        const d = v.duration, lab = v.parentElement.querySelector('.att-dur')
-        if (lab && isFinite(d)) lab.textContent = Fmt.clock(d)
-      }, { once: true }))
-    }
-    if (sendBtn) sync()
-    heroSync()
-  }
-
-  // Paths from a paste or a drop. Files from Finder have a path; an image copied to
-  // the clipboard (a screenshot) does not, so main writes it to the temp dir first.
-  async function pathsFrom(dt) {
-    const out = []
-    for (const f of Array.from((dt && dt.files) || [])) {
-      let p = ''
-      try { p = webUtils.getPathForFile(f) } catch {}
-      if (p) out.push(p)
-      else if (/^image\//.test(f.type)) {
-        const bytes = new Uint8Array(await f.arrayBuffer())
-        out.push(await ipcRenderer.invoke('chat-attach-blob', { bytes, type: f.type }))
-      }
-    }
-    return out
-  }
-
-  // Copying files in Finder puts their paths on the pasteboard, and Chromium pastes
-  // only the bare filename as text. Read the real paths, synchronously, so the paste
-  // can be stopped before that text lands.
-  function finderPaths() {
-    const out = []
-    try {
-      const plist = clipboard.read('NSFilenamesPboardType')
-      for (const m of String(plist || '').matchAll(/<string>([^<]+)<\/string>/g)) {
-        out.push(m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'))
-      }
-    } catch {}
-    if (!out.length) try {
-      const url = clipboard.read('public.file-url')
-      if (url && url.startsWith('file://')) out.push(decodeURIComponent(new URL(url).pathname))
-    } catch {}
-    return out
-  }
-
-  function wireAttach(field, zone) {
-    field.addEventListener('paste', async e => {
-      const finder = finderPaths()
-      if (finder.length) { e.preventDefault(); addAttachments(finder); return }
-      const dt = e.clipboardData
-      if (dt && dt.files && dt.files.length) {
-        e.preventDefault()
-        addAttachments(await pathsFrom(dt))
-      }
-    })
-    zone.addEventListener('dragover', e => {
-      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return
-      e.preventDefault()
-      zone.classList.add('is-drop')
-    })
-    zone.addEventListener('dragleave', e => { if (!zone.contains(e.relatedTarget)) zone.classList.remove('is-drop') })
-    zone.addEventListener('drop', async e => {
-      zone.classList.remove('is-drop')
-      if (!e.dataTransfer || !e.dataTransfer.files.length) return
-      e.preventDefault()
-      addAttachments(await pathsFrom(e.dataTransfer))
-      field.focus()
-    })
-    zone.addEventListener('click', e => {
-      const x = e.target.closest('[data-unattach]')
-      if (!x) return
-      e.preventDefault()
-      attach.splice(+x.dataset.unattach, 1)
-      paintAttach()
-      field.focus()
-    })
-  }
 
   // ── Biscuit's face follows the turn ──────────────────────────────────
   // The chat already knows everything that happens in a turn, so the dog in its
@@ -457,7 +207,7 @@
 
   function wireIntro() {
     list.querySelectorAll('.chat-eg').forEach(b => {
-      b.onclick = () => { input.value = b.dataset.ask || b.textContent; grow(); input.focus(); sync() }
+      b.onclick = () => box.type(b.dataset.ask || b.textContent)
     })
   }
 
@@ -471,7 +221,7 @@
         <img class="biscuit" src="./assets/mascot/sit-happy.png" alt="">
         <div class="chat-head-txt">
           <span class="chat-title">Chat</span>
-          <span class="chat-sub" id="chatSub">on your own plan</span>
+          <span class="chat-sub" id="chatSub" tabindex="-1">on your own plan</span>
         </div>
         <button type="button" class="btn btn-ghost btn-sm chat-new" id="chatNew"
           data-tip="Clear this chat and start a fresh conversation">${ico('plus', 'icon-sm')}New chat</button>
@@ -483,32 +233,19 @@
       </div>
 
       <form class="chat-composer" id="chatForm">
-        <div class="popover chat-mention" id="chatMention" hidden></div>
         <div class="chat-on-row" id="chatOn" hidden></div>
-        <div class="chat-ctx" id="chatCtx" hidden></div>
         <div class="chat-region" id="chatRegion" hidden></div>
-        <div class="att-tray" id="chatAtt" hidden></div>
-        <textarea id="chatInput" rows="1" placeholder="Ask anything, or type @ to point at a recording or project"></textarea>
-        <div class="chat-foot">
-          <button type="button" class="chat-engine" id="chatEngine"></button>
-          <span class="chat-hint" id="chatTrust"></span>
-          <button type="button" class="chat-mic" id="chatMic"
-            data-tip="Dictate. Transcribed on this Mac.">${ico('microphone', 'icon-sm')}</button>
-          <button type="submit" class="chat-send" id="chatSend" aria-label="Send" disabled>${ico('arrow-right', 'icon-sm')}</button>
-        </div>
+        <div id="chatBox"></div>
       </form>`
     document.body.appendChild(pane)
 
     list = pane.querySelector('#chatList')
-    input = pane.querySelector('#chatInput')
-    sendBtn = pane.querySelector('#chatSend')
-    enginePill = pane.querySelector('#chatEngine')
+    box = Ask.mount(pane.querySelector('#chatBox'), { key: 'chat', can: ['project', 'recording'], finish: 'compact',
+      placeholder: 'Ask anything. Type @ to point at something', commands: COMMANDS, onStop: stop, onSend: submit })
 
     pane.querySelector('#chatClose').onclick = () => toggle(false)
     pane.querySelector('#chatNew').onclick = newChat
-    // While a turn runs the send button is Stop. Enter never stops a turn (see the
-    // keydown below), only a deliberate click does.
-    pane.querySelector('#chatForm').onsubmit = e => { e.preventDefault(); state.busy ? stop() : submit() }
+    pane.querySelector('#chatForm').onsubmit = e => e.preventDefault()
     wireIntro()
     list.addEventListener('click', openCard)
     list.addEventListener('click', decide)
@@ -516,7 +253,7 @@
       if (!e.target.closest('[data-unon]')) return
       ctxOff = true
       paintOn()
-      input.focus()
+      box.focus()
     })
     window.addEventListener('fetch:editor-open', () => { ctxOff = false; paintOn(); paintIntro(); paintRegions() })
     window.addEventListener('fetch:editor-ready', () => { paintOn(); paintIntro(); paintRegions() })
@@ -529,49 +266,19 @@
     // an agent's edit changes what is worth suggesting, and what can be undone
     window.addEventListener('fetch:agent-edit', () => { paintIntro(); paintUndo() })
     // a rename can move the open recording under the chip, so look again before typing
-    // and warm the @ lists, so the first @ and a typed-through @name both have them
-    input.addEventListener('focus', () => { paintOn(); warmMentions() })
-    input.addEventListener('input', () => { grow(); sync() })
-    // Enter sends, Shift+Enter is a newline: this is a chat box, not a document.
-    input.addEventListener('keydown', e => {
-      if (mentionKey(e, input, pane.querySelector('#chatMention'))) return
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
-    })
-    wireMentions(input, pane.querySelector('#chatMention'))
-    pane.querySelector('#chatCtx').addEventListener('click', e => {
-      const x = e.target.closest('[data-untag]')
-      if (x) { tags.splice(+x.dataset.untag, 1); paintTags() }
-    })
+    pane.querySelector('#chatBox').addEventListener('focusin', () => { paintOn(); warmMentions() })
     pane.querySelector('#chatRegion').addEventListener('click', e => {
       const x = e.target.closest('[data-unregion]')
-      if (x) { dropRegion(+x.dataset.unregion); input.focus(); return }
+      if (x) { dropRegion(+x.dataset.unregion); box.focus(); return }
       // the chip goes back to the moment the area was drawn at, band and all
       const go = e.target.closest('[data-region]')
       if (go) window.dispatchEvent(new CustomEvent('fetch:region-show', { detail: regions[+go.dataset.region] }))
     })
-    wireAttach(input, pane.querySelector('#chatForm'))
-    enginePill.onclick = () => openPicker(enginePill)
-    enginePill.setAttribute('aria-haspopup', 'dialog')
-    pane.querySelector('#chatMic').onclick = micToggle
   }
 
   // ── @ mentions ─────────────────────────────────────────────────────────
-  // Point at a recording instead of describing it. "Caption @demo-take" is exact;
-  // "caption the one from this morning" makes the agent guess, and a wrong guess on a
-  // recording is an edit to the wrong file.
-  //
-  // Rows follow the shape that makes this usable when twenty takes have similar
-  // names: the match is bolded, and the second line carries the one fact that
-  // disambiguates. Kind is shown as a glyph, not a thumbnail, because at this size
-  // kind resolves faster than a 20px picture.
-  //
-  // Projects come from the index main keeps of the person's coding tools
-  // ('list-projects'). Walking three tools' folders is not free, so the list is kept
-  // for half a minute and asked for as the pane opens, before the first @ is typed.
-  // No index, or one that fails, and the picker is recordings as it always was.
-  let tags = []                        // [{ name, path }] or a project's tagFor, riding along with the message
-  let mentionList = [], mentionPick = 0, mentionAt = -1, mentionSeq = 0
-
+  // The composer draws the list and keeps what was picked. These are the last lists seen,
+  // for a @name typed straight through without stopping on one, and for a card's picture.
   async function recordingsForMention() {
     try { return await ipcRenderer.invoke('list-recordings') || [] } catch { return [] }
   }
@@ -592,152 +299,6 @@
     projectsForMention()
   }
 
-  // Which field the picker is serving. The pane's composer and the Record screen's hero
-  // are two inputs onto one conversation, and the picker used to close over the pane's
-  // one, so typing @ at the front door did nothing at all: the lists were even warmed
-  // on focus there, and nothing was ever drawn with them.
-  function mentionQuery(el) {
-    const v = el.value, caret = el.selectionStart
-    const before = v.slice(0, caret)
-    const m = /(^|\s)@([^\s@]*)$/.exec(before)
-    if (!m) return null
-    return { q: m[2].toLowerCase(), at: caret - m[2].length - 1 }
-  }
-
-  const agoText = t => {
-    if (!t) return ''
-    const d = (Date.now() - t) / 1000
-    if (d < 3600) return Math.max(1, Math.round(d / 60)) + 'm ago'
-    if (d < 86400) return Math.round(d / 3600) + 'h ago'
-    return Math.round(d / 86400) + 'd ago'
-  }
-
-  function boldMatch(name, q) {
-    const i = q ? name.toLowerCase().indexOf(q) : -1
-    if (i < 0) return esc(name)
-    return esc(name.slice(0, i)) + '<strong>' + esc(name.slice(i, i + q.length)) + '</strong>' + esc(name.slice(i + q.length))
-  }
-
-  async function updateMention(el, pop) {
-    const hit = mentionQuery(el)
-    if (!hit) { pop.hidden = true; mentionAt = -1; return }
-    mentionAt = hit.at
-    // typing outruns the lookups; only the answer to the latest keystroke is drawn
-    const seq = ++mentionSeq
-    const [recs, projs] = await Promise.all([recordingsForMention(), projectsForMention()])
-    mentionSnap.recs = recs
-    if (seq !== mentionSeq) return
-    mentionList = mentionItems(recs, projs, hit.q, 8)
-    if (!mentionList.length) { pop.hidden = true; return }
-    mentionPick = Math.min(mentionPick, mentionList.length - 1)
-    pop.innerHTML = mentionList.map((r, i) =>
-      '<button type="button" class="popover-row chat-mention-row" data-i="' + i + '" data-on="' + (i === mentionPick) + '"' +
-        (r.kind === 'project' ? ' data-kind="project" title="' + esc(r.path) + '"' : '') + '>' +
-        (r.kind === 'project' ? projectRow(r, hit.q) : recordingRow(r, hit.q)) +
-      '</button>').join('')
-    pop.hidden = false
-    const on = pop.querySelector('[data-on="true"]')
-    if (on) on.scrollIntoView({ block: 'nearest' })
-  }
-
-  // A still is a Shot and a video a Recording, the Library's words, and both go by the
-  // Library's title: the name without its extension.
-  const STILL_RE = /\.(png|jpe?g|heic|webp|tiff?|bmp)$/i
-  const isStill = r => STILL_RE.test(String((r && (r.path || r.name)) || ''))
-  const titleOf = r => String(r.name || '').replace(/\.[^.]+$/, '') || String(r.name || '')
-  const recIcon = r => isStill(r) ? 'image' : r.srt ? 'closed-captioning' : 'film-strip'
-
-  function recordingRow(r, q) {
-    return ico(recIcon(r), 'icon-sm') +
-      '<span class="chat-mention-txt">' +
-        '<span class="chat-mention-name">' + boldMatch(titleOf(r), q) + '</span>' +
-        '<span class="chat-mention-sub">' + Fmt.join(
-          isStill(r) ? 'Shot' : 'Recording',
-          r.mb ? Fmt.bytes(r.mb * 1e6) : '',
-          r.mtime ? agoText(r.mtime) : '',
-          r.srt ? 'transcribed' : '') + '</span>' +
-      '</span>'
-  }
-
-  // A project row says which tool it came from in words, and the branch in mono,
-  // because two workspaces of one repo differ by exactly that.
-  function projectRow(p, q) {
-    return ico('folder', 'icon-sm') +
-      '<span class="chat-mention-txt">' +
-        '<span class="chat-mention-name">' + boldMatch(p.name, q) + '</span>' +
-        '<span class="chat-mention-sub">' + esc(SOURCE[p.source]) +
-          (p.repo && p.repo !== p.name ? ' · ' + esc(p.repo) : '') +
-          (p.branch ? ' · <span class="chat-mention-branch mono">' + esc(p.branch) + '</span>' : '') +
-          (p.at ? ' · ' + agoText(p.at) : '') + '</span>' +
-      '</span>'
-  }
-
-  function takeMention(i, el, pop) {
-    const r = mentionList[i]
-    if (!r || mentionAt < 0) return
-    const v = el.value, caret = el.selectionStart
-    el.value = (v.slice(0, mentionAt) + v.slice(caret)).replace(/\s{2,}/g, ' ')
-    el.selectionStart = el.selectionEnd = mentionAt
-    // The tag rides on the conversation, not on the box it was typed in: the hero sends
-    // through the pane, so a take pointed at from the front door is on the message the
-    // pane submits. The name cannot simply be left as text, because a take is called
-    // "Yolkling · hatch 3" and the typed-through reader only matches a word with no
-    // spaces in it.
-    if (!tags.some(t => t.path === r.path)) tags.push(tagFor(r))
-    pop.hidden = true
-    mentionAt = -1
-    paintTags(); grow(); sync(); el.focus()
-    if (heroSync) heroSync()
-    el.dispatchEvent(new Event('input'))
-  }
-
-  /**
-   * Wire the picker onto a composer. Both call it: the pane's input and the hero.
-   * Everything about which rows to show and what a pick does is shared; only the field
-   * and its popover differ.
-   */
-  function wireMentions(el, pop) {
-    el.addEventListener('input', () => updateMention(el, pop))
-    el.addEventListener('blur', () => setTimeout(() => { pop.hidden = true }, 120))
-    pop.addEventListener('mousedown', e => {
-      const row = e.target.closest('.chat-mention-row')
-      if (row) { e.preventDefault(); takeMention(+row.dataset.i, el, pop) }
-    })
-  }
-
-  // Arrow keys, Enter and Escape over an open picker, for whichever field owns it.
-  // True when the key was the picker's, so the caller knows not to send.
-  function mentionKey(e, el, pop) {
-    if (pop.hidden || !mentionList.length) return false
-    if (e.key === 'ArrowDown') { e.preventDefault(); mentionPick = (mentionPick + 1) % mentionList.length; updateMention(el, pop); return true }
-    if (e.key === 'ArrowUp') { e.preventDefault(); mentionPick = (mentionPick - 1 + mentionList.length) % mentionList.length; updateMention(el, pop); return true }
-    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); takeMention(mentionPick, el, pop); return true }
-    if (e.key === 'Escape') { e.preventDefault(); pop.hidden = true; return true }
-    return false
-  }
-
-  function paintTags() {
-    // Both trays, because a tag can be picked in either composer and the one you picked
-    // it in is the one you are looking at.
-    for (const host of [pane.querySelector('#chatCtx'), document.getElementById('heroCtx')]) {
-      if (host) paintTagsInto(host)
-    }
-  }
-  function paintTagsInto(host) {
-    host.hidden = !tags.length
-    host.innerHTML = tags.map((t, i) => t.kind === 'project'
-      ? '<span class="chat-tag" data-kind="project" title="' + esc(SOURCE[t.source] + ' · ' + t.path) + '">' +
-          ico('folder', 'icon-sm') +
-          '<span>' + esc(t.name) + '</span>' +
-          (t.branch ? '<span class="chat-tag-branch mono">' + esc(t.branch) + '</span>' : '') +
-          '<button type="button" data-untag="' + i + '" aria-label="Remove ' + esc(t.name) + '">' + ico('x', 'icon-sm') + '</button>' +
-        '</span>'
-      : '<span class="chat-tag" title="' + esc(t.name) + '">' + ico(isStill(t) ? 'image' : 'film-strip', 'icon-sm') +
-          '<span>' + esc(titleOf(t)) + '</span>' +
-          '<button type="button" data-untag="' + i + '" aria-label="Remove">' + ico('x', 'icon-sm') + '</button>' +
-        '</span>').join('')
-  }
-
   // ── lassoed areas ──────────────────────────────────────────────────────
   // The person drags a rectangle over the picture in the editor and it lands here as
   // a chip: what is in it, when it is, and the id the agent aims at. Gold, like the @
@@ -756,7 +317,7 @@
       if (regions.length > MAX_REGIONS) regions.shift()
       paintRegions()
       if (!state.open) toggle(true)
-      else input.focus()
+      else box.focus()
     },
     drop(id) { dropRegion(regions.findIndex(r => r.id === id)) },
     list() { return regions.slice() },
@@ -820,131 +381,15 @@
   // voiceover panel, which is the one feature here that does use the network.
   let rec = null, recChunks = [], recTimer = null, recStart = 0
 
-  async function micToggle() {
-    const btn = pane.querySelector('#chatMic')
-    if (rec) { stopDictation(); return }
+  const sync = () => { if (box) box.set({ busy: state.busy, doing: state.busy ? state.doing || { icon: 'think', says: 'Thinking' } : undefined }) }
 
-    let stream
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) }
-    catch { toast('Fetch needs microphone access to dictate', 'bad', 6000); return }
-
-    recChunks = []
-    rec = new MediaRecorder(stream, { mimeType: 'audio/webm' })
-    rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data) }
-    rec.onstop = async () => {
-      // Release the mic before the transcribe round trip, so the macOS recording
-      // indicator does not stay lit while we are only thinking.
-      stream.getTracks().forEach(t => t.stop())
-      clearInterval(recTimer); recTimer = null
-      rec = null
-      btn.dataset.state = 'thinking'
-      btn.setAttribute('data-tip', 'Transcribing on this Mac')
-
-      const blob = new Blob(recChunks, { type: 'audio/webm' })
-      if (blob.size < 2000) { resetMic(btn); return }      // a stray tap, not speech
-      const buf = new Uint8Array(await blob.arrayBuffer())
-      const r = await ipcRenderer.invoke('dictate', buf).catch(() => null)
-      resetMic(btn)
-      if (!r || !r.ok || !r.text) { toast((r && r.error) || 'Nothing was said', 'bad'); return }
-      input.value = input.value.trim() ? input.value.trim() + ' ' + r.text : r.text
-      grow(); sync(); input.focus()
-    }
-
-    rec.start()
-    recStart = Date.now()
-    btn.dataset.state = 'recording'
-    recTimer = setInterval(() => {
-      const s = Math.floor((Date.now() - recStart) / 1000)
-      btn.setAttribute('data-tip', s + 's. Click to stop.')
-      if (s >= 120) stopDictation()        // a mic left open is nobody's intent
-    }, 250)
-  }
-
-  function resetMic(btn) {
-    btn.dataset.state = ''
-    btn.setAttribute('data-tip', 'Dictate. Transcribed on this Mac.')
-  }
-  function stopDictation() { if (rec && rec.state !== 'inactive') rec.stop() }
-
-  // scrollHeight leaves out the border, so without it a one-line box sat 2px short
-  // and showed a scrollbar. It scrolls only once it reaches its cap.
-  const grow = () => {
-    // a closed pane measures 0, which pinned the box at 0px and clipped the text
-    // once it opened; leave the CSS height until there is something to measure
-    if (!input.offsetParent) { input.style.height = ''; return }
-    input.style.height = 'auto'
-    const want = input.scrollHeight + input.offsetHeight - input.clientHeight
-    input.style.height = Math.min(want, 160) + 'px'
-    input.style.overflowY = want > 160 ? 'auto' : 'hidden'
-  }
-  const sync = () => {
-    sendBtn.disabled = !state.busy && !input.value.trim() && !attach.length
-    const stopping = String(state.busy)
-    if (sendBtn.dataset.stop === stopping) return
-    sendBtn.dataset.stop = stopping
-    sendBtn.innerHTML = ico(state.busy ? 'stop-fill' : 'arrow-right', 'icon-sm')
-    sendBtn.setAttribute('aria-label', state.busy ? 'Stop' : 'Send')
-    if (state.busy) sendBtn.setAttribute('data-tip', 'Stop')
-    else sendBtn.removeAttribute('data-tip')
-    const nb = pane.querySelector('#chatNew')
-    nb.disabled = state.busy
-    nb.setAttribute('data-tip', state.busy ? 'Stop this turn first' : 'Clear this chat and start a fresh conversation')
-  }
-
-  // One label for both pills: vendor mark, model, then effort in a quieter weight.
-  // Before the catalogue arrives it falls back to the CLI name, so the pill is never
-  // blank on a slow first detect.
-  function pillHtml() {
-    const e = state.engines.find(x => x.id === state.engine) || state.engines[0]
-    if (!e) return null
-    const d = window.modelPicker && modelPicker.describe(state.models, state.pick)
-    const mark = `<img src="./assets/agents/${MARK[e.id]}.svg" alt="" onerror="this.remove()">`
-    return d
-      ? mark + `<span>${esc(d.model.label)}</span>` +
-        (d.effort ? `<span class="mp-pill-eff">${esc(d.effortLabel)}</span>` : '') + ico('caret-down', 'icon-sm')
-      : mark + `<span>${esc(e.label)}</span>`
-  }
-
+  // Which plan a turn runs on, under the pane's name, with what that engine can reach.
   function paintEngine() {
-    const html = pillHtml()
-    const e = state.engines.find(x => x.id === state.engine) || state.engines[0]
-    if (!html) {
-      enginePill.innerHTML = `<span class="chat-engine-none">No agent connected</span>`
-      pane.querySelector('#chatSub').textContent = 'no agent found'
-      const t = pane.querySelector('#chatTrust')
-      if (t) { t.textContent = ''; t.removeAttribute('data-tip') }
-      return
-    }
+    const e = state.engines.find(x => x.id === state.engine) || state.engines[0], sub = pane.querySelector('#chatSub')
+    if (!e) { sub.textContent = 'no agent found'; sub.removeAttribute('data-tip'); return }
     state.engine = e.id
-    enginePill.innerHTML = html
-    pane.querySelector('#chatSub').textContent = `on your ${e.label} plan`
-    paintTrust()
-  }
-
-  function paintTrust() {
-    const t = TRUST[state.engine] || TRUST.claude
-    const n = pane.querySelector('#chatTrust')
-    if (!n) return
-    n.textContent = t.label
-    n.setAttribute('data-tip', t.tip)
-  }
-
-  // Choosing a model chooses its CLI too: a Codex model runs on Codex. Each CLI keeps
-  // its own conversation (ui/agent-chat.js), so switching back picks the thread up.
-  function openPicker(anchor) {
-    if (!window.modelPicker || !state.models.length) return
-    modelPicker.show(anchor, {
-      catalogue: state.models,
-      value: state.pick,
-      mark: id => `./assets/agents/${MARK[id]}.svg`,
-      onPick: v => {
-        state.pick = v
-        state.engine = v.engine
-        if (window.savePrefs) savePrefs({ chatModel: v })
-        paintEngine()
-        paintHeroEngine()
-      },
-    })
+    sub.textContent = `on your ${e.label} plan`
+    const t = TRUST[e.id]; if (t) sub.setAttribute('data-tip', t.tip)
   }
 
   const atBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80
@@ -991,30 +436,44 @@
       'chat-msg chat-me' + (typed ? '' : ' chat-me-only-att'))
   }
 
-  async function submit() {
-    const typed = input.value.trim()
-    if ((!typed && !attach.length) || state.busy) return
-    // a pref changed while the pane stayed open still decides this turn
-    if (state.models.length) { adoptPick(); if (state.pick) state.engine = state.pick.engine; paintEngine(); paintHeroEngine() }
-    const text = typed || (attach.length === 1 ? 'Take a look at this.' : 'Take a look at these.')
+  // A slash at the start of a message. The first two are Fetch's own; the rest are said to
+  // the agent in full, with whatever was written after them.
+  const COMMANDS = [
+    { id: 'new', name: 'new', note: 'Clear this chat and start again', icon: 'add' },
+    { id: 'record', name: 'record', note: 'Set up a recording', icon: 'video' },
+    { id: 'captions', name: 'captions', note: 'Caption what is said', icon: 'chat', ask: 'Transcribe this recording and add captions.' },
+    { id: 'tighten', name: 'tighten', note: 'Cut the silences', icon: 'shorter', ask: 'Cut the dead air from this recording.' },
+    { id: 'zoom', name: 'zoom', note: 'Move in on what matters', icon: 'search', ask: 'Add zooms on the moments that matter in this recording.' },
+    { id: 'check', name: 'check', note: 'Look it over before it goes out', icon: 'see', ask: 'Review this recording and tell me what you would fix.' },
+    { id: 'export', name: 'export', note: 'Render the finished file', icon: 'download', ask: 'Export this recording.' },
+  ]
+  const ended = () => new Promise(ok => { const t0 = Date.now(), id = setInterval(() => { if (!state.busy || Date.now() - t0 > 15000) { clearInterval(id); ok() } }, 80) })
 
-    const sentAtt = attach.slice()
-    attach = []; paintAttach()
-    // the chips were for this message; the conversation remembers them from here
-    // plus any @name typed straight through that names exactly one thing
-    // (read from the last lists fetched, so nothing is awaited before the turn starts)
-    const sentTags = tags.slice()
+  /** One message from the composer: what was written, what was pointed at, and what came with it. */
+  async function submit(m) {
+    const word = /^\/([a-z]+)(?=\s|$)\s*/.exec(m.text), cmd = word && COMMANDS.find(c => c.name === word[1])
+    if (cmd && cmd.id === 'new') return newChat()
+    if (cmd && cmd.id === 'record') { const b = document.getElementById('setupBtn'); if (window.show) show('record'); if (b) b.click(); return }
+    // sent with Command and Enter while it works: that turn is stopped, and this one is next
+    if (state.busy) { if (!m.now) throw new Error('busy'); stop(); await ended(); if (state.busy) throw new Error('busy') }
+    const typed = cmd ? [cmd.ask, m.text.slice(word[0].length)].filter(Boolean).join(' ') : m.text
+    const sentAtt = m.files.map(f => ({ path: f, kind: kindOf(f), name: baseName(f) }))
+    // a pref changed while the pane stayed open still decides this turn
+    if (state.models.length) { adoptPick(); if (state.pick) state.engine = state.pick.engine; paintEngine() }
+    const text = (typed || (sentAtt.length === 1 ? 'Take a look at this.' : 'Take a look at these.')) + m.words.map(w => `\n\nPasted by the person:\n${w}`).join('')
+
+    // what was picked after an @, plus any @name typed straight through that names exactly
+    // one thing (read from the last lists fetched, so nothing is awaited before the turn starts)
+    const sentTags = m.refs.filter(r => r.path)
     for (const t of bareMentions(typed, mentionSnap.recs, mentionSnap.projs)) {
       if (!sentTags.some(x => x.path === t.path)) sentTags.push(t)
     }
-    tags = []; paintTags()
     // the lassoed areas go with this message and no other: the agent is told about
     // them once, and the chips leave the composer as the message does
     const sentRegions = regions.slice()
     regions = []; paintRegions()
     const display = { text: typed, tags: sentTags, attachments: sentAtt, regions: sentRegions }
     renderUser(display)
-    input.value = ''; grow()
     startTurn()
 
     // Every turn opens with where things stand now: the take on screen and its edit.
@@ -1072,7 +531,7 @@
   // between tool calls reads as thinking rather than as a hang.
   let statusEl = null
   function startTurn() {
-    state.busy = true; sync()
+    state.busy = true; state.doing = null; sync()
     turn.made = false; turn.stopped = false
     // one chat turn is one level of undo, however many passes the agent makes
     if (window.fetchUndo) window.fetchUndo.mark()
@@ -1093,7 +552,7 @@
     if (!state.busy) return
     if (turn.pending) { turn.stopped = true; return }
     ipcRenderer.send('chat-cancel')
-    sendBtn.disabled = true                     // until the turn reports it has ended
+    state.doing = { icon: 'stopped', says: 'Stopping' }; sync()
     if (statusEl) statusEl.lastElementChild.textContent = 'Stopping…'
   }
 
@@ -1108,7 +567,7 @@
     state.tools.clear()
     lastCard = null
     setFace('rest')
-    input.focus()
+    box.focus()
   }
 
   // One row per tool call, filled in when its result arrives. The row appears the
@@ -1126,7 +585,9 @@
     n.dataset.tool = toolOf(ev)
     n._input = ev.input || {}          // the card needs the path the tool was pointed at
     state.tools.set(ev.id, n)
+    if (state.busy) { state.doing = { icon: DOES(toolOf(ev)), says: String(ev.name || '').replace(/^mcp__fetch__/, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), what: n._input.path ? stemOf(n._input.path) : undefined }; sync() }
   }
+  const DOES = t => (/record|shot|frame|screen|look/.test(t) ? 'see' : /export/.test(t) ? 'download' : /apply|edit|caption|zoom|remove|enhance/.test(t) ? 'edit' : /list|get|transcri|review/.test(t) ? 'read' : 'run')
 
   function toolDone(ev) {
     const n = state.tools.get(ev.id)
@@ -1607,7 +1068,7 @@
       else if (!ev.ok && ev.error) add(ico('warning-circle', 'icon-xs') + '<span>' + esc(ev.error) + '</span>', 'chat-msg chat-err')
       if (replay) return
       hideStatus()
-      state.busy = false; sync()
+      state.busy = false; state.doing = null; sync()
       paintOn()                        // the turn may have opened or renamed a take
       if (ev.cancelled) setFace('rest')
       else if (!ev.ok) setFace('fail')
@@ -1637,17 +1098,20 @@
     list.scrollTop = list.scrollHeight
   }
 
-  function toggle(open) {
+  // The page a film is made on has its own Biscuit and its own box, so asking there means
+  // that box: a second pane over it hid the picture and split one conversation in two.
+  const ownBox = () => window.films && /^films?$/.test(document.documentElement.dataset.view || '')
+  function toggle(open, text) {
+    if (open == null && !state.open && ownBox() && window.films.talk()) return
     state.open = open == null ? !state.open : open
     pane.hidden = !state.open
     document.getElementById('stage').classList.toggle('with-chat', state.open)
-    // the hero composer hides while the pane is open, so a half-typed line moves across
-    const hero = document.getElementById('heroInput')
-    if (state.open && hero && hero.value.trim() && !input.value.trim()) {
-      input.value = hero.value; hero.value = ''
-      hero.dispatchEvent(new Event('input')); grow(); sync()
+    // the front door's composer hides while the pane is open, so a half-typed line moves across
+    if (state.open && hero && hero.draft.text.trim() && !box.draft.text.trim()) {
+      const d = hero.draft; box.change({ text: d.text, mentions: d.mentions, attachments: d.attachments }); hero.change({ text: '', mentions: [], attachments: [] })
     }
-    if (state.open) { input.focus(); refreshEngines(); paintOn(); paintIntro(); paintUndo() }
+    if (state.open && text) box.type(text)
+    if (state.open) { if (!text) box.focus(); refreshEngines(); paintOn(); paintIntro(); paintUndo() }
     window.dispatchEvent(new CustomEvent('fetch:chat-toggle', { detail: { open: state.open } }))
     // The pane pushes the stage rather than covering it, and the window did not resize,
     // so the editor is told to measure again: the video, the timeline and its tracks.
@@ -1668,68 +1132,23 @@
     adoptPick()
     if (state.pick) state.engine = state.pick.engine
     paintEngine()
-    if (window.__paintHeroEngine) window.__paintHeroEngine()
   }
 
   // The hero composer on the Record screen is the same conversation as the pane, not
   // a second one. Typing there opens the pane and sends, so a question asked from the
   // front door and a follow-up asked in the sidebar are one thread.
+  let hero = null
   function wireHero() {
-    const form = document.getElementById('heroAsk')
-    const field = document.getElementById('heroInput')
-    const send = document.getElementById('heroSend')
-    const chips = document.getElementById('heroChips')
-    if (!form || !field) return
-
-    const grow = () => { field.style.height = 'auto'; field.style.height = Math.min(field.scrollHeight, 140) + 'px' }
-    const sync = () => { send.disabled = !field.value.trim() && !attach.length }
-    heroSync = sync
-
-    const ask = text => {
-      if (!text.trim() && !attach.length) return
-      toggle(true)
-      input.value = text
-      field.value = ''; grow(); sync()
-      submit()
-    }
-
-    const heroPop = document.getElementById('heroMention')
-    field.addEventListener('input', () => { grow(); sync() })
-    // the front door sends through the pane, so it warms the @ lists the same way
-    field.addEventListener('focus', warmMentions)
-    // and now draws with them: the same picker, on this field
-    if (heroPop) wireMentions(field, heroPop)
-    field.addEventListener('keydown', e => {
-      if (heroPop && mentionKey(e, field, heroPop)) return
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(field.value) }
-    })
-    const heroTray = document.getElementById('heroCtx')
-    if (heroTray) heroTray.addEventListener('click', e => {
-      const x = e.target.closest('[data-untag]')
-      if (x) { tags.splice(+x.dataset.untag, 1); paintTags() }
-    })
-    wireAttach(field, form)
-    form.onsubmit = e => { e.preventDefault(); ask(field.value) }
-
+    const host = document.getElementById('heroAsk'), chips = document.getElementById('heroChips')
+    if (!host) return
+    const ask = m => { toggle(true); return submit(m) }
+    hero = Ask.mount(host, { key: 'record', can: ['project', 'recording'], commands: COMMANDS, onSend: ask,
+      placeholder: 'Record my Chrome window, then caption it' })
+    host.addEventListener('focusin', warmMentions)
     chips.addEventListener('click', e => {
       const chip = e.target.closest('[data-ask]')
-      if (chip) ask(chip.dataset.ask)
+      if (chip) ask({ text: chip.dataset.ask, refs: [], files: [], words: [] }).catch(() => box.type(chip.dataset.ask))
     })
-
-    // mirror the engine pill so the front door says which plan this runs on
-    const pill = document.getElementById('heroEngine')
-    if (pill) {
-      pill.onclick = () => openPicker(pill)
-      pill.setAttribute('aria-haspopup', 'dialog')
-      window.__paintHeroEngine = paintHeroEngine
-      paintHeroEngine()
-    }
-  }
-
-  function paintHeroEngine() {
-    const pill = document.getElementById('heroEngine')
-    if (!pill) return
-    pill.innerHTML = pillHtml() || `<span class="chat-engine-none">No agent connected</span>`
   }
 
   function init() {
@@ -1741,9 +1160,10 @@
     sync()
     document.addEventListener('keydown', e => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); toggle() }
-      if (e.key === 'Escape' && state.open && document.activeElement === input) toggle(false)
+      if (e.key === 'Escape' && !e.defaultPrevented && state.open && pane.querySelector('#chatBox').contains(document.activeElement)) toggle(false)
     })
     window.toggleChat = toggle
+    new MutationObserver(() => { if (state.open && ownBox()) toggle(false) }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] })
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init)

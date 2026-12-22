@@ -40,7 +40,7 @@ if (!headless) {
 }
 
 // ── storage ────────────────────────────────────────────────────────────────
-const DIR = path.join(os.homedir(), 'Library', 'Application Support', 'Fetch')
+const DIR = process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library', 'Application Support', 'Fetch')
 const FILE = path.join(DIR, 'collections.json')
 
 const empty = () => ({ folders: [], sources: {} })
@@ -221,7 +221,7 @@ function platformsIn(groups) {
 
 // ── tiny local helpers, kept self-contained ─────────────────────────────────
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n }
-const ico = (name, cls = 'icon-sm') => `<svg class="${cls}"><use href="./assets/icons/sprite.svg#i-${name}"/></svg>`
+const ico = (name, cls = 'icon-sm') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
@@ -409,7 +409,7 @@ function saveRoot() {
       if (prefs && prefs.saveDir) return prefs.saveDir
     } catch {}
   }
-  return path.join(os.homedir(), 'Movies', 'Fetch')
+  return path.join(process.env.FETCH_PROFILE || os.homedir(), 'Movies', 'Fetch')
 }
 
 // Every file in the hidden folder that belongs to this stem, by name rather than by a
@@ -802,15 +802,10 @@ function sampleBannerHTML() {
     <button class="btn btn-sm lib-sample-leave" id="libLeaveSample" data-tip="Deletes the sample and anything made from it, then puts your library back">${ico('arrow-left')}<span>Back to my library</span></button>
   </div>`
 }
-// Hands a line to the chat composer and opens the pane. The composer is ui/chat.js's;
-// this only types into it, the way a person would, and never sends.
+// Hands a line to the chat's composer and opens the pane. It types and never sends.
 function askAgent(text) {
-  if (typeof window.toggleChat === 'function') window.toggleChat(true)
-  const input = document.getElementById('chatInput')
-  if (!input) { say('Open the chat with Cmd J and ask: ' + text, 'ok', 8000); return }
-  input.value = text
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  input.focus()
+  if (typeof window.toggleChat === 'function') window.toggleChat(true, text)
+  else say('Open the chat with Cmd J and ask: ' + text, 'ok', 8000)
 }
 function wireSample(bar) {
   const S = () => require('./sample')

@@ -1,0 +1,90 @@
+{
+  "component": "Toasts",
+  "job": "Tell someone what happened while they were busy with something else, and let them get back to it in one move.",
+  "idea": "A toast holds the thing itself, small: the file, the face, the letter. The words are a strip of paper folded up behind it. It comes from where it was, the strip opens, and when the toast leaves, the strip folds up again and the thing goes to where it lives. So you always know where to find it later, and Undo is seen putting it back.",
+  "needs": ["icons", "buttons"],
+  "shares": ["components/sidebar/menu.tsx", "components/sidebar/types.ts"],
+  "words": {
+    "about": "The thing it tells of. Give it a picture that fills a square of 48px, its home, and where it came from.",
+    "home": "The data-home of the element where the thing lives. Give several, the nearest first: its own tile, then the word Files in the menu.",
+    "from": "Where it was until now. It is seen leaving there, and Undo takes it back.",
+    "same": "Two with the same word become one, with a count.",
+    "state": "news, work, waits, done or failed. Work and what waits, fails or asks never leaves by itself.",
+    "far": "How far the work is, 0 to 1. The picture is uncovered as far.",
+    "material": "solid, frost or glass, as in Segments.",
+    "clear": "For frost and glass: how much of what is behind comes through, 0 to 1."
+  },
+  "choose": {
+    "a Button that says how it went": "When someone has just pressed something and is still looking at it: Sending, Sent, Undo. Not a toast. They would have to look for the answer in a corner.",
+    "toast": "When it happened somewhere else or later: an agent is done, someone answered, a long upload, you are offline.",
+    "toast with undo": "Several things put away at once. Their place on the screen is gone, so the way back has to be somewhere else.",
+    "toast.work": "Anything that takes longer than someone will stand and wait for. One toast from start to end.",
+    "answers": "An agent that can't go on without a yes or no. For anything with more to read, take them there.",
+    "a dialog": "When nothing else may happen before it is answered.",
+    "words in the page": "When it is about what they are looking at, such as a field that is wrong.",
+    "material solid": "Nearly always.",
+    "material frost": "Over photos, long text, or a page that scrolls beneath it.",
+    "material glass": "Over something worth seeing, such as a map or a picture.",
+    "place": "Bottom end on a wide screen, where nothing is pressed often. Top on a phone if there is a box to write in at the bottom, or bottom with keepClearOf."
+  },
+  "compose": {
+    "why": "Put <Toasts /> once in your app and call toast() from anywhere, also outside React.",
+    "example": "toast({ title: \"3 letters put away\", about: letters.map((l) => ({ picture: <Face name={l.from} size={48} />, from: `letter-${l.id}`, home: \"archive\" })), undo: () => bringBack(letters) })",
+    "work": "toast.work(({ signal, progress }) => upload(file, { signal, onProgress: progress }), { title: \"Sending oven.pdf\", stops: true, about: { picture, home: [\"file-oven\", \"files\"] }, done: { title: \"oven.pdf is there\", go: { name: \"Open\", go: open } }, failed: (why) => ({ title: \"oven.pdf didn't get there\", says: why.message }) })",
+    "a live picture": "about: { picture: <LineLive on={false} /> } while the connection is gone, <ChartLive values={week} /> for numbers. Any drawing of your own will do. Let it move only while it means something.",
+    "a home": "<li data-home=\"file-oven\">. That is all. onLand tells you when something arrives there, so you can mark it as new.",
+    "a panel of its own": "const mine = createToasts(), then <Toasts from={mine} inside /> in the panel and mine.toast() for its news.",
+    "your own part": "ToastCard takes children: ToastPicture, ToastWords, ToastEnd, ToastAnswers and ToastClose in any order."
+  },
+  "inChat": {
+    "why": "There is no tool for the agent in a chat. Its answer is where someone is already looking, so it says there what it did. Your app calls toast() when that chat is not the one on the screen.",
+    "never": "Tell in a toast what the open chat says already."
+  },
+  "finishes": {
+    "compact": { "radius": 14, "gap": 5, "feel": "Editors and side panels." },
+    "soft": { "radius": 22, "gap": 7, "feel": "Apps for everyone." },
+    "outline": { "radius": 18, "gap": 6, "feel": "Documents and quiet pages." }
+  },
+  "sizes": {
+    "picture": 48,
+    "width": "392px, and on a phone the whole width less 12px on each side",
+    "tab": "30px tall, 44px to a finger"
+  },
+  "behaviour": {
+    "how long": "5 seconds, 8 with an undo. What works, waits, failed or asks stays until that is over. The time of an undo only runs while it can be seen.",
+    "words that need room": "A few words are never broken into four short lines to make room for a button. If they do not fit beside it, it goes beneath them and they have the whole width.",
+    "a hand near it": "While you point at it, move towards it, hold it or are in it by keyboard, no time runs out, nothing leaves and nothing takes another's place. What comes new waits its turn at the far end.",
+    "after one leaves": "Its place stays empty until your hand has gone, so the next Close is never pushed under your finger.",
+    "a press too late": "A toast that is just leaving, or has just come, takes the press and does nothing with it for a third of a second. What is beneath is never hit by mistake.",
+    "the pile": "The newest one is at the edge, with a tab on it that shows the others in small. Point at it, or press the tab, and each comes out of the tab as a small parcel and opens beyond it. The front one and the tab never move for that. With many, the list scrolls.",
+    "thrown": "Take one and throw it to either side. It goes on at the speed your hand had. Let go slowly or back and it returns. A question gives a little and stays. The thing still goes home.",
+    "pointed at": "The place where its thing lives gets a line round it, if it is on the screen.",
+    "home not on the screen": "It goes to the next one in the list. If none can be seen, only the toast leaves.",
+    "put away while working": "The work goes on. It comes back when it is done or failed.",
+    "window hidden": "No time runs. Back again, what came meanwhile is told in one line on the tab.",
+    "caught on the way": "A new one, a press or a throw while something still opens or folds goes on from where that is. Nothing starts again from the beginning.",
+    "reduced motion": "With reduced motion nothing folds or flies. It fades in and out in 150ms, and its home still gets the line.",
+    "by keyboard": "F8 goes to it from anywhere and back, Escape goes back. Up and down go from one to the next, Enter opens, Delete puts away.",
+    "said out loud": "News at the next pause. A question or a failure at once."
+  },
+  "motion": {
+    "arrive": { "ms": 450, "why": "The thing comes in with its words folded up behind it, then the strip is pulled open, panel by panel. You see what it is about before there is anything to read, and the words can be read half way." },
+    "home": { "ms": 480, "why": "The strip folds up behind the thing, and the thing flies to where it lives, which gives a little when it lands. Off, that place still gets its line." },
+    "fan": { "ms": 450, "why": "The others come out of the tab folded up and open one after the other, so you see where they were and will be again." },
+    "swap": { "ms": 360, "why": "A small wave runs through the strip when work is done, has failed, or came once more. A count ticks up." },
+    "heat": { "ms": 1400, "why": "A ring runs out while something can be taken back, and turns while something works. Off, the seconds are counted in numbers." }
+  },
+  "whole": [
+    { "law": "piled", "name": "One left edge", "derive": "pictures and words start within 0.5px", "why": "Under each other they are one list, whatever each has to say." }
+  ],
+  "parts": [
+    { "id": "shell", "name": "Pile", "use": "Toasts", "does": "All that happened, in one place at the edge of the screen or a panel.", "why": "Three cards in a corner cover what you do. One card with a tab covers as little as one.", "law": "roomy", "derive": "nothing sticks out sideways", "never": "Lie over the box someone writes in, or the bar at the bottom of a phone." },
+    { "id": "card", "name": "Toast", "use": "ToastCard", "does": "One thing that happened. Press it to go there, or throw it away.", "why": "It is small enough to read at a glance and large enough to take with a thumb.", "law": "concentric", "derive": "outer corner − gap = inner corner", "never": "Leave while someone is reaching for it." },
+    { "id": "picture", "name": "The thing", "use": "ToastPicture", "does": "The file, the face or the letters themselves. While it is on its way it is uncovered as far as it has come.", "why": "You know a face or a page before you have read a word. And seen flying home, you know where it is.", "law": "touch", "min": 48, "derive": "≥ 48px, enough to know it", "never": "Put a green tick or a blue i here when the thing itself can be shown." },
+    { "id": "words", "name": "Words", "use": "ToastWords", "does": "What happened, and one line more.", "why": "It has a few seconds of someone's attention, while they do something else.", "law": "contrast", "min": 7, "derive": "contrast ≥ 7 : 1", "never": "Say “Success” or “Oops”. Say what is where now." },
+    { "id": "end", "name": "One thing to do", "use": "ToastEnd", "does": "Undo with the time left, Stop, Try again or Open. Beside the words if both fit on one line, or beneath them.", "why": "One button can be chosen without thinking. While you point at it, it stays what it is.", "law": "touch", "min": 30, "derive": "≥ 30px, and 44px tall to a finger", "never": "Turn Stop into Open under someone's finger." },
+    { "id": "lid", "name": "Tab", "use": "Toasts", "does": "Shows the others in small, and how many. Press it and they stay open.", "why": "Bare edges behind a card say there is more, not what. And it is the way in for a finger, which can't hover.", "law": "touch", "min": 30, "derive": "≥ 30px, and 44px tall to a finger", "never": "Move it when the others come out. It is under the pointer just then." },
+    { "id": "list", "name": "The others", "use": "Toasts", "does": "Everything that is still there, newest nearest. It scrolls when there is a lot.", "why": "Away for an hour, you want all of it at once, not one after the other.", "law": "roomy", "derive": "nothing sticks out sideways", "never": "Fill up a hole while the pointer is still on it." },
+    { "id": "answers", "name": "Answers", "use": "ToastAnswers", "does": "Yes or no, when an agent can't go on without you.", "why": "It waits, so it never leaves by itself. The likely answer is first and dark.", "law": "apart", "min": 4, "derive": "≥ 4px between buttons", "never": "Ask here for something that can't be taken back." }
+  ]
+}

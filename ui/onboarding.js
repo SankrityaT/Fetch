@@ -35,7 +35,7 @@
 
   // Hard-coded per spec: the Settings page reads and writes this same file,
   // so every write here is a shallow merge, never a wholesale overwrite.
-  var PREFS_DIR = path.join(os.homedir(), 'Library/Application Support/Fetch')
+  var PREFS_DIR = process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch')
   var PREFS_PATH = path.join(PREFS_DIR, 'prefs.json')
 
   function readPrefs() {
@@ -54,7 +54,7 @@
   }
 
   var ico = function (name, cls) {
-    return '<svg class="' + (cls || 'icon-sm') + '"><use href="./assets/icons/sprite.svg#i-' + name + '"/></svg>'
+    return '<svg class="' + (cls || 'icon-sm') + '"><use href="#i-' + name + '"/></svg>'
   }
   var el = function (tag, cls, html) {
     var n = document.createElement(tag)

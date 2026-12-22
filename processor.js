@@ -598,6 +598,40 @@ function findTranscriber() {
   throw new Error('Transcribe.app is missing from this build')
 }
 
+/**
+ * Cuts, checked by listening to them. A recogniser's idea of where a word starts is not good
+ * enough to join on, and no measure of loudness always is. So each join is made a couple of
+ * dozen ways, a few hundredths of a second apart, and heard back on this Mac: the one kept is
+ * the one that says the words that were meant to be left, and nothing else.
+ *   joins: [{ cut: [a, b], from, to, words: [...] }]   what surrounds it, and what it should say
+ */
+async function hearJoins(srcArg, opts = {}, onProgress, jobId) {
+  const { src, meta, done } = await ensureSeekable(srcArg, jobId), Words = require('./ui/words')
+  const own = path.join(os.tmpdir(), `qr-join-${process.pid}-${Math.random().toString(36).slice(2, 8)}`), R = 16000, GAP = 0.9
+  try {
+    if (!meta.hasAudio) return { cuts: (opts.joins || []).map(j => ({ cut: j.cut, heard: false })) }
+    const parts = [], tries = []; let at = 0
+    const put = b => { parts.push(b); at += b.length / 2 / R }
+    for (const [n, j] of (opts.joins || []).entries()) {
+      const pcm = await new Promise((resolve, reject) => { const got = [], p = spawn(FFMPEG, ['-v', 'quiet', '-i', src, ...alignArgs(meta), '-ss', String(j.from), '-to', String(j.to), '-vn', '-ac', '1', '-ar', String(R), '-f', 's16le', '-']); register(jobId, p); p.stdout.on('data', d => got.push(d)); p.on('error', e => { unregister(jobId, p); reject(e) }); p.on('close', () => { unregister(jobId, p); resolve(Buffer.concat(got)) }) })
+      const total = pcm.length >> 1, sample = s => Math.max(0, Math.min(total, Math.round((s - j.from) * R)))
+      for (const o of Words.tries(j.cut)) { const a = sample(o.cut[0]), b = sample(o.cut[1]); if (b <= a) continue
+        const one = Buffer.concat([pcm.subarray(0, a * 2), pcm.subarray(b * 2)]), F = Math.round(JOIN_XF * R)
+        for (let i = 0; i < F; i++) for (const [k, g] of [[a - 1 - i, i / F], [a + i, i / F]]) if (k >= 0 && k * 2 + 1 < one.length) one.writeInt16LE(Math.round(one.readInt16LE(k * 2) * g), k * 2)
+        put(Buffer.alloc(Math.round(GAP * R) * 2)); tries.push({ n, ...o, a: at, b: at + one.length / 2 / R }); put(one) }
+    }
+    put(Buffer.alloc(R * 2))
+    const body = Buffer.concat(parts), head = Buffer.alloc(44)
+    head.write('RIFF', 0); head.writeUInt32LE(36 + body.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(R, 24); head.writeUInt32LE(R * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(body.length, 40)
+    fs.writeFileSync(own + '.wav', Buffer.concat([head, body]))
+    await run(findTranscriber(), ['transcribe', own + '.wav', '--output-json', own + '.json', '--language', opts.locale || 'en'], null, jobId)
+    const words = JSON.parse(fs.readFileSync(own + '.json', 'utf8')).wordTimings || []
+    // a word after a silence is given a time inside the silence, so half of each belongs to what follows it
+    for (const t of tries) t.said = words.filter(w => w.startTime >= t.a - GAP * 0.55 && w.startTime < t.b + GAP * 0.45).map(w => w.word).join(' ')
+    return { cuts: opts.joins.map((j, n) => Words.heard(tries.filter(t => t.n === n), j.words, j.cut, j.ends, j.at)) }
+  } finally { for (const x of ['.wav', '.json']) try { fs.unlinkSync(own + x) } catch {} done() }
+}
+
 async function transcribe(srcArg, opts, onProgress, jobId) {
   const bin = findTranscriber()
   // Checked up front: otherwise ffmpeg's own "Output file does not contain any
@@ -606,8 +640,10 @@ async function transcribe(srcArg, opts, onProgress, jobId) {
   const tmeta = await probeMeta(srcArg)
   if (!tmeta.hasAudio) throw new Error('This take has no audio, so there is nothing to transcribe.')
   const locale = (opts && opts.locale) || 'en'
-  const wav = path.join(os.tmpdir(), `qr-${Date.now()}.wav`)
-  const jsonPath = path.join(os.tmpdir(), `qr-tr-${Date.now()}.json`)
+  // two started in the same instant must not write over each other
+  const own = `${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
+  const wav = path.join(os.tmpdir(), `qr-${own}.wav`)
+  const jsonPath = path.join(os.tmpdir(), `qr-tr-${own}.json`)
   // `head` transcribes only the opening seconds, for a quick path that needs a take's
   // first words (naming it) rather than all of them
   const head = opts && opts.quick && +opts.head > 0 ? ['-t', String(+opts.head)] : []
@@ -1098,7 +1134,7 @@ function migrateSidecars(dir) {
 // Takes from before this sit loose on the Desktop and keep their -edit naming.
 const ORIGINAL = 'Original'
 const TAGGED = /-(edit|cut|audio|trim|captions|converted|gif)$/
-const DEFAULT_ROOT = path.join(os.homedir(), 'Movies', 'Fetch')
+const DEFAULT_ROOT = path.join(process.env.FETCH_PROFILE || os.homedir(), 'Movies', 'Fetch')
 let takesRoot = () => DEFAULT_ROOT
 // main owns the save folder preference, so it tells us where the root is
 function setTakesRoot(fn) { if (typeof fn === 'function') takesRoot = fn }
@@ -1446,6 +1482,45 @@ async function boxSamples(srcArg, box, start, end, crop = null, fps = 10) {
   } finally { done() }
 }
 
+// ---- private things, over the whole take ---------------------------------
+// Two passes. A tiny grey copy, four a second, says when the picture changed at all; then one
+// frame is read, on this Mac, for each stretch that stayed the same, and one a second where it
+// keeps moving. ui/private.js turns what was read into redactions.
+async function findPrivate(srcArg, opts = {}, onProgress, jobId) {
+  const Private = require('./ui/private')
+  const { src, meta, done } = await ensureSeekable(srcArg, jobId)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-private-'))
+  try {
+    const dur = meta.duration || 0; if (!dur || !meta.width) return { marks: [], read: 0 }
+    const c = opts.crop && opts.crop.w > 0 && opts.crop.h > 0 ? opts.crop : null, crop = c ? `crop=iw*${c.w}:ih*${c.h}:iw*${c.x}:ih*${c.y},` : ''
+    const W = 160, H = 100, FPS = 4, size = W * H, changed = [0]
+    let last = null, held = Buffer.alloc(0), n = 0
+    await new Promise((resolve, reject) => {
+      const p = spawn(FFMPEG, ['-v', 'error', '-i', src, '-vf', `fps=${FPS},${crop}scale=${W}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-']); register(jobId, p)
+      p.stdout.on('data', d => { held = Buffer.concat([held, d])
+        while (held.length >= size) { const now = Buffer.from(held.subarray(0, size)); held = held.subarray(size)
+          if (last) { let diff = 0; for (let i = 0; i < size; i++) if (Math.abs(now[i] - last[i]) > 14) diff++; if (diff > 6) changed.push(n / FPS) }
+          last = now; n++ } })
+      p.on('error', e => { unregister(jobId, p); reject(e) }); p.on('close', code => { unregister(jobId, p); code ? reject(new Error('the recording could not be looked through')) : resolve() })
+    })
+    if (onProgress) onProgress(0.1)
+    // stretches that start at a change, none shorter than a second and none longer than six
+    const spans = []
+    for (const t of [...changed, dur]) { const s = spans[spans.length - 1]; if (!s) { spans.push([t, dur]); continue } if (t - s[0] >= 1 || t === dur) { s[1] = t; if (t < dur - 0.1) spans.push([t, dur]) } }
+    const all = spans.flatMap(([a, b]) => { const k = Math.max(1, Math.ceil((b - a) / 6)); return Array.from({ length: k }, (_, i) => [a + (b - a) * i / k, a + (b - a) * (i + 1) / k]) })
+    const frames = new Array(all.length); let at = 0, got = 0
+    const one = async () => { while (at < all.length) { const i = at++, [a, b] = all[i]
+      // the end of a stretch is the picture it settled into; a change at its very edge is the next one's
+      const t = Math.max(0, Math.min(dur - 0.05, b - Math.min(0.2, (b - a) / 3))), file = path.join(dir, `${i}.jpg`)
+      await run(FFMPEG, ['-y', '-v', 'error', '-ss', t.toFixed(3), '-i', src, '-frames:v', '1', '-vf', `${crop}scale='min(1920,iw)':-2`, '-q:v', '2', file], null, jobId)
+      const raw = fs.existsSync(file) ? JSON.parse(await runOut(elementsBin(), [file])) : { texts: [] }
+      frames[i] = { at: t, from: Math.max(0, a - 0.25), to: Math.min(dur, b + 0.05), texts: raw.texts || [] }; try { fs.unlinkSync(file) } catch {}
+      if (onProgress) onProgress(0.1 + 0.9 * ++got / all.length) } }
+    await Promise.all([one(), one()])
+    return { marks: Private.marks(frames, { words: opts.words || [] }), read: all.length }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); done() }
+}
+
 // ---- filmstrip for the timeline's video lane ---------------------------
 // One tiled PNG of evenly spaced frames, cached next to the clip so the timeline
 // does not re-render it on every open.
@@ -1500,6 +1575,30 @@ async function waveform(srcArg, opts, onProgress, jobId) {
       peaks.push(+(peak / 32768).toFixed(3))
     }
     return { peaks, duration: meta.duration || total / rate }
+  } finally { done() }
+}
+
+// How loud the take is every hundredth of a second, in whole decibels. Taking a word out asks
+// it where the sound dips beside the word, which is where a join belongs (ui/words.js).
+async function soundline(srcArg, opts, onProgress, jobId) {
+  const { src, meta, done } = await ensureSeekable(srcArg, jobId)
+  try {
+    if (!meta.hasAudio) return { step: 0.01, db: [] }
+    const rate = 8000, per = 80, db = []
+    let sum = 0, n = 0, odd = null
+    await new Promise((resolve, reject) => {
+      const p = spawn(FFMPEG, ['-v', 'quiet', '-i', src, ...alignArgs(meta), '-vn', '-ac', '1', '-ar', String(rate), '-f', 's16le', '-'])
+      register(jobId, p)
+      p.stdout.on('data', d => {
+        if (odd) { d = Buffer.concat([odd, d]); odd = null }
+        if (d.length % 2) { odd = d.subarray(d.length - 1); d = d.subarray(0, d.length - 1) }
+        for (let i = 0; i < d.length; i += 2) { const v = d.readInt16LE(i) / 32768; sum += v * v
+          if (++n === per) { db.push(Math.max(-90, Math.round(10 * Math.log10(sum / per + 1e-9)))); sum = n = 0 } }
+      })
+      p.on('error', e => { unregister(jobId, p); reject(e) })
+      p.on('close', () => { unregister(jobId, p); resolve() })
+    })
+    return { step: 0.01, db }
   } finally { done() }
 }
 
@@ -2803,8 +2902,20 @@ const CLIP_XF = 0.02
 // level after, and one is faded into the other. Both sides are the same audio, so it is
 // a ramp of the level and not a mix of two moments, and the piece is the same length to
 // the sample, which is what the pinning in rateAudio exists to hold.
-function clipAudioParts(ak, src = '[0:a]', tag = 'ca', lead = 0) {
+//
+// `soft` rounds off the join where something was taken out: a cut between two words lands
+// inside sound far more often than one in a silence, and two waves that do not meet are a
+// click. Six thousandths of a second each side is too short to hear as a fade.
+const JOIN_XF = 0.006
+function clipAudioParts(ak, src = '[0:a]', tag = 'ca', lead = 0, soft = false) {
   const parts = []
+  const joins = (seg, i) => {
+    if (!soft) return []
+    const a = ak[i - 1], b = ak[i + 1], span = Timeline.outSpan(seg)
+    if (span < 4 * JOIN_XF) return []
+    return [...(a && seg[0] - a.seg[1] > 0.001 ? [`afade=t=in:st=0:d=${JOIN_XF}`] : []),
+      ...(b && b.seg[0] - seg[1] > 0.001 ? [`afade=t=out:st=${(span - JOIN_XF).toFixed(6)}:d=${JOIN_XF}`] : [])]
+  }
   ak.forEach(({ seg, from, ...own }, i) => {
     // a piece shorter than the ramp would end part way through it and never reach its
     // own level, so it switches, as it did before any of this
@@ -2813,7 +2924,7 @@ function clipAudioParts(ak, src = '[0:a]', tag = 'ca', lead = 0) {
     // a sound that began late is padded to its place first (aligned) or the first piece
     // would start it early by the lead
     const head = `${src}${aligned(lead)}atrim=${seg[0].toFixed(6)}:${seg[1].toFixed(6)},` +
-      ['asetpts=PTS-STARTPTS', ...rateAudio(seg, { ...own, level: !ramp })].join(',')
+      ['asetpts=PTS-STARTPTS', ...rateAudio(seg, { ...own, level: !ramp }), ...joins(seg, i)].join(',')
     if (!ramp) { parts.push(`${head}[${tag}${i}]`); return }
     const vol = o => (o.mute ? 'volume=0,' : o.gain ? `volume=${o.gain}dB,` : '')
     parts.push(`${head}[${tag}${i}s]`,
@@ -3012,7 +3123,7 @@ async function renderAudio(srcArg, opts, keep, span, meta, out, jobId) {
   const parts = []
   if (meta.hasAudio) {
     const ak = audioKeep(keep, opts.speedAudio, perClip)
-    parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead))
+    parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead, true))
     parts.push(ak.map((_, i) => `[ca${i}]`).join('') + `concat=n=${ak.length}:v=0:a=1[cuta]`)
   }
   const fadeIn = +opts.fadeIn > 0 ? +opts.fadeIn : 0
@@ -3349,7 +3460,7 @@ async function applyEdit(srcArg, opts, onProgress, jobId) {
         parts.push(`${VSRC}trim=${seg[0].toFixed(3)}:${seg[1].toFixed(3)},${ratePts(seg)}[cv${i}]`)
       })
       const ak = meta.hasAudio ? audioKeep(keep, opts.speedAudio, perClip) : []
-      parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead))
+      parts.push(...clipAudioParts(ak, undefined, undefined, meta.audioLead, true))
       parts.push(keep.map((_, i) => `[cv${i}]`).join('') + `concat=n=${keep.length}:v=1:a=0[cutv]`)
       if (meta.hasAudio) parts.push(ak.map((_, i) => `[ca${i}]`).join('') + `concat=n=${ak.length}:v=0:a=1[cuta]`)
       cutGraph = parts.join(';')
@@ -3645,7 +3756,7 @@ module.exports = {
   frameAt, findOnScreen, boxSamples, previewFrame, frameGutter, audioGraph,
   backdropList, userBackdropDir, musicList, filmstrip,
   toMp4, convert, removeSilence, enhanceAudio, trim, transcribe, burnCaptions, toGif,
-  thumbnail, waveform, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
+  thumbnail, waveform, soundline, hearJoins, findPrivate, clipLevels, applyEdit, listRecordings, importFile, forgetFile,
   probeMeta, probeAudioEnd, readCues, writeCues, cancel, runningJobs, formatList, FFMPEG, flattenAudio, alignArgs,
   sidecarOut, sidecarIn, migrateSidecars,
   setTakesRoot, takeDir, deliverablePath, exportDest, renameTake, readNameNote, writeNameNote, takeName,

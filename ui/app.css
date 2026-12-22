@@ -125,7 +125,8 @@ body { display:flex; flex-direction:column; }
 .clip-body { container:clip / inline-size; }
 .clip-acts { display:flex; flex-wrap:nowrap; gap:6px; margin-top:var(--s-3); min-width:0; }
 .clip-acts .btn:first-child { flex:1 1 auto; min-width:0; }
-@container clip (max-width: 279px) {
+@container clip (max-width: 279px) { .clip-acts .btn:first-child { padding:0 6px; gap:5px; } }
+@container clip (max-width: 255px) {
   .clip-acts .btn:first-child { flex:0 0 auto; width:var(--ctl-h-sm, 28px); padding:0; border-radius:50%; }
   .clip-acts .btn:first-child .clip-act-label { display:none; }
   .clip-acts { justify-content:space-between; }
@@ -475,53 +476,10 @@ img.biscuit { object-fit:contain; }
 
 /* keep the rightmost action's tooltip inside the window */
 
-/* ── the hero composer ────────────────────────────────────────────────────
-   The Record screen asks a question, so it answers with a field rather than a
-   button. The direct path is still first in the chip row underneath: someone who
-   only wants to press record should never have to type a sentence to get there. */
-
-.hero-ask {
-  /* The @ picker is position:absolute with bottom:100%, so it needs something to be
-     absolute against. The chat's composer gives it that (chat.css .chat-composer) and
-     this did not, so the popover escaped to the page and was laid out off screen: the
-     rows were built, the list was right, and nobody could see any of it. Typing @ at
-     the front door looked dead when it was only invisible. */
-  position:relative;
-  width:min(620px, 100%); margin:var(--s-5) auto 0;
-  background:var(--ink-1); border:var(--edge-soft); border-radius:var(--r-xl);
-  box-shadow:var(--shadow-2), var(--sheen);
-  padding:var(--s-4) var(--s-4) var(--s-3);
-  transition:box-shadow var(--dur-2) var(--ease-in);
-}
-.hero-ask:focus-within { box-shadow:var(--shadow-3), var(--sheen), 0 0 0 1px rgba(240,169,60,.3); }
-
-.hero-ask textarea {
-  width:100%; display:block; resize:none; border:0; background:none;
-  font-size:var(--t-15); line-height:1.5; color:var(--text-0);
-  max-height:140px; overflow-y:auto;
-}
-.hero-ask textarea::placeholder { color:var(--text-2); }
-.hero-ask textarea:focus { outline:none; }   /* the card itself shows focus */
-
-.hero-ask-foot { display:flex; align-items:center; gap:var(--s-2); margin-top:var(--s-3); }
-.hero-ask-grow { flex:1; }
-
-.hero-engine {
-  display:flex; align-items:center; gap:6px;
-  padding:5px 10px 5px 6px; border-radius:var(--r-pill);
-  background:var(--ink-2); border:var(--edge-soft);
-  font-size:var(--t-11); font-weight:500; color:var(--text-1);
-}
-.hero-engine:hover { color:var(--text-0); }
-.hero-engine img { width:16px; height:16px; border-radius:4px; object-fit:contain; }
-
-.hero-send {
-  width:34px; height:34px; border-radius:50%; display:grid; place-items:center;
-  background:var(--fur-1); color:#231703;
-  transition:opacity var(--dur-1) var(--ease-in), transform var(--dur-1) var(--ease-in);
-}
-.hero-send:disabled { opacity:.3; cursor:default; }
-.hero-send:not(:disabled):hover { transform:scale(1.06); }
+/* ── the hero's composer ──────────────────────────────────────────────────
+   The box itself is ui/ask.js. This only gives it its place, above its neighbours so the
+   lists it opens are never behind them. */
+.hero-ask { position:relative; z-index:5; width:min(640px, 100%); margin:var(--s-5) auto 0; text-align:left; }
 
 .hero-chips {
   /* As wide as the chips, not the hero's 600px column: four chips there wrapped 3 + 1
@@ -558,10 +516,11 @@ img.biscuit { object-fit:contain; }
 
 /* ── the brake ─────────────────────────────────────────────────────────
    Says an agent is at work and that Esc stops it. Floats, so it takes the float's
-   shadow; bottom left, clear of the toasts' centre line and of the chat on the right.
+   shadow; bottom left of the page, clear of the sidebar, of the toasts' centre line and of the
+   chat on the right.
    Gold for the key that acts, never red: red is recording and nothing else. */
 .agent-brake {
-  position:fixed; left:var(--s-5); bottom:var(--s-5); z-index:85;
+  position:fixed; left:calc(var(--side-w, 0px) + var(--s-5)); bottom:var(--s-5); z-index:85;
   display:flex; align-items:center; gap:var(--s-3);
   padding:6px 6px 6px var(--s-3); border-radius:var(--r-pill);
   background:var(--ink-2); border:var(--edge-soft); box-shadow:var(--shadow-3), var(--sheen);

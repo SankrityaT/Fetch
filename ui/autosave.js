@@ -6,7 +6,7 @@
 // and wraps openInEditor, so the editor stays a single concern.
 ;(() => {
   const fs = require('fs'), os = require('os'), path = require('path')
-  const DIR = path.join(os.homedir(), 'Library/Application Support/Fetch')
+  const DIR = process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch')
   const FILE = path.join(DIR, 'editor-state.json')
   const SAVE_EVERY = 1200
   let warned = false

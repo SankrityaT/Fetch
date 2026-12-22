@@ -97,6 +97,14 @@ export function build() {
     try { setClient(server.server.getClientVersion()?.name) } catch {}
     return call(op, args, opts)
   }
+  // Since the 2026-07-28 protocol there is no initialize: a client says who it is with
+  // every call instead, and the accessor above stays empty over stdio. So each tool reads
+  // the name off its own call first.
+  const register = server.registerTool.bind(server)
+  server.registerTool = (name, about, run) => register(name, about, (...a) => {
+    try { const e = a[a.length - 1].mcpReq.envelope; setClient(e && e['io.modelcontextprotocol/clientInfo']?.name) } catch {}
+    return run(...a)
+  })
 
   // A long call its client can take back. The app is handed a key for the work it
   // starts (args.job), and a cancel from the client, or this side giving up on the
@@ -1651,6 +1659,172 @@ export function build() {
       }),
     },
     async args => text(await drive('doc.guide', args, { timeoutMs: 15 * 60 * 1000 })))
+
+  // Films: a script in, a finished film out (ui/film/ in the app)
+  const pictured = r => {
+    const out = text(r)
+    try { out.content.push({ type: 'image', mimeType: 'image/jpeg', data: readFileSync(r.image).toString('base64') }) } catch {}
+    return out
+  }
+  const directionShape = z.object({ name: z.string().optional().describe('Two or three words for it.'), idea: z.string().optional().describe('What the film is, in one sentence that would be untrue of any other product.'),
+    from: z.array(z.string()).optional().describe('At least three things seen in the product or said in the brief that this comes from.'),
+    structure: z.string().optional(), pace: z.string().optional(), camera: z.string().optional(), turns: z.string().optional().describe('How one scene becomes the next.'), type: z.string().optional(), colour: z.string().optional(), place: z.string().optional().describe('What scenes stand on.'), sound: z.string().optional(),
+    sign: z.string().optional().describe('The one move this film has that no other would.'), never: z.string().optional().describe('What this film refuses to do.'),
+    craft: z.object({ frames: z.number().optional().describe('60 smooth, 24 film, 12 cut out and handmade.'), shutter: z.number().optional().describe('0 crisp to 1 long streaks.'), lands: z.enum(['arrive', 'settle', 'move', 'glide', 'whip', 'linear', 'spring', 'bounce', 'snap']).optional(), pointer: z.enum(['arrow', 'dot', 'square', 'none']).optional(), caption: z.object({ at: z.enum(['low', 'high', 'left', 'right']).optional(), look: z.enum(['plain', 'plate', 'box']).optional(), size: z.number().optional() }).optional().describe('How a demo\'s captions sit in the frame.') }).optional(),
+    score: z.object({ key: z.string().optional(), mode: z.enum(['major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic']).optional(), chords: z.array(z.number()).optional(), hold: z.number().optional().describe('Bars to a chord.'), voicing: z.enum(['triad', 'seventh', 'open', 'cluster', 'fifths']).optional(), tune: z.array(z.number().nullable()).optional().describe('Sixteenths: steps up the chord, null for a rest.'),
+      kit: z.enum(['house', 'garage', 'half', 'brush', 'march', 'clock', 'hands', 'electro', 'chip', 'breaks', 'pulse', 'none']).optional(), bass: z.enum(['synth', 'sub', 'upright', 'chip', 'drone', 'none']).optional(), harmony: z.enum(['synth', 'piano', 'strings', 'organ', 'guitar', 'choir', 'chip', 'none']).optional(), lead: z.enum(['bell', 'marimba', 'pluck', 'whistle', 'chip', 'piano', 'none']).optional(),
+      effects: z.enum(['cinema', 'soft', 'paper', 'machine', 'chip', 'none']).optional(), arrival: z.enum(['drop', 'swell', 'plain']).optional(), ending: z.enum(['ring', 'stop', 'fade', 'button']).optional(), swing: z.number().optional(), space: z.number().optional(), bright: z.number().optional() }).nullable().optional() })
+  const filmId = z.string().optional().describe('The film\'s id, from film_list or film_write. The latest film without one.')
+  const stepShape = z.object({
+    do: z.enum(['open', 'click', 'hover', 'type', 'press', 'scroll', 'see', 'wait']),
+    url: z.string().optional().describe('open: a page of the product, such as /pricing. Left out, its front page.'),
+    on: z.string().optional().describe('click, hover: the words on the thing, as film_look gave them.'),
+    into: z.string().optional().describe('type: the field\'s label.'),
+    text: z.string().optional().describe('type: what to type. see: words that must be showing.'),
+    key: z.string().optional().describe('press: Enter, Escape, cmd+k.'),
+    to: z.string().optional().describe('scroll: words to bring into view.'),
+    by: z.number().optional().describe('scroll: pixels, when there are no words to aim at.'),
+    seconds: z.number().optional().describe('wait: how long.'),
+  })
+  const sceneShape = z.object({
+    id: z.string().optional().describe('Change this scene. Only the fields sent change. Leave out for a new one.'),
+    kind: z.enum(['screen', 'card']).optional(),
+    title: z.string().optional().describe('Two or three words, for the person reading the script.'),
+    say: z.string().optional().describe('The line, as it will be spoken. Empty for none.'),
+    say_at: z.array(z.number()).nullable().optional().describe('A demo whose lines are captions and not a voice: when each sentence of say comes up, in seconds from the scene\'s start, one for each sentence. Set it so words about something arrive with it. film_watch lists what is said and done, and when.'),
+    show: z.string().optional().describe('What must be on screen for the scene to be worth having.'),
+    feature: z.string().nullable().optional().describe('A demo\'s scene: the id of the feature it is about, F1. An opening or a close has none.'),
+    // a launch film's scenes, and a demo's
+    beats: z.number().optional().describe('How long, in beats of the film\'s tempo. 4 to 12 for most.'),
+    ground: z.any().optional().describe('What it stands on: a colour, or { kind: silk|mesh|beam|studio|dots|aura|waves|paper|ruled|planes|stripes|halftone|contour|sky|mosaic|own, colours: [dark..light], at: [x,y], speed, seed, dim }. own is written in shade, GLSL with vec3 shade(vec2 p, vec2 uv, float t).'),
+    ink: z.string().optional(),
+    enter: z.any().optional().describe('How it takes over from the one before: { kind: become|dive|pull|carry|iris|push|wipe|flare|blur|cut|stack|flip|blinds|flash|dissolve|tiles|through|own, from: "selector in the scene before", dur, dir }.'),
+    energy: z.number().optional().describe('How much music, 0 to 3.'),
+    words: z.record(z.string(), z.string()).optional().describe('Every line on screen, by slot. html says {{slot}}. The person edits these.'),
+    html: z.string().optional(), css: z.string().optional(), js: z.string().optional().describe('What moves, written against s.'),
+    by: z.enum(['fetch', 'you']).optional().describe('fetch films it on the set. you is a scene the person films.'),
+    steps: z.array(stepShape).max(30).optional(),
+    shot: z.enum(['wide', 'push', 'close', 'proof']).optional(),
+    focus: z.string().nullable().optional().describe('The words of the one thing the scene is about. The frame closes on it.'),
+    hold: z.number().optional().describe('Seconds to stay after the last step.'),
+    join: z.enum(['cut', 'dissolve']).optional().describe('How this scene begins.'),
+    speed: z.number().optional(),
+    card: z.object({ headline: z.string(), sub: z.string().optional() }).optional(),
+  })
+
+  server.registerTool(
+    'film_list',
+    {
+      description: 'The person\'s films, newest first: id, name, length and what each needs next. A film is a script ' +
+        'Fetch shoots on the product itself and cuts from, so it can be changed by changing its words and shot again when the product moves on.',
+      inputSchema: z.object({}),
+    },
+    async args => text(await drive('film.list', args)))
+
+  server.registerTool(
+    'film_get',
+    {
+      description: 'One film: its product, its settings, every scene with its line, steps and state (written, shot, changed, failed, yours), and what the last check found.',
+      inputSchema: z.object({ film: filmId, scenes: z.array(z.string()).optional().describe('In a launch film: the scenes to have back whole, with their html, css and js.'),
+        parts: z.array(z.string()).optional().describe('In a launch film: lifted parts to see inside of, every element with its number, place, size and words.') }),
+    },
+    async args => text(await drive('film.get', args)))
+
+  server.registerTool(
+    'film_look',
+    {
+      description: 'Open a page of the film\'s product on Fetch\'s own hidden browser and read it: headings, what can be pressed and filled, its words, and a picture. ' +
+        'Do this before writing a scene about a page. Works on localhost and behind a sign-in the person has done on the set.',
+      inputSchema: z.object({ film: filmId, url: z.string().optional().describe('A page of the product, such as /pricing. Its front page without one. On a film with no address yet, the product\'s address.') }),
+    },
+    async args => pictured(await drive('film.look', args, { timeoutMs: 120000 })))
+
+  server.registerTool(
+    'film_write',
+    {
+      description: 'Write scenes into a film, or make a new film from them. A scene with an id changes that scene and keeps its footage where the steps still match; one without is added. ' +
+        'replace true makes the list sent the whole script, in order. Says what it could not take.',
+      inputSchema: z.object({ film: z.string().optional().describe('Leave out to start a new film.'), name: z.string().optional().describe('A new film\'s name.'),
+        scenes: z.array(sceneShape).min(1).max(24), replace: z.boolean().optional(), after: z.string().optional().describe('Put new scenes after this one, or start.') }),
+    },
+    async args => text(await drive('film.write', args)))
+
+  server.registerTool(
+    'film_set',
+    {
+      description: 'Set a film up: its name, product address, look, shape, voice, music, captions and intended length; or take scenes out and put them in another order.',
+      inputSchema: z.object({ film: z.string().optional(), name: z.string().optional(),
+        product: z.object({ name: z.string().optional(), url: z.string().optional().describe('A site, or localhost and its port.'), about: z.string().optional() }).optional(),
+        kind: z.enum(['launch', 'demo', 'walk']).optional().describe('launch is composed and moving; demo teaches the product feature by feature, composed out of footage of it at work; walk is one path through the product, filmed.'),
+        features: z.array(z.object({ id: z.string().optional().describe('One there is already.'), name: z.string().optional(), what: z.string().optional().describe('What it is for, in one sentence.'), how: z.string().optional().describe('Where it is, what is pressed, what comes of it.') })).max(12).optional().describe('A demo\'s features, most useful first. The person picks and orders them before anything is directed.'), bpm: z.number().optional().describe('A launch film\'s tempo, 70 to 170.'), mood: z.enum(['bright', 'warm', 'deep', 'epic']).optional().describe('A launch film\'s fallback music, when its direction names no band.'),
+        direction: directionShape.optional().describe('A launch film\'s direction, written after looking at the product and before any scene. Fields left out keep what they had. Comes back with what it lacks and the films it must keep clear of.'),
+        look: z.enum(['studio', 'paper', 'clean', 'film', 'product', 'bare']).optional().describe('product stands on the product\'s own colours.'),
+        aspect: z.enum(['16:9', '1:1', '9:16']).optional().describe('9:16 is shot on a phone sized page.'),
+        voice: z.object({ kind: z.enum(['none', 'mac', 'eleven', 'you']), id: z.string().nullable().optional() }).optional(),
+        music: z.enum(['warm', 'bright', 'calm']).nullable().optional(), captions: z.boolean().optional(), seconds: z.number().optional(), audience: z.string().optional(),
+        remove: z.array(z.string()).optional().describe('Scene ids to take out.'), order: z.array(z.string()).optional().describe('Every scene id, in the order wanted.') }),
+    },
+    async args => text(await drive('film.set', args)))
+
+  server.registerTool(
+    'film_try',
+    {
+      description: 'Perform steps on the set without filming, to learn whether they work and what the page says afterwards. Starts from the product\'s front page, or from where a scene begins with from.',
+      inputSchema: z.object({ film: filmId, steps: z.array(stepShape).min(1).max(30), from: z.string().optional().describe('A scene id: begin where that scene begins.') }),
+    },
+    async args => pictured(await drive('film.try', args, { timeoutMs: 180000 })))
+
+  server.registerTool(
+    'film_lift',
+    {
+      description: 'For a launch film: take real parts of the product off its pages, as the live elements with their own styles, to build shots from. Each comes back with the names of what is inside it, which a shot can move, type into and press. ' +
+        'Name a part by the words on it (the card or form it belongs to is taken), by css=selector for exactly that element, or page for the whole view. ' +
+        'Give a part run and it is filmed instead, at work, while those steps are done at a person\'s pace: real footage a shot places like any other part and plays with s.play. It answers with when each step happened and when nothing was changing.',
+      inputSchema: z.object({ film: filmId, parts: z.array(z.object({ name: z.string().describe('What shots will call it: form, week, total.'), what: z.string(), steps: z.array(stepShape).optional().describe('What to do first, from the front page, so the part is in the state worth showing.'),
+        run: z.array(stepShape).max(12).optional().describe('Film the part while these are done. End with a see for the result, so filming waits for it.'), hold: z.number().optional().describe('Seconds to go on filming after the last step. 1.2 unless said.'),
+        view: z.array(z.number()).length(2).optional().describe('Lay the page out at this width and height first, in its own pixels: a panel at its real narrow width films sharper and larger. Left out, the page is as wide as a desktop window.') })).min(1).max(16) }),
+    },
+    async args => pictured(await drive('film.lift', args, { timeoutMs: 15 * 60 * 1000 })))
+
+  server.registerTool(
+    'film_shoot',
+    {
+      description: 'Film scenes on the set, out of sight. Every scene not shot as written, or only the ones named. A step that cannot be done comes back as failed, with why and what was on the page instead.',
+      inputSchema: z.object({ film: filmId, scenes: z.array(z.string()).optional() }),
+    },
+    async args => text(await drive('film.shoot', args, { timeoutMs: 20 * 60 * 1000 })))
+
+  server.registerTool(
+    'film_use',
+    {
+      description: 'For a walkthrough: put a recording the person already has into a scene as its footage, in place of filming it on the set. It is checked against what the scene was to show. Only one they pointed at, or one in their library.',
+      inputSchema: z.object({ film: filmId, scene: z.string().describe('The scene id it is for.'), path: z.string().describe('Absolute path to the recording.') }),
+    },
+    async args => text(await drive('film.use', args, { timeoutMs: 240000 })))
+
+  server.registerTool(
+    'film_cut',
+    {
+      description: 'Speak the lines and make the finished film from what is shot: framed, paced, captioned and joined. Only scenes that changed are drawn again. Returns the file and what the check found.',
+      inputSchema: z.object({ film: filmId }),
+    },
+    async args => text(await drive('film.cut', args, { timeoutMs: 30 * 60 * 1000 })))
+
+  server.registerTool(
+    'film_watch',
+    {
+      description: 'See the film as one picture with the check\'s notes. A walkthrough shows its finished cut, two frames for each scene. A launch film is drawn straight from its scenes, nothing made first: name one or two scenes to see them closely, or joins to see the way into each. A launch film also says how alike it is to the person\'s other films and to the usual one. Look before saying a film is good.',
+      inputSchema: z.object({ film: filmId, scenes: z.array(z.string()).optional(), joins: z.boolean().optional() }),
+    },
+    async args => pictured(await drive('film.watch', args, { timeoutMs: 120000 })))
+
+  server.registerTool(
+    'film_export',
+    {
+      description: 'The finished film\'s file, made up to date first if the script has changed since.',
+      inputSchema: z.object({ film: filmId }),
+    },
+    async args => text(await drive('film.export', args, { timeoutMs: 30 * 60 * 1000 })))
 
   return server
 }

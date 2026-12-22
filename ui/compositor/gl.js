@@ -2483,6 +2483,13 @@ class Compositor {
     return dst
   }
 
+  // Everything that belongs to one take, let go, so the next one can use the same stage
+  forget() {
+    for (const s of Object.values(this.slots)) { this.free(s.rgba); this.free(s.y); this.free(s.uv) }
+    for (const t of this.images.values()) this.free(t)
+    this.slots = {}; this.images.clear(); this.imgLuma.clear(); this.bgKey = null
+  }
+
   destroy() {
     const e = this.gl.getExtension('WEBGL_lose_context')
     if (e) e.loseContext()

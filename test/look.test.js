@@ -169,7 +169,8 @@ console.log('the inspector and the agent docs')
   // simulator round: cursor.style, which is what tells a finger from an arrow.
   // 12,800 rather than 12,000: the schema docs reached 11,857 with the device fields, and
   // 143 characters is not room for the next field, only a reason to cut prose to fit it.
-  is('the agent docs fit a token budget', doc.length < 12800, true)
+  // 13,000 with cursor.badge, the one field films added.
+  is('the agent docs fit a token budget', doc.length < 13000, true)
   is('no em dashes in the agent docs', /\u2014/.test(doc), false)
   is('when hides a field that does not apply', L.visible(S.BY_PATH.get('background.color'), L.defaults()), false)
   is('the advanced fields are a handful, so one disclosure holds them',

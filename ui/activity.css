@@ -16,7 +16,7 @@
 }
 .act-day:first-child { padding-top:0; }
 
-.act-row {
+.act-row { content-visibility:auto; contain-intrinsic-size:auto 44px;
   display:grid; grid-template-columns:60px 30px minmax(0,1fr) auto auto 20px;
   align-items:center; gap:var(--s-3);
   padding:var(--s-3) 0; border-top:1px solid var(--ink-2);
@@ -65,3 +65,8 @@
    left under the title and sit in the middle of it, as the Library's does. */
 .act-mount { min-height:100%; display:flex; flex-direction:column; }
 .act-empty { flex:1; align-content:center; }
+
+.act-run > summary { list-style:none; cursor:default; }
+.act-run > summary::-webkit-details-marker { display:none; }
+.act-run > summary:focus-visible { outline:2px solid var(--fur-1); outline-offset:-2px; border-radius:var(--r-sm); }
+.act-run[open] > :not(summary) { padding-left:var(--s-5); }

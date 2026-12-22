@@ -7,6 +7,8 @@ const os = require('os')
 // own profile dir. The shared ~/Library/Application Support/Electron profile is
 // used by other dev Electron apps and its GPU/capture state can get poisoned
 app.setPath('userData', path.join(app.getPath('appData'), 'Fetch'))
+// Run from source it is a separate Fetch altogether, and never asks for the installed one's key
+require('./ui/dev-profile')(app)
 
 // Window enumeration helper. Module scope on purpose: both the whenReady IPC handlers
 // and native-start (registered at module level) need it. Declaring it inside whenReady
@@ -16,12 +18,17 @@ const winListBin = () => {
   const packaged = path.join(process.resourcesPath || '.', 'WindowList')
   return fs.existsSync(packaged) ? packaged : path.join(__dirname, 'WindowList')
 }
-const runHelper = args => new Promise(resolve => {
+const askHelper = (args, timeout) => new Promise(resolve => {
   const bin = winListBin()
   if (!fs.existsSync(bin)) return resolve('')
-  require('child_process').execFile(bin, args, { maxBuffer: 64 * 1024 * 1024, timeout: 15000 },
+  require('child_process').execFile(bin, args, { maxBuffer: 64 * 1024 * 1024, timeout },
     (err, stdout) => resolve(err ? '' : String(stdout).trim()))
 })
+// The list and a window's picture ask the capture service, which hangs when asked twice at
+// once, so they take turns. The --flags only read CoreGraphics and never wait.
+const capture = require('./ui/in-turn')()
+const runHelper = args => /^--/.test(args[0] || '') ? askHelper(args, 15000)
+  : capture(() => askHelper(args, args.length ? 6000 : 15000), !args.length)
 const listWindowsJson = () =>
   runHelper([]).then(o => { try { return JSON.parse(o || '[]') } catch { return [] } })
 // The window in front, front to back on screen (WindowList --front), past Fetch and any
@@ -46,6 +53,7 @@ const chatLog = require('./ui/chat-log')
 const agentChat = require('./ui/agent-chat')
 const voice = require('./ui/voice')
 const unsplash = require('./ui/unsplash')
+let films = null         // ui/film/: written, shot and cut
 
 // ---------- preferences ----------
 // Persisted to <userData>/prefs.json. Loaded lazily and cached in memory;
@@ -170,7 +178,7 @@ function createWindows() {
     show: !launchedBehind,
     webPreferences: { nodeIntegration: true, contextIsolation: false }
   })
-  if (launchedBehind) control.showInactive()
+  if (launchedBehind) { control.showInactive(); control.webContents.setAudioMuted(true) }
   control.loadFile('control.html')
   if (process.env.FETCH_FRONT === '1') { control.setAlwaysOnTop(true, 'screen-saver'); control.focus() }
   // dev: capture our own window so UI iteration doesn't depend on window focus
@@ -258,7 +266,9 @@ function createWindows() {
   if (!app.isPackaged) control.webContents.on('console-message', (e, lvl, msg) => console.log('[ctl]', msg))
 }
 
+require('./ui/film/motion/served').claim()
 app.whenReady().then(() => {
+  require('./ui/film/motion/served').open()
   // Anonymous install count. Waits 30s so it never competes with launch, and does
   // nothing at all unless a metrics endpoint was configured at build time.
   telemetry.start(loadPrefs)
@@ -266,6 +276,7 @@ app.whenReady().then(() => {
 
   // The socket an MCP server talks to. Recording is driven through the renderer so
   // an agent-run take still shows the border, the HUD and the mascot.
+  films = require('./ui/film/ipc')({ getWindow: () => control, getPrefs: loadPrefs, saveRoot: resolvedSaveDir })
   agentBridge.start({
     getWindow: () => control,
     toRenderer,
@@ -745,7 +756,7 @@ function brakeAgentOps() {
       if (brake.held && !free) throw new Error(heldSentence())
       if (free || name === 'record.pointer') return fn.call(this, args, ctx)
       brake.inflight++
-      if (ctx && ctx.client) brake.by = ctx.client
+      if (ctx && ctx.client) { brake.by = ctx.client; brake.film = ctx.film === true }
       if (ctx) brake.clients.set(ctx, { by: ctx.client || 'Agent', chat: ctx.chat === true, lastAt: Date.now() })
       driveChanged()
       try { return await fn.call(this, args, ctx) } finally {
@@ -819,7 +830,7 @@ function releaseAgent(onlyChat) {
 
 // driving is what the renderer shows the pill and takes Esc for, so it is the armed
 // stretch; esc says whether Esc is claimed system wide right now
-const brakeState = () => ({ driving: brake.armed, held: brake.held, by: brake.by, esc: brake.on && brake.global !== false })
+const brakeState = () => ({ driving: brake.armed, held: brake.held, by: brake.by, film: brake.film === true, esc: brake.on && brake.global !== false })
 function paintBrake() {
   const state = brakeState()
   if (control && !control.isDestroyed()) control.webContents.send('agent-brake', state)
@@ -859,6 +870,7 @@ function appMenu() {
     { label: 'Edit', accelerator: 'Command+3', click: shortcut('view:editor') },
     { label: 'Activity', accelerator: 'Command+4', click: shortcut('view:activity') },
     { type: 'separator' },
+    { label: 'Search Everything', accelerator: 'Command+K', click: shortcut('find') },
     { label: 'Search Library', accelerator: 'Command+F', click: shortcut('search') },
     { label: 'Version History', accelerator: 'Command+Y', click: shortcut('history') },
     shown('Ask Biscuit', 'Command+J', 'chat'),
@@ -879,6 +891,7 @@ function appMenu() {
       { role: 'quit' },
     ] },
     { label: 'File', submenu: [
+      { label: 'New Film', accelerator: 'Command+N', click: shortcut('new-film') },
       { label: 'Import Video…', accelerator: 'Command+O', click: shortcut('import') },
       { type: 'separator' },
       { role: 'close' },
@@ -999,7 +1012,7 @@ function stopBubble() {
 // ---------- camera take ----------
 // The bubble is kept out of the screen capture and recorded to its own file, so the
 // editor can move and resize it instead of it being burned into the pixels.
-const bubbleStatePath = () => path.join(os.homedir(), '.cambubble.json')
+const bubbleStatePath = () => path.join(process.env.FETCH_PROFILE || os.homedir(), '.cambubble.json')
 function patchBubbleState(patch) {
   let j = {}
   try { j = JSON.parse(fs.readFileSync(bubbleStatePath(), 'utf8')) } catch {}
@@ -2279,7 +2292,7 @@ const JOB_TITLES = {
 }
 // Thumbnails, waveforms and filmstrips are how the UI draws itself rather than things
 // anyone did, and logging them would bury everything that matters.
-const JOB_QUIET = new Set(['thumb', 'waveform', 'filmstrip'])
+const JOB_QUIET = new Set(['thumb', 'waveform', 'filmstrip', 'soundline', 'joins'])
 
 // Which renderer drew an export, for its Activity row: the compositor with its speed, or
 // the classic ffmpeg renderer and what sent it there
@@ -2333,6 +2346,9 @@ ipcMain.handle('edit-job', async (e, payload) => {
         case 'gif':        result = await proc.toGif(payload.src, o, onP, id); break
         case 'thumb':      result = await proc.thumbnail(payload.src, payload.atSec, onP, id); break
         case 'waveform':   result = await proc.waveform(payload.src, o, onP, id); break
+      case 'joins':      result = await proc.hearJoins(payload.src, o, onP, id); break
+      case 'soundline':  result = await proc.soundline(payload.src, o, onP, id); break
+      case 'private':    result = await proc.findPrivate(payload.src, o, onP, id); break
       case 'filmstrip':  result = await proc.filmstrip(payload.src, o, onP, id); break
         case 'export':     result = await require('./ui/render-host').exportEdit(payload.src, o, onP, id); break
         // A shot is drawn from the same plan an export is, and lands where an export
@@ -2372,6 +2388,7 @@ app.on('before-quit', () => {
   // a dev server Fetch started to record a project is Fetch's to stop: one left running
   // is a port somebody has to go and hunt for after the app is gone
   if (agentBridge.stopStartedServers) try { agentBridge.stopStartedServers() } catch {}
+  if (films) films.quit()
   agentBridge.stop(); require('./ui/render-host').close()
 })
 // The editor opening a take is the moment an export becomes likely: start the hidden

@@ -1,0 +1,56 @@
+/* Bussin's own tokens, wearing Fetch's colours and type (ui/tokens.css). Hot means now, and in Fetch now is gold. */
+@theme {
+  /* In px, so edges still line up in an app whose base font size isn't 16px. */
+  --spacing: 4px;
+
+  --color-page: var(--ink-1);
+  --color-panel: var(--ink-0);
+  --color-bubble: var(--ink-2);
+  --color-shell: var(--ink-2);
+  --color-well: var(--ink-1);
+  --color-ink: var(--text-0);
+  --color-soft: var(--text-1);
+  --color-dim: var(--text-2);
+  --color-bar: var(--ink-4);
+  --color-edge: rgb(255 238 214 / .09);
+  --color-line: rgb(255 238 214 / .16);
+  --color-wash: rgb(255 238 214 / .065);
+  /* Hot means now. Nothing else may use it. Made by lib/accent.ts from one colour, #e2431b. */
+  --color-hot: var(--fur-1);
+  --color-hot-ink: var(--fur-0);
+
+  --font-sans: 'Geist', -apple-system, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+
+  /* The bright top edge does on dark what a shadow does on light. */
+  --shadow-compact: 0 0 0 1px var(--color-edge), 0 1px 1.5px rgb(30 20 10 / 0.06), inset 0 1px 0 light-dark(#fff, rgb(255 250 240 / 0.05));
+  --shadow-soft: 0 0 0 1px light-dark(rgb(30 25 20 / 0.05), rgb(255 250 240 / 0.06)), 0 1px 2px rgb(30 20 10 / 0.05), 0 8px 18px -6px rgb(30 20 10 / 0.1), 0 24px 40px -18px rgb(30 20 10 / 0.16), inset 0 1px 0 light-dark(#fff, rgb(255 250 240 / 0.07));
+  --shadow-outline: inset 0 0 0 1px var(--color-line);
+  --shadow-well: 0 0 0 0.5px var(--color-edge), 0 0.5px 1px light-dark(rgb(30 20 10 / 0.06), transparent);
+  --shadow-well-outline: inset 0 0 0 1px var(--color-edge);
+
+  --animate-swap: swap 0.36s var(--ease-out);
+  --animate-grow: grow 0.16s var(--ease-out);
+  --animate-cool: cool 0.9s ease-out;
+  --animate-round: round 1.4s linear infinite;
+  @keyframes round { to { stroke-dashoffset: -100; } }
+  --animate-rise: rise 0.5s 0.25s var(--ease-out) backwards;
+  @keyframes swap { from { opacity: 0; transform: translateY(9px); filter: blur(3px); } }
+  @keyframes grow { from { opacity: 0; transform: scale(0.94); } }
+  @keyframes cool { from { color: var(--color-hot-ink); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}
+
+/* Static: a chart picks its colour by name, so they have to be there without a class that asks. */
+@theme static {
+  /* Whose numbers these are. In this order any neighbours stay apart, for colour-blind eyes too. None is close to hot. */
+  --color-data-1: light-dark(#2f7fe6, #4a93f0);
+  --color-data-2: light-dark(#12a16b, #18a872);
+  --color-data-3: light-dark(#7657e3, #8f77ee);
+  --color-data-4: light-dark(#e76aa6, #dc5c98);
+  --color-data-5: light-dark(#eda316, #cf8f12);
+  --color-data-6: light-dark(#12a7b8, #1599aa);
+}
+

@@ -35,7 +35,7 @@ const LANES = {
 const RELEASE_CAP_MS = 60 * 1000
 
 // Anything that re-encodes video belongs in the slow lane.
-const LIGHT_OPS = new Set(['thumb', 'waveform', 'filmstrip'])
+const LIGHT_OPS = new Set(['thumb', 'waveform', 'filmstrip', 'soundline', 'joins'])
 const laneFor = op => (LIGHT_OPS.has(op) ? LANES.light : LANES.heavy)
 
 // The job whose run() this code is inside, however many awaits down

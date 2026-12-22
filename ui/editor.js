@@ -186,6 +186,15 @@ const EDITOR_HTML = `
             <div style="flex:1"></div><button class="btn btn-sm" id="setOut">Set to playhead</button></div>
           <button class="btn btn-sm btn-ghost insp-after" id="trimReset">Reset to full clip</button>
         </div>
+        <!-- THE WORDS: what was said, taken out the way text is -->
+        <div id="saidBox"><div class="insp-sec">What was said</div>
+          <div class="said-text" id="saidText" tabindex="0" role="textbox" aria-multiline="true" aria-readonly="true" aria-label="What was said. Select words and press Delete to take them out"></div>
+          <div class="said-acts">
+            <button class="btn btn-sm" id="saidCut" disabled>Take out</button>
+            <button class="btn btn-sm btn-ghost" id="saidSlips" hidden></button>
+          </div>
+          <p class="micro dimmer insp-hint" id="saidHint"></p>
+        </div>
         <div><div class="insp-sec">Tool</div>
           <div class="seg" id="toolSwitch" style="width:100%">
             <button data-tool="select" aria-selected="true" style="flex:1">
@@ -225,6 +234,11 @@ const EDITOR_HTML = `
             ${ico('plus', 'icon-sm')} Zoom at the playhead</button>
         </div>
 
+        <div id="hideBox"><div class="insp-sec">Private things</div>
+          <input class="input input-sm" id="hideWords" placeholder="Names to hide too, with commas" aria-label="Names or words to hide too">
+          <button class="btn btn-sm btn-block insp-after" id="hideFind">${ico('magic-wand', 'icon-sm')} Find and hide them</button>
+          <p class="micro dimmer insp-hint">Reads the whole recording on this Mac for email addresses, phone numbers, cards, keys and passwords.</p>
+        </div>
         <div><div class="insp-sec">Marks</div>
           <div class="chips mark-add" id="markAdd">
             <button class="chip" data-kind="redact" data-tip="Destroys the area, for anything private">Redact</button>
@@ -576,6 +590,7 @@ async function openInEditor(src) {
   const mount = $('editorMount')
   mount.className = ''
   mount.innerHTML = EDITOR_HTML
+  keepStage()
   ed.shot = false; ed.view = 'styled'
 
   ed.src = src; ed.texts = []; ed.cues = []; ed.crop = null; ed.selText = null; ed.peaks = []
@@ -650,6 +665,7 @@ async function openInEditor(src) {
   // the chat's edit suggestions are picked from the saved edit, which only exists now
   window.dispatchEvent(new CustomEvent('fetch:editor-ready', { detail: { src } }))
 
+  readSaid()
   runJob({ op: 'waveform', src, opts: { buckets: 1200 } }, 'Waveform').then(r => {
     if (r && r.peaks) { ed.peaks = r.peaks; drawWave() }
   })
@@ -669,6 +685,7 @@ async function openShot(src) {
   const mount = $('editorMount')
   mount.className = ''
   mount.innerHTML = EDITOR_HTML
+  keepStage()
   ed.shot = true; ed.view = 'styled'
 
   ed.src = src; ed.texts = []; ed.cues = []; ed.crop = null; ed.selText = null; ed.peaks = []
@@ -745,7 +762,7 @@ function applyShotMode() {
   const look = document.querySelector('#inspTabs button[data-tab="look"]')
   if (look) look.click()
   // a zoom is a move, and a move needs two moments. Framing a still is the Crop tab.
-  const zooms = $('focusZooms'); if (zooms) zooms.hidden = true
+  for (const n of ['focusZooms', 'hideBox']) if ($(n)) $(n).hidden = true
   const timing = $('objTiming'); if (timing) timing.hidden = true
   const txtTiming = $('txtTiming'); if (txtTiming) txtTiming.hidden = true
   const hint = $('markHint')
@@ -1063,14 +1080,11 @@ function wireEditor() {
   $('edPlay').onclick = () => v.paused ? v.play() : v.pause()
   $('edBack').onclick = () => seek(Math.max(ed.in, v.currentTime - 5))
   $('edFwd').onclick = () => seek(Math.min(ed.out, v.currentTime + 5))
-  v.onplay = () => $('edPlay').innerHTML = ico('pause-fill', 'icon')
+  v.onplay = () => { $('edPlay').innerHTML = ico('pause-fill', 'icon'); followPlay(v) }
   v.onpause = () => $('edPlay').innerHTML = ico('play-fill', 'icon')
   v.ontimeupdate = () => {
-    ed.cur = v.currentTime
-    if (ed.cur > ed.out) { v.pause(); seek(ed.in) }
-    const inCut = ed.cuts.find(([a, b]) => ed.cur >= a && ed.cur < b - 0.05)
-    if (inCut) seek(inCut[1] + 0.02)          // playback jumps removed sections
-    paintPlayhead(); paintTime(); highlightCue(); paintCaption(); syncCam(); highlightBeat()
+    keepToEdit(v)
+    paintPlayhead(); paintTime(); highlightCue(); followSaid(); paintCaption(); syncCam(); highlightBeat()
   }
 
   // trim
@@ -1203,12 +1217,14 @@ function wireEditor() {
     if (r) {
       ed.cues = r.cues || []; renderCues(); paintCaption(); dragCaption()
         ed.beats = r.beats || []; renderBeats(); highlightBeat()
-        upgradeName()
+        upgradeName(); readSaid(); heardSaid()
       if ($('burnCaps') && ed.cues.length) $('burnCaps').checked = true
       toast(Fmt.join(`${r.words} words`, r.rtfx ? `${Fmt.mult(+r.rtfx, 1)} realtime` : ''), 'ok')
     }
     paintTranscribeBtn()
   }
+
+  wireSaid()
 
   // audio
   bindRange('gain', v2 => {}, v2 => Fmt.db(v2))
@@ -1734,12 +1750,44 @@ document.addEventListener('click', e => {
 })
 
 function paintTime() {
-  $('edTime').textContent = `${Fmt.clock(ed.cur)} / ${Fmt.clock(ed.dur)}`
+  const n = $('edTime'), t = `${Fmt.clock(ed.cur)} / ${Fmt.clock(ed.dur)}`
+  if (n.textContent !== t) n.textContent = t
 }
+// Moved, not laid out again: the lane's width is measured when it changes rather than on
+// every step, and the playhead is a transform
+const lane = { el: null, w: 0, ro: null }
 function paintPlayhead() {
-  const w = $('tlWrap').clientWidth
-  const x = ed.dur ? (ed.cur / ed.dur) * w : 0
-  $('playhead').style.left = Math.max(1, Math.min(w - 1, x)) + 'px'
+  const wrap = $('tlWrap')
+  if (lane.el !== wrap) {
+    if (lane.ro) lane.ro.disconnect()
+    lane.el = wrap; lane.w = wrap.clientWidth
+    lane.ro = new ResizeObserver(() => { if (lane.w !== wrap.clientWidth) { lane.w = wrap.clientWidth; if (wrap.isConnected) paintPlayhead() } })
+    lane.ro.observe(wrap)
+  }
+  const w = lane.w, x = ed.dur ? (ed.cur / ed.dur) * w : 0
+  $('playhead').style.transform = `translateX(${Math.max(1, Math.min(w - 1, x))}px)`
+}
+// Playback jumps what was cut and stops at the end of the trim
+function keepToEdit(v) {
+  ed.cur = v.currentTime
+  if (v.seeking) return
+  if (ed.cur > ed.out) { v.pause(); seek(ed.in); return }
+  const inCut = ed.cuts.find(([a, b]) => ed.cur >= a && ed.cur < b - 0.05)
+  if (inCut) seek(inCut[1] + 0.02)
+}
+// The playhead goes with the picture. `timeupdate` comes four times a second, so it used to
+// jump along the timeline, and a cut played up to a quarter of a second of what was removed.
+function followPlay(v) {
+  let last = 0
+  const step = now => {
+    if (!v.isConnected || v.paused) return
+    // sixty a second is as often as the picture itself changes, on any display
+    if (now - last < 15) return requestAnimationFrame(step)
+    last = now
+    keepToEdit(v); paintPlayhead(); paintTime()
+    requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
 }
 function renderCuts() {
   const wrap = $('tlWrap'); if (!wrap) return
@@ -1766,10 +1814,118 @@ function renderCuts() {
       ed.cuts.splice(+b.dataset.i, 1); renderCuts(); paintTrim()
     })
   }
+  paintSaid()
   const removed = ed.cuts.reduce((t, [a, b]) => t + (b - a), 0)
   const span = Math.max(0, (ed.out - ed.in) - removed)
   const chip = $('edOutLen')
   if (chip) chip.textContent = `${Fmt.clock(span)} out`
+}
+
+// ── editing by the words ─────────────────────────────────────────────────────
+// What was said, as text. Selecting some of it and pressing Delete takes those seconds out
+// of the video, and pressing a struck out part puts it back. The cuts are the timeline's own
+// cuts, so either place shows what the other did, and Undo covers both. ui/words.js works out
+// which seconds a word is.
+const Words = require('./ui/words')
+const said = { src: null, ws: [], line: null, asked: null, on: -1, writing: false }
+function readSaid() {
+  if (said.src !== ed.src) Object.assign(said, { src: ed.src, line: null, asked: null, rough: null, hearing: false })
+  let doc = null; try { doc = JSON.parse(fs.readFileSync(sidecarIn(ed.src, '.words.json'), 'utf8')) } catch {}
+  said.ws = Words.list(doc); said.on = -1; drawSaid()
+}
+// How loud every instant is, fetched the first time somebody is about to cut by it
+function heardSaid() {
+  const src = ed.src; if (said.asked === src || !said.ws.length) return
+  said.asked = src; runJob({ op: 'soundline', src, opts: {} }, 'Soundline').then(r => { if (r && r.db && said.src === src) said.line = r })
+}
+function drawSaid() {
+  const box = $('saidText'); if (!box) return
+  if (said.src !== ed.src) return
+  box.hidden = !said.ws.length
+  box.innerHTML = said.ws.map((w, i) => `${i && said.ws[i - 1].gap > 0.9 ? '<span class="said-gap" aria-hidden="true"></span>' : ''}<span class="said-w" data-i="${i}">${escHtml(w.w)}</span>`).join(' ')
+  paintSaid()
+}
+function paintSaid() {
+  const box = $('saidText'); if (!box || said.src !== ed.src) return
+  const cuts = ed.cuts, some = said.ws.length
+  box.querySelectorAll('.said-w').forEach((n, i) => { const w = said.ws[i]
+    n.dataset.out = String(Words.out(w, cuts)); n.dataset.off = String(w.a < ed.in - 0.05 || w.a >= ed.out) })
+  const slips = some ? Words.slips(said.ws, cuts).length : 0, b = $('saidSlips')
+  b.hidden = !slips; b.textContent = `Take out ${slips} stumble${slips === 1 ? '' : 's'}`
+  const cut = $('saidCut'); cut.disabled = !!some && !saidPicked(); cut.textContent = some ? 'Take out' : said.writing ? 'Listening' : 'Write it out'; if (said.writing) cut.disabled = true
+  $('saidHint').textContent = some && said.hearing ? 'Listening to the join.' : some && said.rough ? said.rough : some ? 'Select words and press Delete. Press a struck out word to put it back.' : 'Write out what was said on this Mac, then cut the video by deleting words.'
+}
+// The words the selection touches, first and last, or nothing
+function saidPicked() {
+  const box = $('saidText'), s = getSelection(); if (!box || !s || !s.rangeCount || s.isCollapsed) return null
+  const r = s.getRangeAt(0); if (!box.contains(r.commonAncestorContainer)) return null
+  const got = [...box.querySelectorAll('.said-w')].filter(n => { if (!r.intersectsNode(n)) return false
+    // a selection that stops at a word's edge has not picked that word
+    const x = document.createRange(); x.selectNodeContents(n); return r.compareBoundaryPoints(Range.END_TO_START, x) < 0 && r.compareBoundaryPoints(Range.START_TO_END, x) > 0 })
+  return got.length ? [+got[0].dataset.i, +got[got.length - 1].dataset.i] : null
+}
+function takeOutSaid(runs) {
+  if (!runs.length) return
+  const before = ed.cuts; let cuts = before; for (const [i, j] of runs) cuts = Words.add(cuts, Words.span(said.ws, i, j, said.line))
+  // nothing left is not an edit
+  if (cuts.some(([a, b]) => a <= ed.in + 0.05 && b >= ed.out - 0.05)) return toast('That would take out the whole recording', 'bad')
+  ed.cuts = cuts; getSelection().removeAllRanges(); paintTrim(); paintCaption()
+  hearSaid(runs, before)
+}
+// The cut is on screen at once. Then it is listened to, and moved by the few hundredths of a
+// second that leave the words beside it whole. If nothing does, the person is told which.
+async function hearSaid(runs, before) {
+  const src = ed.src, now = () => JSON.stringify(ed.cuts), mine = now()
+  said.rough = null; said.hearing = true; paintSaid()
+  const r = await runJob({ op: 'joins', src, opts: { joins: runs.map(([i, j]) => Words.join(said.ws, i, j, said.line, ed.cuts)) } }, 'Join')
+  if (said.src !== src) return
+  said.hearing = false
+  if (!r || !r.cuts || now() !== mine) return paintSaid()     // changed again since: that change stands
+  let cuts = before; for (const c of r.cuts) cuts = Words.add(cuts, c.cut)
+  const was = JSON.stringify(liveDoc().get()), h = edHistory
+  ed.cuts = cuts; const rough = r.cuts.findIndex(c => c.heard && !c.clean)
+  if (rough >= 0) { const [i, j] = runs[rough], a = said.ws[i - 1], b = said.ws[j + 1]; said.rough = `The join ${a && b ? `between \u201c${a.w}\u201d and \u201c${b.w}\u201d` : 'there'} may sound clipped. Play it, or take out a word more.` }
+  paintTrim(); paintCaption()
+  // one press is one step back, not two
+  if (h.stack[h.i] === was) { const j = JSON.stringify(liveDoc().get()); h.stack[h.i] = docSaveLast = j; ipcRenderer.invoke(docWrite(), src, JSON.parse(j)).catch(() => {}) }
+}
+function followSaid() {
+  const box = $('saidText'); if (!box || box.hidden || said.src !== ed.src) return
+  let i = -1; for (let lo = 0, hi = said.ws.length - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (said.ws[m].a <= ed.cur - 0.05) { i = m; lo = m + 1 } else hi = m - 1 }
+  if (i >= 0 && ed.cur > said.ws[i].b + 0.3) i = -1
+  if (i === said.on) return
+  const was = box.querySelector('.said-w[data-now]'); if (was) delete was.dataset.now
+  said.on = i; const n = i < 0 ? null : box.querySelector(`.said-w[data-i="${i}"]`); if (!n) return
+  n.dataset.now = ''; if ($('edVideo') && !$('edVideo').paused) { const y = n.offsetTop - box.offsetTop; if (y < box.scrollTop + 8 || y > box.scrollTop + box.clientHeight - 40) box.scrollTop = y - box.clientHeight / 3 }
+}
+// Everything private that shows anywhere in the recording, each under a redaction of its own
+async function hidePrivate() {
+  const b = $('hideFind'), src = ed.src, was = b.innerHTML, words = $('hideWords').value.split(',').map(s => s.trim()).filter(Boolean)
+  b.disabled = true; b.textContent = 'Reading the recording'
+  const r = await runJob({ op: 'private', src, opts: { crop: ed.crop || null, words } }, 'Find private things')
+  b.disabled = false; b.innerHTML = was
+  if (!r || ed.src !== src) return
+  const P = require('./ui/private'), add = P.fresh(r.marks, ed.marks)
+  if (!add.length) return toast(r.marks.length ? 'Everything it found is hidden already' : 'Nothing private was found. Look it over yourself before you share it.', 'ok')
+  for (const m of add) ed.marks = [...(ed.marks || []), { id: mintObjId('marks', 'M'), ...TrackEdit.blankMark('redact', { start: m.start, end: m.end }), x: m.x, y: m.y, w: m.w, h: m.h }]
+  ed.marks.sort((a, b) => a.start - b.start); afterEdit(); paintOverlays()
+  toast(`Hid ${escHtml(P.said(add))}. Look it over before you share it.`, 'ok')
+}
+function wireSaid() {
+  $('hideFind').onclick = hidePrivate
+  const box = $('saidText')
+  box.onpointerdown = heardSaid; box.onfocus = heardSaid
+  box.onclick = e => { const n = e.target.closest('.said-w'); if (!n || saidPicked()) return
+    const i = +n.dataset.i; if (!Words.out(said.ws[i], ed.cuts)) return seek(said.ws[i].a)
+    const [a, b] = Words.run(said.ws, i, ed.cuts), hole = ed.cuts.find(c => Words.out(said.ws[i], [c]))
+    said.rough = null; ed.cuts = Words.back(ed.cuts, hole || Words.span(said.ws, a, b, said.line)); paintTrim(); paintCaption() }
+  box.onkeydown = e => { if (e.key !== 'Delete' && e.key !== 'Backspace') return
+    e.preventDefault(); e.stopPropagation(); const p = saidPicked(); if (p) takeOutSaid([p]) }
+  document.addEventListener('selectionchange', () => { const b = $('saidCut'); if (b && said.ws.length) b.disabled = !saidPicked() })
+  $('saidCut').onpointerdown = e => e.preventDefault()          // the press must not lose the selection
+  $('saidCut').onclick = async () => { if (said.ws.length) { const p = saidPicked(); if (p) takeOutSaid([p]); return }
+    said.writing = true; paintSaid(); try { await $('doTranscribe').onclick() } finally { said.writing = false; paintSaid() } }
+  $('saidSlips').onclick = () => takeOutSaid(Words.slips(said.ws, ed.cuts))
 }
 
 function paintTrim() {
@@ -2311,7 +2467,7 @@ function renderLayerList() {
 // docFromEd.
 const LookLib = require('./ui/look')
 const InspectorLib = require('./ui/inspector')
-const LOOK_DIR = path.join(os.homedir(), 'Library/Application Support/Fetch/looks')
+const LOOK_DIR = path.join(process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch'), 'looks')
 let lookUI = null
 let lookBackdropList = []
 const loadLookBackdrops = () => ipcRenderer.invoke('backdrops')
@@ -2442,7 +2598,7 @@ function pickBackdropImage(done) {
     URL.revokeObjectURL(url)
     if (!dims) return toast('That image could not be read', 'bad')
 
-    const dir = path.join(os.homedir(), 'Library/Application Support/Fetch/backdrops')
+    const dir = path.join(process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch'), 'backdrops')
     try { fs.mkdirSync(dir, { recursive: true }) } catch {}
     let dest = path.join(dir, path.basename(srcPath))
     let n = 1
@@ -2738,13 +2894,13 @@ function capPhrases() {
   // in the band under a framed video a phrase has the whole width, one line, as exported
   const st = ed.capStyle || {}
   const band = !!(ed.backdrop && (!st.position || st.position === 'bottom') && st.fx == null)
-  const key = ed.src + '#' + band + '#' + ed.cues.length + ':' + ed.cues.map(c => c.start + c.text).join('|')
+  const key = ed.src + '#' + band + '#' + ed.cues.length + ':' + ed.cues.map(c => c.start + c.text).join('|') + '#' + ed.cuts.join('|')
   if (ovCaps && key === ovCaps.key) return ovCaps.phrases
   let words = null
   try { words = JSON.parse(fs.readFileSync(sidecarIn(ed.src, '.words.json'), 'utf8')) } catch {}
   // on the voice, as the export times them (Overlays.spokenWords)
   const o = band ? { wrapAt: ovLib().BAND_WRAP } : {}
-  ovCaps = { key, phrases: ovLib().phraseTimes(ovLib().captionPhrases(ovLib().spokenWords(ed.cues, words), o)) }
+  ovCaps = { key, phrases: ovLib().phraseTimes(ovLib().captionPhrases(ovLib().spokenWords(ed.cues, words).filter(w => !ed.cuts.some(([a, b]) => w.start >= a && w.start < b)), o)) }
   return ovCaps.phrases
 }
 
@@ -3291,6 +3447,39 @@ async function doExport(pick) {
 // at the first frame is not black. The Crop tab shows the whole recording, so the
 // canvas steps aside there. Without WebGL2 the old CSS stage is left as it was.
 var stageGL = null          // { comp, spec, key, clock, ready } once made; false if WebGL2 is missing
+// One stage for the life of the window. Building it compiles every shader, and the first
+// frame it draws has the graphics driver compile them again for the card: together a
+// quarter of a second in which nothing on screen moved, on every take that was opened.
+// So the canvas goes with the editor from take to take, and it is made, and draws one
+// frame nobody sees, while the app is sitting idle after launch.
+function newStage(cv) {
+  const { Compositor } = require('./ui/compositor/gl')
+  stageGL = { canvas: cv, comp: new Compositor(2, 2, { canvas: cv }), spec: null, key: null, ready: false }
+  // only this canvas's own loss. A lost canvas stays on the CSS stage; the next take gets a
+  // fresh one and tries again.
+  cv.addEventListener('webglcontextlost', () => { cv._lost = true; if (stageGL && stageGL.canvas === cv) { stageGL = null; const f = $('stageFrame'); if (f && f.dataset.gl === 'on') { f.dataset.gl = 'off'; paintCam() } } })
+}
+function keepStage() {
+  if (!stageGL || stageGL.canvas._lost) return
+  const cv = stageGL.canvas, comp = stageGL.comp
+  cv.removeAttribute('style'); $('stageGL').replaceWith(cv)
+  comp.forget()
+  stageGL = { canvas: cv, comp, spec: null, key: null, ready: false }
+}
+function warmStage() {
+  if (stageGL !== null || ed.src) return
+  try {
+    const cv = document.createElement('canvas'); cv.className = 'stage-gl'; cv.id = 'stageGL'; cv.setAttribute('aria-hidden', 'true')
+    newStage(cv)
+    const Plan = require('./ui/compositor/plan'), comp = stageGL.comp, w = 320, h = 180
+    const pic = document.createElement('canvas'); pic.width = w; pic.height = h; pic.getContext('2d').fillRect(0, 0, w, h)
+    const spec = Plan.prepare({ look: LookLib.defaults(), start: 0, end: 1 }, { width: w, height: h, duration: 1, fps: 30 }, {})
+    comp.resize(w, h); comp.uploadImage('content', pic, w, h)
+    comp.render(spec, Plan.framePlan(spec, 0), { cropUV: [0, 0, 1, 1], cam: false, camUV: [0, 0, 1, 1], n: 0 }); comp.present()
+    comp.gl.flush()
+  } catch (e) { console.warn('the stage could not be warmed:', e && e.message) }
+}
+window.addEventListener('load', () => setTimeout(() => requestIdleCallback(warmStage, { timeout: 4000 }), 1200))
 // What the take's pixels say about the edit (ui/compositor/prepare.js: lifts fitted to
 // their element, steps on their card's corner, the Mac's pointer and its clean patches,
 // the cursor's rests, caption timings), asked of the main process once the edit settles
@@ -3413,14 +3602,8 @@ function paintStageGL({ fresh = false, upload = false, t = null } = {}) {
   }
   try {
     if (!stageGL || stageGL.canvas !== cv) {
-      // a fresh stage per take: the last one's context goes, or they pile up to the limit
-      if (stageGL && stageGL.comp) stageGL.comp.destroy()
-      const { Compositor } = require('./ui/compositor/gl')
-      stageGL = { canvas: cv, comp: new Compositor(2, 2, { canvas: cv }), spec: null, key: null, ready: false }
-      // only this canvas's own loss: destroying the last take's context fires one too,
-      // after the new stage is made. A lost canvas stays on the CSS stage; the next take
-      // gets a fresh canvas and tries again.
-      cv.addEventListener('webglcontextlost', () => { cv._lost = true; if (stageGL && stageGL.canvas === cv) { stageGL = null; off() } })
+      if (stageGL && stageGL.comp) stageGL.comp.destroy()      // or the contexts pile up to the limit
+      newStage(cv)
     }
     const spec = stageGLSpec(fresh)
     const comp = stageGL.comp

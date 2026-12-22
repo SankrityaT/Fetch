@@ -1,0 +1,120 @@
+/* The sidebar and the frame of the window (ui/shell.js).
+
+   A card standing in the window rather than a wall down its side, so wide and folded are
+   one shape in two widths. Every line in it is cut the same way: a 28px place for its
+   mark, then its words, so all marks and all names stand in two columns and folding moves
+   nothing. Colour, type and Biscuit are Fetch's own; gold means happening now. */
+:root {
+  --titlebar:0px;            /* the sidebar holds the window's lights; views start at the top */
+  --side-w:256px;
+  --line:rgba(255,255,255,.06); --line-2:rgba(255,255,255,.11);
+  --wash:rgba(255,236,210,.05); --wash-2:rgba(255,236,210,.09);
+}
+:root[data-side="folded"] { --side-w:72px; }
+body { flex-direction:row; }
+#stage { min-width:0; }
+
+#side { position:relative; width:var(--side-w); flex:none; z-index:20; -webkit-app-region:drag; }
+#side button { -webkit-app-region:no-drag; }
+.side-card { position:absolute; inset:8px auto 8px 8px; width:calc(var(--side-w) - 8px); border-radius:var(--r-lg); background:var(--ink-1);
+  box-shadow:0 0 0 1px var(--line), var(--shadow-1), var(--sheen); overflow:hidden; contain:layout paint; transition:width 300ms var(--ease-in); }
+/* the inside keeps its width, so the card closes over it and no mark moves */
+.side-in { position:relative; width:248px; height:100%; padding:0 10px 10px; display:flex; flex-direction:column; isolation:isolate; }
+.side-lights { height:36px; flex:none; }
+
+/* one line */
+.side-line { position:relative; display:flex; align-items:center; gap:10px; width:100%; height:36px; padding:0 8px; flex:none; border-radius:12px; text-align:left;
+  font:500 var(--t-13)/1 var(--font-ui); letter-spacing:-.005em; color:var(--text-1); transition:color var(--dur-1) var(--ease-in); }
+.side-line:focus-visible { outline-offset:-2px; border-radius:12px; }
+.side-line > :not(.side-mark) { transition:opacity 150ms var(--ease-in), scale 150ms var(--ease-in); }
+.side-line:active > * { scale:.985; }
+.side-line:hover { color:var(--text-0); }
+.side-line:disabled { opacity:.35; cursor:default; color:var(--text-1); }
+.side-line:is([aria-selected="true"],[aria-current="true"]) { color:var(--text-0); background:var(--ink-3); box-shadow:var(--sheen); }
+.side-mark { position:relative; width:28px; height:28px; flex:none; display:grid; place-items:center; border-radius:9px; }
+.side-mark svg { width:17px; height:17px; fill:currentColor; }
+.side-line[aria-selected="true"] .side-mark { color:var(--fur-1); }
+.side-words { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:18px; }
+/* the one tile that goes with the pointer from line to line */
+.side-tile { position:absolute; top:0; left:0; z-index:-1; border-radius:12px; background:var(--wash); opacity:0; pointer-events:none;
+  transition:transform 200ms var(--ease-in), width 200ms var(--ease-in), height 200ms var(--ease-in), opacity 200ms var(--ease-in); }
+
+/* Biscuit and the name */
+.side-brand { height:44px; margin-bottom:8px; }
+.side-brand .side-mark img { width:32px; height:32px; object-fit:contain; max-width:none; }
+.side-brand .side-words { font:800 var(--t-18)/24px var(--font-display); letter-spacing:-.03em; color:var(--text-0); }
+
+/* where a film starts */
+.side-new { height:40px; background:var(--ink-0); color:var(--text-0); font-weight:600; box-shadow:inset 0 0 0 1px var(--line); margin-bottom:12px; }
+.side-new .side-mark { background:var(--fur-1); color:#231703; width:24px; height:24px; margin:0 2px; border-radius:50%; }
+.side-new .side-mark svg { width:13px; height:13px; transition:rotate 320ms var(--ease-in); }
+.side-new:hover .side-mark svg { rotate:90deg; }
+.side-new:is([aria-current="true"]) { background:var(--ink-0); box-shadow:inset 0 0 0 1px var(--line-2); }
+
+#nav { position:static; transform:none; display:flex; flex-direction:column; gap:1px; }
+.side-head { font:600 var(--t-11)/16px var(--font-ui); letter-spacing:.09em; text-transform:uppercase; color:var(--text-2); padding:0 8px; margin:18px 0 6px; transition:opacity 150ms; }
+
+/* the films: what is in each, and what is happening to it */
+.side-films { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:1px; scrollbar-width:none; mask-image:linear-gradient(#000 calc(100% - 22px), transparent); padding-bottom:18px; }
+.side-films::-webkit-scrollbar { width:0; }
+.side-film { height:48px; }
+.side-film .side-words { display:grid; gap:0; }
+.side-film b, .side-film small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+.side-film b { font:600 var(--t-13)/18px var(--font-ui); letter-spacing:-.01em; color:var(--text-0); }
+.side-film small { font:400 var(--t-12)/16px var(--font-ui); color:var(--text-2); }
+.side-film[data-hot="true"] small { color:var(--fur-1); }
+.side-end { flex:none; align-self:flex-start; margin-top:7px; font:400 var(--t-11)/16px var(--font-mono); font-variant-numeric:tabular-nums; color:var(--text-2); letter-spacing:-.02em; }
+.side-pic { position:absolute; inset:0; border-radius:inherit; background:var(--ink-3) center/cover; display:grid; place-items:center; color:var(--text-2); }
+.side-pic svg { width:14px; height:14px; }
+/* at work: a line runs round the mark. With a number to it, the line is as long as the work done */
+.side-heat { position:absolute; inset:-3px; border-radius:11px; overflow:hidden; background:rgba(240,169,60,.22); }
+.side-heat::before { content:""; position:absolute; inset:-40%; background:conic-gradient(transparent 55%, var(--fur-1)); animation:side-round 1.4s linear infinite; }
+.side-heat[data-of]::before { animation:none; background:conic-gradient(var(--fur-1) calc(var(--p) * 1turn), transparent 0); }
+.side-film[data-hot="true"] .side-pic { box-shadow:0 0 0 1.5px var(--ink-1); }
+@keyframes side-round { to { transform:rotate(1turn); } }
+.side-dot { position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:var(--fur-1); box-shadow:0 0 0 2px var(--ink-1); }
+
+/* whose turn it is: what waits for the person, answered without leaving the page they are on */
+.side-turn { position:relative; flex:none; margin-top:6px; }
+.side-turn[data-behind="1"] { margin-top:11px; }
+.side-turn-card { position:relative; background:var(--ink-2); border-radius:14px; box-shadow:0 0 0 1px var(--line-2), var(--sheen); padding:6px; animation:side-swap 360ms var(--ease-in); }
+.side-turn[data-behind="1"]::before { content:""; position:absolute; top:-5px; left:9px; right:9px; height:30px; border-radius:14px; background:var(--ink-2); box-shadow:0 0 0 1px var(--line-2); }
+@keyframes side-swap { from { opacity:0; transform:translateY(9px); } }
+.side-turn-top { display:flex; gap:10px; align-items:center; width:100%; padding:4px 4px 8px; text-align:left; border-radius:10px; }
+.side-turn-top > span { min-width:0; flex:1; }
+.side-turn-top b { display:block; font:600 var(--t-13)/18px var(--font-ui); letter-spacing:-.01em; }
+.side-turn-top small { display:block; font:400 var(--t-12)/16px var(--font-ui); color:var(--text-1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.side-turn-acts { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.side-turn-acts .btn { width:100%; } .side-turn-acts .btn:not(.btn-ghost) { background:var(--ink-4); border-color:transparent; }
+
+/* the foot */
+.side-foot { position:relative; display:flex; align-items:center; gap:2px; flex:none; margin-top:8px; }
+.side-foot .side-line { flex:1; width:auto; }
+.side-foot .btn-icon { width:30px; height:30px; transition:opacity 150ms var(--ease-in); }
+
+/* folded: the words are covered, the marks stand where they stood */
+:root[data-side="folded"] :is(.side-words,.side-end,.side-head) { opacity:0; }
+:root[data-side="folded"] :is(#nav,.side-films,.side-foot) .side-line, :root[data-side="folded"] :is(.side-brand,.side-new) { width:44px; flex:none; }
+:root[data-side="folded"] .side-foot { flex-direction:column-reverse; align-items:flex-start; gap:4px; }
+:root[data-side="folded"] .side-foot > :is(#importBtn,#folderBtn) { display:none; }
+:root[data-side="folded"] #sideFold { margin-left:7px; }
+#sideFold svg { rotate:180deg; } :root[data-side="folded"] #sideFold svg { rotate:0deg; }
+:root[data-side="folded"] .side-turn { width:44px; }
+:root[data-side="folded"] .side-turn-card { padding:5px 8px; } :root[data-side="folded"] .side-turn-top { padding:2px 0; }
+:root[data-side="folded"] :is(.side-turn-acts,.side-turn-top > span) { display:none; }
+
+#dragbar { position:fixed; top:0; left:var(--side-w); right:0; height:12px; z-index:1; -webkit-app-region:drag; }
+
+/* A view arrives; what was there does not have to be watched leaving */
+.view:not([hidden]) { animation:view-in 200ms var(--ease-in); }
+.view[data-view="editor"]:not([hidden]), .view[data-view="film"]:not([hidden]) { animation:none; }
+@keyframes view-in { from { opacity:0; } }
+
+/* a chosen segment slides to where it was pressed (shell.js) */
+.pick-set { position:relative; display:inline-flex; padding:3px; gap:2px; background:var(--ink-1); border:var(--edge); border-radius:var(--r-pill); max-width:100%; }
+.pick-set button { position:relative; isolation:isolate; height:var(--ctl-h-sm); padding:0 var(--s-3); border-radius:var(--r-pill); white-space:nowrap; font:500 var(--t-12)/1 var(--font-ui); color:var(--text-1); transition:color var(--dur-1) var(--ease-in); }
+.pick-set button:hover:not(:disabled) { color:var(--text-0); }
+.pick-set button:disabled { opacity:.35; cursor:default; }
+.pick-set button[aria-pressed="true"] { color:var(--fur-0); font-weight:600; }
+.pick-set button[aria-pressed="true"]::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; background:var(--press-bg); box-shadow:inset 0 0 0 1px var(--press-edge); }
+@media (prefers-reduced-motion:reduce) { .side-card, .side-tile { transition:none !important; } }

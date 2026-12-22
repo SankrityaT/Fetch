@@ -453,6 +453,7 @@ function openSetup() {
     clearInterval(poll); clearInterval(shotPoll); stopMeter(scrim)
     if (!recording) ipcRenderer.send('cam-visible', false)   // only recording keeps it alive
     scrim.remove()
+    if (!recording && window.filmTakeOff) window.filmTakeOff()      // it was for a scene of a film, and is not going to be
   }
   scrim.querySelectorAll('[data-close]').forEach(b => b.onclick = close)
   scrim.onclick = e => { if (e.target === scrim) close() }
@@ -573,7 +574,7 @@ const pushBubble = () => {
   try {
     // Merge, never replace: main writes record/out into the same file during a take,
     // and overwriting it here would drop them mid-recording.
-    const f = path.join(os.homedir(), '.cambubble.json')
+    const f = path.join(process.env.FETCH_PROFILE || os.homedir(), '.cambubble.json')
     let j = {}
     try { j = JSON.parse(fs.readFileSync(f, 'utf8')) } catch {}
     Object.assign(j, { size: setup.camSize, zoom: setup.camZoom, anchor: setup.camAnchor, camera: setup.camId })

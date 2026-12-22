@@ -236,6 +236,7 @@ const FIELDS = [
   f('cursor.size', 'number', 1, { min: 0.6, max: 2, step: 0.05, unit: 'x', label: 'Cursor size', doc: 'Size of the drawn cursor.', classic: false }),
   f('cursor.smoothing', 'number', 0.5, { min: 0, max: 1, step: 0.05, unit: '%', label: 'Smoothing', doc: 'How much the cursor\'s path is smoothed.', undrawn: true }),
   f('cursor.ripple', 'bool', true, { label: 'Click ripple', doc: 'A gold ripple on each click.', classic: false }),
+  f('cursor.badge', 'bool', true, { label: 'Biscuit on clicks', doc: 'Biscuit\'s badge by the cursor.', classic: false }),
   f('cursor.style', 'enum', 'arrow', { options: ['arrow', 'touch'], label: 'Cursor style',
     doc: 'What the take\'s pointer track draws. arrow is the agent\'s cursor. touch is a finger: a disc that ' +
       'appears where a tap landed and is gone between taps, and defaults on a take whose target was a simulator. ' +

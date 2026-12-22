@@ -81,9 +81,13 @@ for its license and model terms. The model is not redistributed in this reposito
 
 | Font | License |
 |---|---|
+| Anton | SIL Open Font License 1.1 |
 | Bricolage Grotesque | SIL Open Font License 1.1 |
+| Fraunces | SIL Open Font License 1.1 |
 | Geist, Geist Mono | SIL Open Font License 1.1 |
+| Hedvig Letters Serif | SIL Open Font License 1.1 |
 | Instrument Serif | SIL Open Font License 1.1 |
+| Inter Tight | SIL Open Font License 1.1 |
 
 ## Icons
 
@@ -138,6 +142,27 @@ a real one: `frame.chrome: clean` draws it only where the page's own place in th
 is known and the recorded chrome has been cropped away, so a drawn bar never sits round
 a real product's. They are covered by Fetch's own licence along with the rest of the
 repository.
+
+## Interface components (`ui/bussin/`, built from `tools/bussin/`)
+
+The message box, its model picker, the menus, the search and the toasts come from Bussin
+UI, which belongs to the same person as Fetch and is published here, in the part Fetch
+uses, under Fetch's own licence. Its icons were drawn for it. The built files also contain:
+
+- **React**, **React DOM** and **Scheduler**, MIT, Copyright (c) Meta Platforms, Inc. and affiliates.
+- **Tailwind CSS** (the generated stylesheet), MIT, Copyright (c) Tailwind Labs, Inc.
+- Marks of model makers and of apps, drawn from **svgl** (MIT, Copyright (c) 2022 Pablo
+  Hdez) and **models.dev** (MIT, Copyright (c) 2025 models.dev). The marks themselves
+  belong to their owners and are used only to name the model or the app being picked.
+
+No typeface is in them: they use the ones Fetch already ships.
+
+The MIT licence: permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files, to deal in the software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of it, subject to the above copyright notice
+and this permission notice being included in all copies or substantial portions of it. The
+software is provided "as is", without warranty of any kind.
 
 ## Mascot artwork
 

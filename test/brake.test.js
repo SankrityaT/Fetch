@@ -18,7 +18,7 @@ const electron = {
     setAboutPanelOptions: noop, commandLine: { appendSwitch: noop, hasSwitch: () => false } },
   BrowserWindow: Win, desktopCapturer: {}, session: { defaultSession: { setPermissionCheckHandler: noop, setDisplayMediaRequestHandler: noop, setPermissionRequestHandler: noop } },
   ipcMain: { on: (c, f) => ipcOn.set(c, f), handle: (c, f) => ipcHandle.set(c, f), removeHandler: noop },
-  dialog: {}, screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ bounds: {}, workArea: {} }), on: noop },
+  protocol: { registerSchemesAsPrivileged: noop, handle: noop }, dialog: {}, screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ bounds: {}, workArea: {} }), on: noop },
   shell: {}, systemPreferences: { getMediaAccessStatus: () => 'granted' },
   globalShortcut: { register: (k, f) => { globals.set(k, f); return true }, isRegistered: k => globals.has(k), unregister: k => globals.delete(k), unregisterAll: () => globals.clear() },
   Tray: class { setToolTip() {} setContextMenu() {} setImage() {} on() {} },
@@ -275,6 +275,21 @@ const continueItem = () => all().find(i => /Continue/.test(i.label || ''))
   // the chat's shim names itself, so the brake can tell it from a terminal's
   const chatSrc = fs.readFileSync(path.join(ROOT, 'ui/agent-chat.js'), 'utf8')
   is('both chat engines start the shim with --chat', (chatSrc.match(/--chat/g) || []).length >= 2, true)
+  is('and starts it with --film when it is directing one', /'--film'/.test(chatSrc) && /argsFor[\s\S]*mcpConfigPath\(!!own\)/.test(chatSrc), true)
+  // The current protocol has no initialize: the name comes with every call. Read only from
+  // the old handshake, every outside agent was "Agent", taken for Biscuit, and had no pill.
+  const who = async (...flags) => {
+    const S = path.join(tmp, `who${flags.length}.sock`), got = []
+    const app = require('net').createServer(c => c.on('data', d => { for (const l of String(d).split('\n').filter(Boolean)) { const m = JSON.parse(l); got.push(m); c.write(JSON.stringify({ id: m.id, ok: true, result: [] }) + '\n') } }))
+    await new Promise(r => app.listen(S, r))
+    const p = require('child_process').spawn(process.execPath, [path.join(ROOT, 'mcp/index.js'), ...flags], { env: { ...process.env, FETCH_SOCKET: S }, stdio: ['pipe', 'ignore', 'ignore'] })
+    p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'film_list', arguments: {}, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'claude-code', version: '2' }, 'io.modelcontextprotocol/clientCapabilities': {} } } }) + '\n')
+    for (let i = 0; i < 200 && !got.some(m => m.op === 'film.list'); i++) await new Promise(r => setTimeout(r, 50))
+    p.kill(); app.close()
+    return got.filter(m => m.op === 'hello').map(m => m.args).pop()
+  }
+  is('an agent that names itself with each call is known by its name', await who(), { client: 'Claude Code' })
+  is('and Fetch\'s own is Biscuit, whatever runs it', await who('--chat', '--film'), { client: 'Biscuit', chat: true, film: true })
   is('and the shim says so in hello', /IN_CHAT \? \{ chat: true \}/.test(fs.readFileSync(path.join(ROOT, 'mcp/bridge.js'), 'utf8')), true)
   const bsrc = fs.readFileSync(path.join(ROOT, 'ui/agent-bridge.js'), 'utf8')
   is('record.start checks the brake before it starts a take', /if \(deps\.held && deps\.held\(\)\) \{[\s\S]{0,200}\n\s*deps\.toRenderer\('start'\)/.test(bsrc), true)

@@ -19,6 +19,10 @@ const os = require('os')
 
 if (process.env.FETCH_GL_TESTS !== '1') { console.log('bench skipped: set FETCH_GL_TESTS=1'); process.exit(0) }
 if (app.dock) app.dock.hide()
+// Its own profile and no Keychain, like every run from source (ui/dev-profile.js)
+fs.mkdirSync('/tmp/fetch-gl/userdata', { recursive: true })
+app.setPath('userData', '/tmp/fetch-gl/userdata')
+app.commandLine.appendSwitch('use-mock-keychain')
 
 const args = process.argv.slice(2)
 const take = args.find(a => !a.startsWith('--')) ||

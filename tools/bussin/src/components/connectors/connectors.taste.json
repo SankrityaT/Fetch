@@ -1,0 +1,50 @@
+{
+  "component": "Connectors",
+  "job": "Let someone give the agent their other apps, and always know what it may do there.",
+  "idea": "Connecting an app is easy to say yes to and hard to picture. So every row says what it means now, what each app may do opens right under it, and before anything is changed you see exactly what will be sent.",
+  "needs": ["icons"],
+  "shares": ["lib/dock.ts"],
+  "words": {
+    "connector": "What people call it. MCP server is the name for the same thing in code.",
+    "ability": "One thing it can do. MCP calls these tools. Give each a plain name: “Search issues”, not list_issues.",
+    "changes": "Take it from the server's readOnlyHint, but treat anything without one as if it changes something. A hint is not a promise."
+  },
+  "compose": {
+    "why": "ConnectorsPanel is the list. Connectors is a button with the list behind it, and the composer has it in its bar and its plus menu. ConnectorSteps and ConnectorAsk stand in an answer and need none of the others.",
+    "example": "<ConnectorsPanel {...props}><ConnectorsSearch /><ConnectorsList /></ConnectorsPanel>",
+    "your own part": "Call useConnectors() inside it for the rows, the search and what is unfolded."
+  },
+  "finishes": {
+    "compact": { "radius": 14, "gap": 5, "feel": "Editors and side panels." },
+    "soft": { "radius": 22, "gap": 7, "feel": "Apps for everyone." },
+    "outline": { "radius": 18, "gap": 6, "feel": "Documents and quiet pages." }
+  },
+  "behaviour": {
+    "signing in": "Happens in the browser, on the app's own page. Never ask for another app's password in here. The row waits, and can be cancelled.",
+    "a failed sign-in": "Says what happened and that nothing was shared, with Try again in the same place.",
+    "signed out": "Stays in the list with everything you chose for it, so signing in again brings it back as it was.",
+    "just connected": "Its row stays where it was until the list is opened again, so nothing moves under your hand.",
+    "what it may do": "Looking is allowed and changing asks first, until someone decides otherwise. One press on a heading sets its whole group, which matters when an app can do forty things.",
+    "your own server": "Paste its address in the search. Only https is taken, or an address on the same computer.",
+    "allow, always": "Allow is for this once. Always is for this one ability, never for the whole app."
+  },
+  "motion": {
+    "open": { "ms": 160, "why": "The list grows out of its button, so you know what it belongs to." },
+    "heat": { "ms": 1400, "why": "A line runs round the mark while it waits for you to sign in, and a request glows until it is answered." },
+    "unfold": { "ms": 360, "why": "What an app may do comes out from under its row." }
+  },
+  "whole": [
+    { "law": "column", "name": "One left edge", "derive": "search and names start within 0.5px", "why": "With a mark on the left and something to press on the right, the names need one straight line to run down." },
+    { "law": "attached", "name": "Stays with its button", "derive": "panel within 10px of its button, and on the screen", "why": "Further away, it could belong to anything." }
+  ],
+  "parts": [
+    { "id": "shell", "name": "Panel", "use": "ConnectorsPanel", "does": "Holds every app the agent can reach, and the ones it could.", "why": "It keeps one height however much is unfolded, so the page around it never jumps.", "law": "concentric", "derive": "search radius = radius − gap", "never": "Send people to a settings page to connect something." },
+    { "id": "search", "name": "Search", "use": "ConnectorsSearch", "does": "Finds an app, or takes the address of your own server.", "why": "One box for both, so nobody has to know which kind theirs is.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px tall to a finger", "never": "Hide your own servers behind “Advanced”." },
+    { "id": "list", "name": "Apps", "use": "ConnectorsList", "does": "One row for each: its mark, its name, and what matters about it now.", "why": "Every state has the same shape with its one next step in the same place, so waiting, failed and signed out are never a surprise.", "law": "target", "min": 56, "derive": "rows share one height, ≥ 56px", "never": "Show a state only by a coloured dot." },
+    { "id": "says", "name": "What it means", "use": "ConnectorsList", "does": "Says in a few words how free it is.", "why": "“Connected” tells you nothing. “Asks before 3 things” is what you want to know.", "law": "contrast", "min": 4.5, "derive": "contrast ≥ 4.5 : 1", "never": "Count tools or name scopes here." },
+    { "id": "switch", "name": "Switch", "use": "ConnectorsList", "does": "Uses it in this chat, or leaves it out.", "why": "Every app that is on takes room in the model's memory and gives it one more thing to get wrong. Off keeps it connected.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px tall to a finger", "never": "Make Off mean disconnected." },
+    { "id": "may", "name": "What it may do", "use": "ConnectorsList", "does": "Always, ask first or never, for each thing it can do.", "why": "Looking and changing stand apart, because that is the difference people care about. The chosen word is always in one place, beside three icons that never move.", "law": "roomy", "derive": "0px sticks out", "never": "Offer one switch for “full access”." },
+    { "id": "steps", "name": "What it used", "use": "ConnectorSteps", "does": "Shows which app it is in now, then folds to one line.", "why": "While it works you want to see where it is. Afterwards you want the answer, with a way to check.", "law": "touch", "min": 36, "derive": "≥ 36px, and 44px tall to a finger", "never": "Show raw requests and answers to everyone." },
+    { "id": "ask", "name": "Request", "use": "ConnectorAsk", "does": "Shows what will be sent before it is, and waits for a yes.", "why": "People can only agree to what they can see. After the answer it folds and says what came of it.", "law": "concentric", "derive": "inner radius = radius − gap", "never": "Ask “Allow access?” without saying to do what." }
+  ]
+}

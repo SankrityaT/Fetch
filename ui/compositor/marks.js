@@ -331,10 +331,11 @@ function discSize(L, device, W, crop) {
  * presses, when Biscuit's badge and name show and the ripples of its clicks.
  *   size    the look's cursor.size, 1 is about 30 px tall at 1080
  *   ripple  the look's cursor.ripple
+ *   signed  the look's cursor.badge: Biscuit's badge and name on each click
  *   style   the look's cursor.style: 'arrow' is the cursor, 'touch' is a finger
  *   device  { screen, viewport } of the simulator this take was of, for the disc's size
  */
-function planPointer(points, { W, H, clock, crop, scale, span, px, zooms, size = 1, ripple = true, style = 'arrow', device = null }) {
+function planPointer(points, { W, H, clock, crop, scale, span, px, zooms, size = 1, ripple = true, signed = true, style = 'arrow', device = null }) {
   if (!Array.isArray(points) || !points.length) return null
   // cursorLayout sizes the arrow for the finished frame from px; a larger cursor is the
   // same arrow for a frame with fewer pixels per content pixel
@@ -368,7 +369,7 @@ function planPointer(points, { W, H, clock, crop, scale, span, px, zooms, size =
   })
   return {
     pl: L.pl, size: L.size, k: L.k, unit: L.unit, stop: L.stop, d, br, tagH, tagFs, tagW,
-    badge: Pointer.badgeSpans(L.pl), tags: Pointer.tagSpans(L, tagW), clicks,
+    badge: signed ? Pointer.badgeSpans(L.pl) : [], tags: signed ? Pointer.tagSpans(L, tagW) : [], clicks,
     ripple: Math.max(L.size * 1.1, 14 * L.unit), rippleOn: ripple !== false,
   }
 }

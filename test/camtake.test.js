@@ -26,7 +26,7 @@ const electron = {
     setAboutPanelOptions: noop, commandLine: { appendSwitch: noop, hasSwitch: () => false } },
   BrowserWindow: Win, desktopCapturer: {}, session: { defaultSession: { setPermissionCheckHandler: noop, setDisplayMediaRequestHandler: noop, setPermissionRequestHandler: noop } },
   ipcMain: { on: (c, f) => ipcOn.set(c, f), handle: (c, f) => ipcHandle.set(c, f), removeHandler: noop },
-  dialog: {}, screen: { getAllDisplays: () => [display], getPrimaryDisplay: () => display, on: noop },
+  protocol: { registerSchemesAsPrivileged: noop, handle: noop }, dialog: {}, screen: { getAllDisplays: () => [display], getPrimaryDisplay: () => display, on: noop },
   shell: {}, systemPreferences: { getMediaAccessStatus: () => 'granted' },
   globalShortcut: { register: () => true, isRegistered: () => false, unregister: noop, unregisterAll: noop },
   Tray: class { setToolTip() {} setContextMenu() {} setImage() {} on() {} },
