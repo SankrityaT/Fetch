@@ -9,7 +9,7 @@ const { Worker } = require('worker_threads')
 const { BrowserWindow, screen, session, nativeImage } = require('electron')
 const proc = require('../../../processor')
 
-const FPS = 60, FOOT = 8, SHUTTER = 0.55, MOST = 8
+const FPS = 60, FOOT = 8, SHUTTER = 0.55, MOST = 28
 const FRAME = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }
 const HOME = pathToFileURL(path.join(__dirname, '../../..') + '/').href
 let lock = Promise.resolve()
@@ -94,9 +94,9 @@ async function segment(s, from, to, out, on, SHUT = SHUTTER) {
     for (let f = a; f < b; f++) {
       if (stopping) throw Object.assign(new Error('stopped'), { stopped: true })
       const t = f / FPS, far = SHUT < 0.02 ? 0 : await s.js(`stage.travel(${t},${SHUT / FPS})`)
-      // a few pixels between one exposure and the next is as far apart as they can be
-      // before the streak starts to look like a row of pictures
-      const n = far < 1.6 ? 1 : Math.min(MOST, Math.max(2, Math.ceil(far / 8)))
+      // Exposures closer together than a letter's own stroke run into one streak. Any
+      // further and large type goes by as a row of copies, which is what eight did.
+      const n = far < 1.6 ? 1 : Math.min(MOST, Math.max(2, Math.ceil(far / 3)))
       for (let i = 0; i < n; i++) { await send({ px: part(await s.at(t + (n > 1 ? (i / n) * SHUT / FPS : 0))), of: n }); drawn++ }
       if (on) on(f - a + 1, b - a)
     }
