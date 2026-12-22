@@ -330,7 +330,7 @@
     window.Bussin.menu(x, y, name, [
       { items: [{ id: 'film', name: 'Film it again', icon: 'video', go: () => refilm(ids, name) }, { id: 'clip', name: 'Save it as a clip', icon: 'download', go: async () => { const to = await act('saveClip', at); if (to) say(`${name} is saved as its own clip.`, 'ok') } },
         ...(st.crew ? [{ id: 'ask', name: 'Ask about this chapter', icon: 'chat', go: () => about(first) }] : [])] },
-      { items: [{ id: 'out', name: 'Take it out', icon: 'trash', go: async () => { for (const id of ids) await act('remove', id); say(`${name} is out.`, null, 6000, { undo: async () => { for (let i = 0; i < ids.length; i++) await act('undo') } }) } }] }])
+      { items: [{ id: 'out', name: 'Take it out', icon: 'bin', go: async () => { for (const id of ids) await act('remove', id); say(`${name} is out.`, null, 6000, { undo: async () => { for (let i = 0; i < ids.length; i++) await act('undo') } }) } }] }])
   }
   // The footage these scenes show, taken afresh. When it runs a different length the director fits the scenes to it.
   async function refilm(ids, name) { const r = await act('refilm', ids); if (!r) return
