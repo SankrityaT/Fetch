@@ -146,6 +146,10 @@
     c.s = Math.exp(c.s); return c
   }
   // How far the picture goes between two aims, in pixels of the frame
+  // the box a part is drawn in, whatever page it was lifted with, and where its contents begin
+  const card = q => [q, ...q.querySelectorAll('*')].filter(n => n.offsetWidth && solidity(getComputedStyle(n).backgroundColor) > 0.8).sort((x, y) => y.offsetWidth * y.offsetHeight - x.offsetWidth * x.offsetHeight)[0] || q.querySelector('.piece') || q
+  const within = n => { while (n.children.length === 1 && n.firstElementChild.children.length) n = n.firstElementChild; return n }
+
   const swing = (a, b) => { const z = Math.max(a.s, b.s); return Math.hypot((a.x - b.x) * z, (a.y - b.y) * z) + Math.abs(Math.log(a.s / b.s)) * W * 0.5 + (Math.abs(a.r - b.r) + Math.abs(a.rx - b.rx) + Math.abs(a.ry - b.ry)) * W * 0.006 }
   // What was asked of the camera and the hand, made into something a person could operate:
   // a move gets the time its distance needs. Only a whip is let off, since that is its point.
@@ -242,20 +246,27 @@
       turn: (qa, qb, o = {}) => { const a = one(qa), b = one(qb); if (!a || !b) return s
         const t0 = o.at || 0, d = o.dur ?? 0.55, e = ease(o.ease || 'glide'), za = +getComputedStyle(a).zIndex || 0
         const RIM = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'], round = n => RIM.map(k => parseFloat(getComputedStyle(n)[k]) || 0)
-        const box = q => { const l = [q, ...q.querySelectorAll('*')].filter(n => n.offsetWidth && solidity(getComputedStyle(n).backgroundColor) > 0.8); return l.sort((x, y) => y.offsetWidth * y.offsetHeight - x.offsetWidth * x.offsetHeight)[0] || q.querySelector('.piece') || q }
-        const A = box(a), B = box(b), ra = round(A), rb = round(B)
+        const A = card(a), B = card(b), ra = round(A), rb = round(B)
         if (getComputedStyle(b).position === 'static') b.style.position = 'relative'
-        b.style.zIndex = za + 1
+        b.style.zIndex = za; a.style.zIndex = za + 1; if (getComputedStyle(a).position === 'static') a.style.position = 'relative'
+        // the second box is solid from the start and lies under; the first gives up its ground, so only what is in them crosses
+        const A1 = within(A), B1 = within(B), shell = []; for (let n = A1; n && n !== a.parentElement; n = n.parentElement) shell.push(n)
+        const was = shell.map(n => ['background-color', 'background-image', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color'].map(k => [k, n.style.getPropertyValue(k), n.style.getPropertyPriority(k)])), dim = l => [...l.children].map(n => [n, +getComputedStyle(n).opacity, n.style.opacity])
+        const ina = dim(A1), inb = dim(B1), fade = (l, v) => { for (const [n, o, own] of l) n.style.opacity = v >= 1 ? own : o * v }
+        const gone = (el, v) => { if (v) el.style.opacity = 0; else if (!(shot.tracks.get(el) || new Map()).has('opacity')) el.style.opacity = '' }
+        const ground = on => shell.forEach((n, i) => was[i].forEach(([k, v, pr]) => (on ? (v ? n.style.setProperty(k, v, pr) : n.style.removeProperty(k)) : n.style.setProperty(k, k === 'background-image' ? 'none' : 'transparent', 'important'))))
         ;(shot.turns = shot.turns || []).push({ a, b, t0, t1: t0 + d })
         // the edge of the box as it is now, said in the element's own measure, with room for its shadow at either end
         const hold = (el, m, r, air) => { const w = el.getBoundingClientRect(), k = (el.offsetWidth && w.width / el.offsetWidth) || 1, z = v => (v / k).toFixed(2)
           el.style.clipPath = `inset(${z(m.t - w.top - air)}px ${z(w.right - m.r - air)}px ${z(w.bottom - m.b - air)}px ${z(m.l - w.left - air)}px round ${r.map(v => v.toFixed(1) + 'px').join(' ')})` }
         shot.fx.push(t => {
-          b.style.opacity = t < t0 ? 0 : t >= t0 + d ? '' : clamp((t - t0) / (d * 0.5)); a.style.visibility = t >= t0 + d ? 'hidden' : ''
-          if (t < t0 || t >= t0 + d) { a.style.clipPath = b.style.clipPath = ''; return }
-          const p = e(clamp((t - t0) / d)), x = A.getBoundingClientRect(), y = B.getBoundingClientRect(), air = 90 * Math.pow(Math.abs(2 * clamp(p) - 1), 6)
+          const on = t >= t0 && t < t0 + d, u = (t - t0) / d
+          gone(b, t < t0); gone(a, t >= t0 + d)
+          ground(!on); fade(ina, on ? 1 - clamp(u / 0.4) : 1); fade(inb, on ? clamp((u - 0.3) / 0.55) : 1)
+          if (!on) { a.style.clipPath = b.style.clipPath = ''; return }
+          const p = e(clamp((t - t0) / d)), x = A.getBoundingClientRect(), y = B.getBoundingClientRect(), q = clamp(p)
           const m = { l: mix(x.left, y.left, p), r: mix(x.right, y.right, p), t: mix(x.top, y.top, p), b: mix(x.bottom, y.bottom, p) }, r = ra.map((v, i) => mix(v, rb[i], p))
-          hold(a, m, r, air); hold(b, m, r, air) })
+          hold(a, m, r, 90 * Math.pow(1 - q, 12)); hold(b, m, r, 90 * Math.pow(q, 12)) })
         return s },
       /** A line arriving word by word: blur, rise, lift, ink, slam, pop, swing, cut, wipe, grow, stamp, tumble, slide. */
       words: (q, o = {}) => { const w = WORDS[o.style] || WORDS.blur
@@ -631,7 +642,7 @@
       // one state of the product swapped for the next between two frames, where everything else in the film glides
       if (HOUSE !== 'snap' && (!film.step || film.step >= FPS)) { const at1 = v => [...s.tracks].filter(([el, m]) => el.querySelector && el.querySelector('.piece') && m.has('opacity') && m.get('opacity').segs.some(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v)).map(([el, m]) => [el, m.get('opacity').segs.find(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v).t0]), off = at1(0)
         for (const [el, t] of at1(1)) { const was = off.find(([o, u]) => o !== el && Math.abs(u - t) < 0.06); if (!was) continue
-          seek(s.start + t + 0.05); const big = n => { const l = [...n.querySelectorAll('.piece *')].map(x => x.getBoundingClientRect()).filter(r => r.width); return l.length ? Math.max(...l.map(r => r.height)) : 0 }
+          seek(s.start + t + 0.05); const big = n => card(n).getBoundingClientRect().height
           if (Math.abs(big(el) - big(was[0])) > H * 0.02) said.set('swap' + s.id + t, { shot: s.id, say: `The product jumps from one state to the next in a single frame at ${t.toFixed(1)}s. Let it grow: s.turn('the first', 'the second', { at }).` }) } }
       // a stretch where nothing at all happens
       let quiet = 0, worst = 0
