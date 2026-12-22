@@ -314,7 +314,7 @@
     const line = card && !on ? `<p class="scene-card">${esc(s.card.headline || 'An empty card')}</p>${s.say ? `<p class="scene-under">${esc(s.say)}</p>` : ''}`
       : card ? `<textarea class="scene-card" data-f="headline" rows="1" placeholder="The words on the card">${esc(s.card.headline)}</textarea><input class="field-bare" data-f="sub" value="${esc(s.card.sub)}" placeholder="A smaller line under it"><textarea class="scene-under" data-f="say" rows="1" placeholder="Something to say over it, or nothing">${esc(s.say)}</textarea>`
       : `<textarea class="scene-say" data-f="say" rows="1" placeholder="What is said here">${esc(s.say)}</textarea>`
-    const does = card || on ? '' : `<p class="scene-does">${mark ? icon(mark[0] === 'arrows-clockwise' ? 'arrow-clockwise' : mark[0], 'icon-xs') : ''}${esc(s.state === 'failed' ? s.take.failed.why : s.state === 'changed' ? 'Changed since it was shot' : s.state === 'yours' ? `You film this: ${s.show || s.title || 'no instruction yet'}` : s.show || s.stepsSaid.join(', then ') || 'Nothing happens yet')}</p>`
+    const does = card || on ? '' : `<p class="scene-does">${mark ? icon(mark[0] === 'arrows-clockwise' ? 'arrow-clockwise' : mark[0], 'icon-xs') : ''}${esc(s.state === 'failed' ? s.take.failed.why : s.state === 'changed' ? 'Changed since it was shot' : s.by === 'you' && s.take && s.take.check && s.take.check.notes.length ? s.take.check.notes[0].say : s.state === 'yours' ? `You film this: ${s.show || s.title || 'no instruction yet'}` : s.show || s.stepsSaid.join(', then ') || 'Nothing happens yet')}</p>`
     row.innerHTML = `${thumb(s, t, busy)}<div class="scene-main">${line}${does}${on ? detail(s, i) : ''}</div>`
   }
   function detail(s, i) {
@@ -326,7 +326,10 @@
       <li class="step-new"><input data-f="step" data-n="${s.steps.length}" placeholder="${s.steps.length ? 'Then' : 'Click Sign up, type a name into Name, scroll to Pricing'}" spellcheck="false"></li></ol></div>`
     const fail = bad ? `<div class="scene-fail"><p>${esc(bad.why)}</p>${bad.ask ? '<p class="soft">Fetch stops before anything that could pay, send or delete.</p>' : s.take.near && s.take.near.can_press ? `<p class="soft">On the page instead: ${esc(s.take.near.can_press.slice(0, 7).join(', '))}</p>` : ''}
       ${f.busy ? '' : `<div class="acts">${bad.ask ? `<button class="btn btn-sm" data-do="allow">Yes, do it</button>` : ''}${st.crew && !bad.ask && bad.where !== 'before' ? `<button class="btn btn-sm" data-do="mend">Ask for another way</button>` : ''}<button class="btn btn-sm btn-ghost" data-do="shoot">Try again</button><button class="btn btn-sm btn-ghost" data-do="signin">Sign in on the set</button></div>`}</div>` : ''
-    return `${fail}
+    const c = s.by === 'you' && s.take && s.take.check, own = !c || b ? '' : c.notes.length ? `<div class="scene-fail">${c.notes.map(n => `<p>${esc(n.say)}</p><p class="soft">${esc(n.fix)}</p>`).join('')}
+      <div class="acts"><button class="btn btn-sm" data-do="again">Film it again</button>${c.notes.some(n => n.does === 'words') && c.heard ? '<button class="btn btn-sm btn-ghost" data-do="t-words">Keep my words</button>' : ''}${c.notes.some(n => n.does === 'voice') ? '<button class="btn btn-sm btn-ghost" data-do="t-voice">Let Fetch say it</button>' : ''}<button class="btn btn-sm btn-ghost" data-do="t-keep">Keep this take</button></div></div>`
+      : `<p class="scene-does">${icon('check', 'icon-xs')}${c.looked ? 'This take shows what the scene asks for' : 'The sound and length of this take are right'}</p>`
+    return `${fail}${own}
       <div class="kv"><span>Shows</span><input class="field-bare" data-f="show" value="${esc(s.show)}" placeholder="What must be on screen"></div>
       <div class="kv"><span>Filmed by</span><span class="pick-set" data-set="by"><button data-v="fetch" aria-pressed="${s.by === 'fetch'}">Fetch</button><button data-v="you" aria-pressed="${s.by === 'you'}">You</button></span></div>
       ${steps}
@@ -348,7 +351,7 @@
     if (id !== st.at) { const words = e.target.matches('textarea'), pos = words ? e.target.selectionStart : 0; pick(id); if (words) { const t = $id('script').querySelector(`[data-id="${id}"] textarea.scene-say`); if (t) { t.focus(); t.setSelectionRange(pos, pos) } } return }
     if (!d) return
     const i = st.film.scenes.findIndex(s => s.id === id), s = st.film.scenes[i]
-    ;({ less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => act('remove', id), shoot: () => shoot(id), signin: signIn,
+    ;({ less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => act('remove', id), shoot: () => shoot(id), signin: signIn, again: () => record(id), 't-words': () => act('settle', id, 'words'), 't-voice': () => act('settle', id, 'voice'), 't-keep': () => act('settle', id, 'keep'),
       hear: () => hear(id), line: () => readLine(id), allow: async () => { await act('allow', id, s.take.failed.step); shoot(id) },
       mend: () => ask(`Scene ${id} could not be filmed: ${s.take.failed.why} Find another way.`, id) })[d.dataset.do]?.()
   }

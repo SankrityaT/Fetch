@@ -13,6 +13,7 @@ const Doc = require('./doc')
 const Store = require('./store')
 const Direction = require('./motion/direction')
 const Facts = require('./facts')
+const Take = require('./take')
 const Set_ = require('./set')
 const Voice = require('./voice')
 const Cut = require('./cut')
@@ -322,14 +323,18 @@ async function attach(id, sceneId, file, { spoken = null } = {}) {
   await proc.run(proc.FFMPEG, ['-y', '-ss', String(Math.min(meta.duration * 0.6, meta.duration - 0.1)), '-i', file, '-frames:v', '1', '-vf', 'scale=1280:-2', still]).catch(() => {})
   const said = spoken == null ? !!meta.hasAudio && !!Doc.sayable(s.say) : spoken
   let cues = []
-  if (said) cues = await heard(file).catch(() => [])
+  let listened = false
+  if (said) cues = await heard(file).then(c => { listened = true; return c }).catch(e => { console.error('[film] listening:', e.message); return [] })
+  // held to the scene it was for, before anybody builds on it
+  const c = await Take.read(s, { file, cues, listened }).catch(e => { console.error('[film] take:', e.message); return null })
   Store.change(id, f => {
     const x = f.scenes.find(y => y.id === sceneId)
     x.by = 'you'
-    x.take = { file, seconds: +meta.duration.toFixed(2), width: meta.width, height: meta.height, at: Date.now(), key: null, still: fs.existsSync(still) ? still : null, events: [], focus: null, spoken: said, cues }
-    x.take.key = Doc.shootKey(x, f); x.takes = [...x.takes, x.take].slice(-12); x.trim = null; x.hand = null
+    x.take = { file, seconds: +meta.duration.toFixed(2), width: meta.width, height: meta.height, at: Date.now(), key: null, still: fs.existsSync(still) ? still : null, events: [], focus: null, spoken: said && !(listened && !cues.length), cues, check: c && { trim: c.trim, notes: c.notes, heard: c.heard, looked: false } }
+    x.take.key = Doc.shootKey(x, f); x.takes = [...x.takes, x.take].slice(-12); x.trim = c ? c.trim : null; x.hand = null
     return f
   }, { quiet: true })
+  if (deps.crew && deps.crew.eye) deps.crew.eye(id, sceneId).catch(e => console.error('[film] eye:', e.message))
   return view(id)
 }
 async function heard(file) {
@@ -349,7 +354,18 @@ async function keepLine(id, sceneId, bytes) {
   return view(id)
 }
 function useTake(id, sceneId, at) {
-  Store.change(id, f => { const s = f.scenes.find(x => x.id === sceneId), t = s && s.takes.find(x => x.at === at); if (t) { s.take = { ...t, key: Doc.shootKey(s, f) } } return f }, { quiet: true })
+  Store.change(id, f => { const s = f.scenes.find(x => x.id === sceneId), t = s && s.takes.find(x => x.at === at); if (t) { s.take = { ...t, key: Doc.shootKey(s, f) }; if (t.check) s.trim = t.check.trim } return f }, { quiet: true })
+  return view(id)
+}
+
+/** What the person made of what was said about their take. */
+function settle(id, sceneId, how) {
+  Store.change(id, f => { const s = f.scenes.find(x => x.id === sceneId), t = s && s.take; if (!t || !t.check) return f
+    if (how === 'words' && t.check.heard) s.say = Doc.sayable(t.check.heard)
+    if (how === 'voice') { t.spoken = false; t.cues = [] }
+    t.check = { ...t.check, notes: how === 'keep' ? [] : t.check.notes.filter(n => n.does !== how) }
+    s.takes = s.takes.map(x => (x.at === t.at ? { ...x, spoken: t.spoken, cues: t.cues, check: t.check } : x))
+    return f }, { why: 'settled a take' })
   return view(id)
 }
 
@@ -407,4 +423,4 @@ function srt(id) {
     return Voice.captions(s, s.voice ? s.voice.seconds : Doc.speakTime(s.say), Cut.LEAD).map(c => `${++n}\n${t(sp.start + c.start)} --> ${t(Math.min(sp.end, sp.start + c.end))}\n${c.text}\n`) }).join('\n')
 }
 
-module.exports = { refreshPictures, another, follow, others, likely, noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }
+module.exports = { settle, refreshPictures, another, follow, others, likely, noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }

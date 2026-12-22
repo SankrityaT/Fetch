@@ -78,6 +78,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     keepLine: (id, s, bytes) => Service.keepLine(id, s, bytes),
     speak: async (id, s) => { const f = Store.get(id), x = f.scenes.find(y => y.id === s), v = await Voice.speak(f, x, Store.dirOf(id)); Store.change(id, g => { g.scenes.find(y => y.id === s).voice = v; return g }, { quiet: true }); return v },
     useTake: (id, s, at) => Service.useTake(id, s, at),
+    settle: (id, s, how) => Service.settle(id, s, how),
     byHand: (id, s) => Service.byHand(id, s),
     another: (id, o) => Service.another(id, o),
     reshape: (id, aspect) => Service.reshape(id, aspect),

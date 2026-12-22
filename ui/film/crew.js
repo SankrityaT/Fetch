@@ -15,6 +15,7 @@ const connect = require('../agent-connect')
 const LAUNCH = require('./motion/doctrine')
 const Direction = require('./motion/direction')
 const Facts = require('./facts')
+const Take = require('./take')
 
 let deps = {}                       // { send(channel, data), pick() -> { engine, model, effort } }
 const setUp = d => { deps = { ...deps, ...d } }
@@ -86,7 +87,7 @@ function state(id) {
   if (f.kind === 'launch') return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font, character: f.product.character || undefined }, audience: f.brief.audience || undefined, direction: f.direction || 'none yet', meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
     parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}`), scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes, not_exactly_true: Facts.open(f), typed_by_the_person: Facts.theirs(f) })
   return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about }, meant_seconds: f.brief.seconds, audience: f.brief.audience || undefined, aspect: f.aspect, voice: f.voice.kind,
-    seconds_now: Doc.totalSeconds(f), scenes: f.scenes.map(s => ({ id: s.id, kind: s.kind, title: s.title, say: s.say, state: Doc.stateOf(s, f), ...(s.take && s.take.failed ? { failed: s.take.failed } : {}) })), notes: f.notes })
+    seconds_now: Doc.totalSeconds(f), scenes: f.scenes.map(s => ({ id: s.id, kind: s.kind, title: s.title, say: s.say, state: Doc.stateOf(s, f), ...(s.take && s.take.failed ? { failed: s.take.failed } : {}), ...(s.take && s.take.check && s.take.check.notes.length ? { their_take: s.take.check.notes.map(n => n.say) } : {}) })), notes: f.notes })
 }
 
 /** A reading nobody asked for makes room the moment somebody asks for something. */
@@ -124,28 +125,48 @@ async function run(id, prompt, { quiet = false, attachments = [] } = {}) {
     } catch (e) { turn = null; send(id); no(e) }
   })
 }
-/** One reading by somebody with no part in it: a thread of its own, no tools, and nothing kept. */
-async function readCold(id, film, { yields = false } = {}) {
+/**
+ * One look by somebody with no part in it: a thread of its own, no tools, and nothing kept.
+ * `gather` answers { prompt, pictures, done }, and `answer` what the reply means, or null.
+ */
+async function cold(id, { line, system, gather, answer, yields = false }) {
   const p = pick(); if (!p || turn || chat.busy()) return null
-  turn = { id, at: Date.now(), said: '', line: 'Checking every line against the product', work: [], quiet: true, yields }
+  turn = { id, at: Date.now(), said: '', line, work: [], quiet: true, yields }
   send(id)
-  const mine = turn
-  // it reads the words and looks at the film: half of what a line can say is about a picture
-  const pages = await require('./motion/film').pages(film, Store.dirOf(id)).catch(() => [])
-  if (turn !== mine) return null
-  if (mine.stopped) { turn = null; send(id); throw Object.assign(new Error('Stopped.'), { stopped: true }) }
+  const mine = turn, halt = () => Object.assign(new Error('Stopped.'), { stopped: true })
+  let g = null
+  const free = () => { if (g && g.done) try { g.done() } catch {} }
+  try { g = await gather() } catch (e) { console.error('[film] gathering:', e.message) }
+  if (turn !== mine) { free(); return null }
+  if (mine.stopped || !g) { turn = null; send(id); free(); if (mine.stopped) throw halt(); return null }
   return new Promise((ok, no) => {
-    const end = (fn, v) => { if (turn === mine) turn = null; send(id); fn(v) }
+    const end = (fn, v) => { if (turn === mine) turn = null; send(id); free(); fn(v) }
     let text = ''
     mine.sent = true
     try {
-      chat.send({ ...p, thread: { sessions: { claude: null, codex: null }, allowed: [], system: Facts.READER, save: () => {} }, prompt: Facts.ask(film, Store.dirOf(id), pages), attachments: pages.map(p => p.file) }, ev => {
+      chat.send({ ...p, thread: { sessions: { claude: null, codex: null }, allowed: [], system, save: () => {} }, prompt: g.prompt, attachments: g.pictures }, ev => {
         if (ev.kind === 'text') text = ev.text
-        if (ev.kind === 'done') return ev.cancelled ? end(no, Object.assign(new Error('Stopped.'), { stopped: true })) : end(ok, ev.ok ? Facts.answer(film, text) : null)
+        if (ev.kind === 'done') return ev.cancelled ? end(no, halt()) : end(ok, ev.ok ? answer(text) : null)
       })
     } catch { end(ok, null) }
   })
 }
+const readCold = (id, film, { yields = false } = {}) => cold(id, { yields, line: 'Checking every line against the product', system: Facts.READER, answer: t => Facts.answer(film, t),
+  // it reads the words and looks at the film: half of what a line can say is about a picture
+  gather: async () => { const pages = await require('./motion/film').pages(film, Store.dirOf(id)).catch(() => []); return { prompt: Facts.ask(film, Store.dirOf(id), pages), pictures: pages.map(p => p.file) } } })
+
+/** A take a person filmed, looked at against what its scene was to show. */
+async function eye(id, sceneId, tries = 0) {
+  const at = () => { try { const f = Store.get(id), s = f.scenes.find(x => x.id === sceneId); return s && s.take && s.take.check && !s.take.check.looked ? { f, s } : null } catch { return null } }
+  const now = at(); if (!now || !ready()) return
+  if (turn || chat.busy()) { if (tries < 60) setTimeout(() => eye(id, sceneId, tries + 1).catch(() => {}), 5000); return }
+  const mark = now.s.take.at
+  const got = await cold(id, { yields: true, line: 'Looking at your take', system: Take.EYE, answer: Take.eyeAnswer,
+    gather: async () => { const m = await Take.moments(now.s.take, now.s.trim); return { prompt: Take.eyeAsk(now.f, now.s), pictures: m.files, done: m.done } } }).catch(() => null)
+  if (!got) { if (at() && tries < 3) setTimeout(() => eye(id, sceneId, tries + 1).catch(() => {}), 8000); return }
+  Store.change(id, f => { for (const s of f.scenes) if (s.id === sceneId) for (const t of [s.take, ...s.takes]) if (t && t.at === mark && t.check && !t.check.looked) { t.check.looked = true; t.check.notes = [...t.check.notes, ...got] } return f }, { quiet: true, why: 'looked' })
+}
+
 /**
  * Every line held to the product when the words have changed. What does not hold goes back to
  * the director once, is read again, and whatever is still open then is shown to the person.
@@ -202,4 +223,4 @@ const ask = (id, text, { scene = null, attachments = [] } = {}) => { note(id, { 
 const mend = (id, failed) => run(id, `The set could not do these steps. Mend the script so it can, changing as little as possible, then stop. Fetch shoots again by itself.\n${JSON.stringify(failed)}`, { quiet: true })
 function stop(id) { if (turn && (!id || turn.id === id)) { turn.stopped = true; chat.cancel(); return true } return false }
 
-module.exports = { check, soon, setUp, ready, pick, write, ask, mend, stop, talk, said, state, busy: id => !!turn && (!id || turn.id === id), send, TOOLS, DOCTRINE }
+module.exports = { check, soon, eye, setUp, ready, pick, write, ask, mend, stop, talk, said, state, busy: id => !!turn && (!id || turn.id === id), send, TOOLS, DOCTRINE }
