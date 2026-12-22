@@ -676,11 +676,15 @@
 
   // ── what can be measured about it ────────────────────────────────────────
   // Whether a line can be read at this moment: whole, in frame, in focus and still enough
-  function legible(l, scale) {
-    const el = l.el, r = el.getBoundingClientRect(); if (!r.width || r.left < V.x - W * 0.005 || r.right > V.x + V.w + W * 0.005 || r.top < V.y - H * 0.005 || r.bottom > V.y + V.h + H * 0.005) return 0
+  // neither faded nor out of focus
+  function clear(el) {
     let dim = 1, blur = 0
     for (let n = el; n && n.id !== 'film'; n = n.parentElement) { const c = getComputedStyle(n); dim *= +c.opacity; const m = /blur\(([\d.]+)/.exec(c.filter); if (m) blur += +m[1] }
-    return dim > 0.6 && blur < 4 ? r.height : 0
+    return dim > 0.6 && blur < 4
+  }
+  function legible(l, scale) {
+    const el = l.el, r = el.getBoundingClientRect(); if (!r.width || r.left < V.x - W * 0.005 || r.right > V.x + V.w + W * 0.005 || r.top < V.y - H * 0.005 || r.bottom > V.y + V.h + H * 0.005) return 0
+    return clear(el) ? r.height : 0
   }
   // At rest, a part of the product is in the frame, out of it, or cut by it on purpose. What
   // is not on purpose is a control or a line nearly all there with its end missing, or a card
@@ -739,6 +743,20 @@
     const c = getComputedStyle(n), dark = v => { const m = v.match(/[\d.]+/g); return m && (/oklab|oklch|color\(/.test(v) ? +m[0] < 0.35 : (+m[0] + +m[1] + +m[2]) / 3 < 70) && solidity(v) > 0.1 }
     return /gradient/.test(c.backgroundImage) ? (c.backgroundImage.match(/(rgba?|oklab|oklch|color)\([^)]*\)/g) || []).some(dark) : solidity(c.backgroundColor) < 0.98 && dark(c.backgroundColor)
   }
+  // The product's own words at the size of a title, a name most of all, with an end cut off by
+  // the frame for as long as the shot is at rest. Smaller words run out of a frame on purpose.
+  function chopped(s) {
+    let left = null
+    for (const x of [0.6, 0.75, 0.9]) {
+      seek(s.start + s.dur * x); const now = new Set()
+      for (const p of s.el.querySelectorAll('.piece')) { const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT)
+        for (let n; (n = w.nextNode());) { const t = n.data.trim(); if (t.length < 2 || t.split(/\s+/).length > 3 || (left && !left.has(t))) continue
+          const g = document.createRange(); g.selectNodeContents(n); const r = g.getBoundingClientRect(); if (r.height < Math.min(W, H) * 0.09 || !n.parentElement.checkVisibility({ visibilityProperty: true })) continue
+          const a = Math.max(r.left, 0), b = Math.min(r.right, W), in_ = (b - a) / r.width; if (in_ > 0.4 && in_ < 0.97 && r.top > 0 && r.bottom < H && clear(n.parentElement)) now.add(t) } }
+      left = now; if (!left.size) return []
+    }
+    return [...left]
+  }
   function phone(read) {
     const out = [], small = SMALL(), size = k => k.split(' ').length
     for (const s of shots) {
@@ -763,6 +781,7 @@
         if (up[i] < 0.15) said.set(l, { shot: s.id, level: 'error', say: `"${words.slice(0, 48)}" can never be read whole: it is out of frame, out of focus or under something the whole time.` })
         else if (up[i] < need) said.set(l, { shot: s.id, say: `"${words.slice(0, 48)}" can be read for ${up[i].toFixed(1)}s and takes ${need.toFixed(1)}s.` })
         if (z < Math.min(W, H) * 0.026 && s.fxsize !== 0) said.set('z' + i + s.id, { shot: s.id, say: `"${words.slice(0, 40)}" is ${Math.round(z)}px tall, too small to read on a phone.` }) })
+      for (const t of chopped(s)) said.set('cut' + s.id + t, { shot: s.id, level: 'error', say: `"${t.slice(0, 40)}" is cut off by the edge of the frame. Make it smaller or bring it in until all of it shows.` })
       for (const say of framing(s, read)) said.set(say, { shot: s.id, say })
       // a demo is watched to learn which control it was: it has to be in the picture, and of a size to see
       if (film.teach) for (const e of done(s)) { if (!e.p || e.v.hand === false) continue
