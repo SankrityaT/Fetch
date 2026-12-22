@@ -85,6 +85,9 @@ function show(view) {
   if (view === 'record') paintHeroCta()      // the pref may have changed in Settings
   if (window.films) window.films.onShow(view)
 }
+// The films page is already up in control.html, so opening on it paints once. Any other
+// page named there is put up here, when everything it needs has loaded.
+addEventListener('DOMContentLoaded', () => { const first = document.documentElement.dataset.view; if (first !== 'films') show(first) })
 $('nav').addEventListener('click', e => {
   const b = e.target.closest('button[data-view]')
   if (b && !b.disabled) show(b.dataset.view)
