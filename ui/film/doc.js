@@ -165,6 +165,13 @@ function cleanScene(s, base, problems, at) {
   if ('kind' in s) o.kind = pick(s.kind, KINDS, o.kind)
   if ('title' in s) o.title = str(s.title, 60)
   if ('say' in s) o.say = str(s.say, 600)
+  if ('say' in s && o.sayAt && sentences(o.say).length !== o.sayAt.length) o.sayAt = null
+  if ('say_at' in s) {
+    const at = Array.isArray(s.say_at) ? s.say_at.map(Number) : null, n = sentences(o.say).length
+    if (!at || !at.length) o.sayAt = null
+    else if (at.length !== n || at.some((x, i) => !(x >= 0 && x <= 60) || (i && x <= at[i - 1]))) say(`say_at is one rising time for each sentence of say, and say has ${n}`)
+    else o.sayAt = at.map(r2)
+  }
   if ('feature' in s) o.feature = s.feature ? str(s.feature, 8) : null
   if ('show' in s) o.show = str(s.show, 240)
   if ('by' in s) { if (BY.includes(s.by)) o.by = s.by; else say(`by is "fetch" or "you", not "${s.by}"`) }
@@ -372,7 +379,17 @@ function stateOf(scene, film) {
 const asksLength = t => t == null || /\b\d+\s*-?\s*(s|secs?|seconds?|mins?|minutes?)\b|\b(shorter|longer|shorten|lengthen|length|too (long|short)|(half|twice|double) (as long|the length)|cut it down|trim it)\b/i.test(t)
 
 const LINE_IN = 0.3            // a scene is seen for a moment before its line begins
-const lineTime = s => (s.voice && s.voice.seconds && s.voice.words === sayable(s.say) ? s.voice.seconds : speakTime(s.say))
+// A line that nobody speaks can wait for what it is about: when each of its sentences comes up,
+// in the scene's own seconds. A voice keeps its own time, so it is only for captions alone.
+const sentences = t => sayable(t).split(/(?<=[.!?]["')]?) /).filter(Boolean)
+const spoken = s => !!(s.voice && s.voice.seconds && s.voice.words === sayable(s.say))
+function cued(s) {
+  const l = sentences(s.say), at = s.sayAt
+  if (!l.length || !Array.isArray(at) || at.length !== l.length || spoken(s)) return null
+  let t = 0
+  return l.map((text, i) => { const start = Math.max(at[i], t), need = speakTime(text); t = start + need + 0.05; return { text, start: r2(start), need } })
+}
+const lineTime = s => { if (spoken(s)) return s.voice.seconds; const c = cued(s), l = c && c[c.length - 1]; return l ? Math.max(0.1, l.start + l.need - LINE_IN) : speakTime(s.say) }
 function secondsOf(scene, film) {
   // a composed scene lasts its beats, and as long as the line said over it when there is one
   if (scene.kind === 'motion') { const own = (scene.motion ? scene.motion.beats : 4) * 60 / ((film && film.bpm) || 118), line = film && film.kind === 'demo' ? lineTime(scene) : 0
@@ -412,10 +429,10 @@ function flows(film, scene) {
 const partsIn = (m, f) => (f.pieces || []).filter(p => m && m.html && m.html.includes(`"${p.name}"`)).map(p => [p.name, p.at])
 const motionKey = (s, f) => { const i = f.scenes.findIndex(x => x.id === s.id), p = i > 0 && s.motion && s.motion.enter.kind !== 'cut' ? f.scenes[i - 1] : null
   const one = x => [x.id, x.motion && { ...x.motion, energy: 0, ...(x === s ? {} : { enter: 0 }) }, partsIn(x.motion, f)]
-  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0, ...(f.kind === 'demo' ? [secondsOf(s, f), f.captions ? sayable(s.say) : 0, lineTime(s), p && secondsOf(p, f)] : [])]) }
+  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0, ...(f.kind === 'demo' ? [secondsOf(s, f), f.captions ? sayable(s.say) : 0, lineTime(s), p && secondsOf(p, f), ...(cued(s) ? [s.sayAt] : [])] : [])]) }
 const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
   s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
 const cutKey = f => composed(f) ? hash([2, ...(f.kind === 'demo' ? [f.scenes.map(s => s.voice && s.voice.file), f.voice.kind, f.voice.id] : []), f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
-module.exports = { composed, chapters, picked, cleanFeatures, lineTime, LINE_IN, V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, twin, move, set,
+module.exports = { sentences, cued, composed, chapters, picked, cleanFeatures, lineTime, LINE_IN, V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, twin, move, set,
   cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, asksLength, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

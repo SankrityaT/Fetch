@@ -32,7 +32,7 @@ function build(film) {
   for (const p of film.pieces) { const it = piece(p); if (it) for (const f of (it.fontCss || '').split('\n')) if (f && film.product.font && f.includes(`"${film.product.font}"`)) fonts.add(f) }
   const own = film.product.font && !/^(-apple-system|system-ui|blinkmacsystemfont|ui-|sans-serif|serif)/i.test(film.product.font) ? `'${film.product.font}',` : ''
   const craft = (film.direction && film.direction.craft) || {}
-  return { w, h, fps: Render.FPS, beat, ...(craft.frames === 24 ? { step: Render.FPS, rate: 24 } : { step: craft.frames || Render.FPS, rate: Render.FPS }), shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, caption: craft.caption, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', on: over(c.accent || c.ink || '#FFFFFF'), face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
+  return { w, h, fps: Render.FPS, beat, ...(film.kind === 'demo' ? { teach: true } : {}), ...(craft.frames === 24 ? { step: Render.FPS, rate: 24 } : { step: craft.frames || Render.FPS, rate: Render.FPS }), shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, caption: craft.caption, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', on: over(c.accent || c.ink || '#FFFFFF'), face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
     shots: film.scenes.filter(s => s.motion).map(s => ({ id: s.id, seconds: Doc.secondsOf(s, film), ground: s.motion.ground, ink: s.motion.ink, html: fill(s.motion.html, s.motion.words), css: s.motion.css, js: s.motion.js, enter: s.motion.enter, ...(film.kind === 'demo' && film.captions && s.say ? { said: Voice.captions(s, Doc.lineTime(s), Doc.LINE_IN) } : {}) })) }
 }
 
@@ -43,6 +43,13 @@ const grid = async (pics, cols, out, dir) => {
     await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', path.join(tmp, '%03d.jpg'), '-vf', `tile=${cols}x${Math.ceil(pics.length / cols)}:padding=6:color=0x808080`, '-frames:v', '1', '-q:v', '3', out])
   } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
   return out
+}
+
+// what is said in a demo's scene and what is done in it, on one clock, to be read together
+function told(film, shot) {
+  const s = film.kind === 'demo' && film.scenes.find(x => x.id === shot.id); if (!s) return {}
+  const say = Voice.captions(s, Doc.lineTime(s), Doc.LINE_IN).map(c => ({ at: c.start, say: `says "${c.text}"` })), did = (shot.done || []).map(e => ({ at: e.at, say: `${e.does === 'see' ? 'shows' : e.does === 'click' ? 'presses' : e.does}${e.on ? ` "${String(e.on).slice(0, 48)}"` : ''}` }))
+  return { told: [...say, ...did].sort((a, b) => a.at - b.at).map(x => `${x.at.toFixed(1)} ${x.say}`) }
 }
 
 /**
@@ -58,7 +65,7 @@ async function sheet(film, dir, { scenes = null, joins = false } = {}) {
   const r = await Render.look(f, times, { width: tall ? 250 : 480 })
   await grid(r.pics, per, out, path.dirname(out))
   for (const x of fs.readdirSync(path.dirname(out))) if (/^sheet-.*\.jpg$/.test(x) && x !== path.basename(out) && Date.now() - fs.statSync(path.join(path.dirname(out), x)).mtimeMs > 600000) { try { fs.unlinkSync(path.join(path.dirname(out), x)) } catch {} }
-  return { image: out, seconds: r.plan.seconds, rows: shown.map(s => ({ scene: s.id, starts: +s.start.toFixed(2), seconds: +s.dur.toFixed(2), enter: s.enter })), per_row: per, notes: r.notes }
+  return { image: out, seconds: r.plan.seconds, rows: shown.map(s => ({ scene: s.id, starts: +s.start.toFixed(2), seconds: +s.dur.toFixed(2), enter: s.enter, ...told(film, s) })), per_row: per, notes: r.notes }
 }
 
 /**

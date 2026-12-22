@@ -243,7 +243,7 @@ async function act(s, step, log, { quick = false, home }) {
         // Putting the caret in a field changes nothing, whatever its hint talks about.
         if (!at.writes && RISKY.test(at.name || '') && !cleared(s, step, at.name)) throw Object.assign(new Error(`"${at.name}" could change something real, so it needs your yes.`), { ask: true, on: at.name })
         s.strayed = null
-        note({ click: now() }); log.point(p, true)
+        note({ click: now() }); log.point(p, true, at.px)
         await mouse(s, 'mousePressed', p.x, p.y, { button: 'left', clickCount: 1 }); await wait(quick ? 10 : 70)
         await mouse(s, 'mouseReleased', p.x, p.y, { button: 'left', clickCount: 1 })
         await wait(130)
@@ -259,7 +259,7 @@ async function act(s, step, log, { quick = false, home }) {
         if (!hit) throw new Error(`There is no field called "${step.into}" to type into.`)
         const at = await page(s, `find(${q(step.into)}, "field")`) || hit
         const p = { x: at.px.x + Math.min(at.px.w * 0.3, 90), y: at.px.y + Math.min(at.px.h / 2, 24) }
-        await glide(s, p, quick); log.point(p, true); note({ box: at.box, name: at.name })
+        await glide(s, p, quick); log.point(p, true, at.px); note({ box: at.box, name: at.name })
         await mouse(s, 'mousePressed', p.x, p.y, { button: 'left', clickCount: 1 }); await wait(30)
         await mouse(s, 'mouseReleased', p.x, p.y, { button: 'left', clickCount: 1 })
         await wait(quick ? 20 : 220)
@@ -548,7 +548,8 @@ function reel(film, want, { dir, onStep = () => {} } = {}) {
     const before = await page(s, `says(${q(box)})`).catch(() => []), heard = new Set(before.map(t => t.t)), raw = path.join(dir, `.${want.name}-${Date.now().toString(36)}.mkv`), file = raw.replace(/\.mkv$/, '.mp4')
     fs.mkdirSync(dir, { recursive: true })
     const roll = await rolling(s, raw, 2 * Math.round(v.w * z / 2), 2 * Math.round(v.h * z / 2)), clock = () => Math.max(0, (Date.now() - roll.at) / 1000)
-    const points = [], log = { clock, events: [], point: (p, click) => points.push({ t: +clock().toFixed(3), x: +(p.x - x).toFixed(1), y: +(p.y - y).toFixed(1), ...(click ? { click: true } : {}) }) }
+    // what was pressed is kept with where, so a film can show which control it was
+    const points = [], log = { clock, events: [], point: (p, click, on) => points.push({ t: +clock().toFixed(3), x: +(p.x - x).toFixed(1), y: +(p.y - y).toFixed(1), ...(click ? { click: true } : {}), ...(click && on ? { on: [on.x - x, on.y - y, on.w, on.h].map(n => +n.toFixed(1)) } : {}) }) }
     log.point(s.at, false); s.trace = p => log.point(p, false)
     let ran = 0, listening = true
     // everything it says on the way is evidence for what the film may claim

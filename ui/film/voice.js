@@ -97,7 +97,13 @@ async function keep(scene, dir, bytes) {
 
 /** The line as captions, on the voice's own clock: short phrases, broken where it breathes. */
 function captions(scene, seconds, lead = 0) {
-  const words = Doc.sayable(scene.say).split(' ').filter(Boolean)
+  // sentences that wait for what they are about, each up until it is read and a little after
+  const own = Doc.cued(scene)
+  if (own) return own.flatMap((c, i) => phrases(c.text, Math.min(c.need + 1.2, own[i + 1] ? own[i + 1].start - c.start : Infinity), c.start))
+  return phrases(scene.say, seconds, lead)
+}
+function phrases(say, seconds, lead) {
+  const words = Doc.sayable(say).split(' ').filter(Boolean)
   if (!words.length || !(seconds > 0)) return []
   const lines = []
   let cur = []

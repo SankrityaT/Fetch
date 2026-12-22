@@ -25,6 +25,7 @@ You are given the features they chose, in their order. Those, in that order, all
 A CHAPTER, ONE FOR EACH FEATURE
 - It can stand alone: somebody may see only this one, as a clip. It opens by saying what the thing is for, in a few large words or in the line, and it ends on the result.
 - Then the real steps, in order, none skipped. Before a control is used the eye is already on it: the camera gets there first, waits a beat, and then it is pressed. After it is pressed, stay to see what changed.
+- A small icon has no name a viewer can read, so go close to it: the control itself at least 48px in the frame. Fetch rings it as it is pressed.
 - The control and the words that matter fill enough of the frame to read on a phone. Show where they are in the whole once, then go in. Never cut from one close view to another that a stranger could not place.
 - Footage plays at speed 1 while something is being done. Only waiting is hurried, and when a wait is long enough to matter the line says so.
 - Two to five scenes, six to twenty seconds. Leave the result up for at least a second and a half after the line ends.
@@ -32,6 +33,7 @@ A CHAPTER, ONE FOR EACH FEATURE
 THE LINES
 - say is what is said over a scene: spoken when there is a voice, and set as captions. It explains what the picture cannot: why you would, what to notice, what happens next. It never reads the screen aloud and never says "here we" or "simply" or "just".
 - Eight to eighteen words, plain, as you would say it to a colleague beside you. About two and a half words a second. A scene stays as long as its line needs, so write to the picture's length.
+- Words about a thing arrive with the thing, never before it is there: nothing about decisions while the home page is still up. film_watch lists what is said and what is done on one clock; read it. When captions carry the film, say_at gives each sentence its own moment. When a voice does, move the footage to the voice.
 - Not every scene needs one. With captions on, keep your own type off the part of the frame where they sit, and do not set the same words twice.
 - words are the large type: the feature's name, or a few words. Few of them. A chapter may have none.
 - craft.caption { at: low high left right, look: plain plate box, size 30 to 72 } is how captions sit in this film. They are in the film's own typeface.

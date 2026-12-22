@@ -1683,6 +1683,7 @@ export function build() {
     kind: z.enum(['screen', 'card']).optional(),
     title: z.string().optional().describe('Two or three words, for the person reading the script.'),
     say: z.string().optional().describe('The line, as it will be spoken. Empty for none.'),
+    say_at: z.array(z.number()).nullable().optional().describe('A demo whose lines are captions and not a voice: when each sentence of say comes up, in seconds from the scene\'s start, one for each sentence. Set it so words about something arrive with it. film_watch lists what is said and done, and when.'),
     show: z.string().optional().describe('What must be on screen for the scene to be worth having.'),
     feature: z.string().nullable().optional().describe('A demo\'s scene: the id of the feature it is about, F1. An opening or a close has none.'),
     // a launch film's scenes, and a demo's

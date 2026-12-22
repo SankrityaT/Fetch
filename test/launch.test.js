@@ -90,6 +90,21 @@ ok('a demo is its features, chosen and ordered by the person, told in chapters',
   s.voice = { file: '/x.m4a', seconds: 9, words: say, kind: 'you' }; assert.ok(Doc.secondsOf(s, r.film) > 9); assert.notEqual(Doc.motionKey(s, r.film), key)
   assert.equal(Facts.lines({ ...r.film, kind: 'demo' })[0].line, say)
 })
+ok('words about a thing come up with the thing, unless a voice has its own time', () => {
+  const Voice = require('../ui/film/voice'), say = 'After a call, open Meetings. Decisions are written down.', sc = o => ({ kind: 'motion', html: '<p></p>', beats: 4, say, ...o })
+  let f = Doc.blank({ kind: 'demo', now: 1 }), r = Doc.write(f, [sc({ say_at: [0.4, 5] })]), s = r.film.scenes[0]; assert.deepEqual(r.problems, [])
+  const c = Voice.captions(s, Doc.lineTime(s), Doc.LINE_IN)
+  assert.equal(c[0].start, 0.4); assert.equal(c[c.length - 1].start, 5); assert.ok(c.every((x, i) => !c[i + 1] || x.end <= c[i + 1].start))
+  // the scene waits for its last sentence, and is drawn again when a sentence moves
+  assert.ok(Doc.secondsOf(s, r.film) >= 5 + Doc.speakTime('Decisions are written down.')); const key = Doc.motionKey(s, r.film)
+  const later = Doc.write(r.film, [{ id: s.id, say_at: [0.6, 5] }]).film; assert.notEqual(Doc.motionKey(later.scenes[0], later), key)
+  // too close together, the second waits until the first is read
+  const tight = Doc.write(f, [sc({ say_at: [0.4, 0.5] })]).film.scenes[0]; assert.ok(Doc.cued(tight)[1].start > 0.4 + Doc.speakTime('After a call, open Meetings.'))
+  // one time for each sentence, rising; a line of another shape lets go of them; a voice keeps its own
+  assert.equal(Doc.write(f, [sc({ say_at: [1] })]).problems.length, 1); assert.equal(Doc.write(f, [sc({ say_at: [3, 1] })]).problems.length, 1)
+  assert.equal(Doc.write(r.film, [{ id: s.id, say: 'One sentence now.' }]).film.scenes[0].sayAt, null)
+  assert.equal(Doc.cued({ ...s, voice: { file: '/x', seconds: 4, words: say } }), null)
+})
 ok('footage is a picture for each instant: what is showing, when it is still, what it says', () => {
   const Roll = require('../ui/film/motion/roll'), px = v => Buffer.alloc(4, v)
   // shimmer over a still page is not a change, a slow fade is, and it is measured from what was kept

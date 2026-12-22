@@ -533,7 +533,7 @@
     for (const s of shots) if (s.enter.kind !== 'cut' && s !== shots[0]) cues.push({ t: s.start, name: 'turn', kind: s.enter.kind, dur: s.enter.dur, gain: 1, auto: true })
     for (const s of shots) { s.el.style.display = 'none'; s.el.style.visibility = '' }
     seek(0)
-    return { seconds: t, shots: shots.map(s => ({ id: s.id, start: s.start, dur: s.dur, enter: s.enter.kind, turn: s.enter.dur })), cues: cues.sort((a, b) => a.t - b.t), notes }
+    return { seconds: t, shots: shots.map(s => ({ id: s.id, start: s.start, dur: s.dur, enter: s.enter.kind, turn: s.enter.dur, ...(film.teach ? { done: done(s).map(({ at, does, on }) => ({ at, does, on })) } : {}) })), cues: cues.sort((a, b) => a.t - b.t), notes }
   }
   const d2 = s => { const c = getComputedStyle(s.groundWrap); return /, 0\)$|transparent/.test(c.backgroundColor) ? ((c.backgroundImage.match(/(#[0-9a-f]{3,8}|rgba?\([^)]+\)|okl[a-z]+\([^)]+\))/gi) || []).pop() || '#000') : c.backgroundColor }
   function dress(p, pieces, id, placed) {
@@ -584,6 +584,7 @@
   }
   function hand(s, t) {
     const c = $('cursor'), l = t - s.start, h = s.hand
+    $('press').style.display = 'none'
     if (!h.length) return handIn(s, l, c)
     if (l < h[0].t0 - 0.001 || (s.handOut && l > s.handOut[0] + s.handOut[1])) { c.style.display = 'none'; return }
     let i = h.length - 1; while (i > 0 && h[i].t0 > l) i--
@@ -597,8 +598,15 @@
 
   // The hand that was there when it was filmed, drawn as this film draws hands: in view on its
   // way to something and for a moment after, and gone while the product gets on with it.
+  // A small control would be hidden by the hand that presses it, so the hand keeps to its corner,
+  // and in a demo a line in the product's own colour goes round it: that one, there.
+  const TINY = 96
+  function pressed(v, p) {
+    const b = v.box.getBoundingClientRect(), k = b.width / v.w, [x, y, w, h] = p.on
+    return { x: b.left + x * k, y: b.top + y * k, w: w * k, h: h * k, small: Math.min(w, h) * k < TINY * Math.min(W, H) / 1080 }
+  }
   function handIn(s, l, c) {
-    c.style.display = 'none'
+    c.style.display = 'none'; $('press').style.display = 'none'
     for (const v of s.reels) {
       const P = v.reel.points, u = v.now; if (!v.hand || u == null || !P.some(p => p.click)) continue
       const next = P.find(p => p.click && p.t >= u), was = [...P].reverse().find(p => p.click && p.t < u), typing = v.reel.steps.some(e => e.does === 'type' && u > e.at + 0.5 && u < e.done)
@@ -608,9 +616,22 @@
       v.mark.style.left = mix(a.x, b.x, k) + 'px'; v.mark.style.top = mix(a.y, b.y, k) + 'px'
       const r = v.mark.getBoundingClientRect(); if (r.x < -40 || r.y < -40 || r.x > W || r.y > H) continue
       let z = 1; for (const p of P) if (p.click) { const d = (u - p.t); if (d > -0.09 && d < 0.3) z = d < 0 ? mix(1, 0.8, (d + 0.09) / 0.09) : mix(0.8, 1, EASE.spring(d / 0.3)) }
-      const size = Math.min(W, H) / 1080
-      Object.assign(c.style, { display: 'block', opacity: String(show), transform: `translate(${r.x - 18 * size}px,${r.y - 13 * size}px) scale(${z * size})` }); return
+      const size = Math.min(W, H) / 1080, near = P.filter(p => p.click && p.on).sort((m, n) => Math.abs(m.t - u) - Math.abs(n.t - u))[0]; let dx = 0, dy = 0
+      if (near) { const o = pressed(v, near), gap = Math.hypot(r.x - (o.x + o.w / 2), r.y - (o.y + o.h / 2)), k = 1 - clamp((gap - Math.max(o.w, o.h)) / (160 * size)), d = u - near.t
+        if (o.small) { dx = Math.min(o.w * 0.4 + 4 * size, 110 * size) * k; dy = o.h * 0.42 * k
+          const up = film.teach ? Math.min(clamp((d + 0.55) / 0.22), clamp((0.5 - d) / 0.25)) : 0
+          if (up > 0.01) { const m = 7 * size + (1 - EASE.settle(clamp((d + 0.55) / 0.3))) * 22 * size, e = $('press'); Object.assign(e.style, { display: 'block', left: o.x - m + 'px', top: o.y - m + 'px', width: o.w + m * 2 + 'px', height: o.h + m * 2 + 'px', borderRadius: Math.min(o.h / 2 + m, 16 * size + m) + 'px', borderWidth: 3 * size + 'px', borderColor: film.brand.accent, opacity: String(up * show) }) } } }
+      Object.assign(c.style, { display: 'block', opacity: String(show), transform: `translate(${r.x + dx - 18 * size}px,${r.y + dy - 13 * size}px) scale(${z * size})` }); return
     }
+  }
+
+  // When what was done to the product shows in this film, on the scene's own clock
+  function done(s) {
+    const out = []
+    for (const v of s.reels) for (const g of v.plays) for (const e of v.reel.steps || []) if (e.does !== 'wait' && e.at >= g.from - 0.01 && e.at < g.to) {
+      const p = v.reel.points.find(p => p.click && p.on && Math.abs(p.t - e.at) < 0.12)
+      out.push({ at: +(g.t0 + (e.at - g.from) / g.speed).toFixed(2), does: e.does, on: e.on, ...(p ? { v, p } : {}) }) }
+    return out.sort((a, b) => a.at - b.at)
   }
 
   // ── what is said ─────────────────────────────────────────────────────────
@@ -717,6 +738,11 @@
         else if (up[i] < need) said.set(l, { shot: s.id, say: `"${words.slice(0, 48)}" can be read for ${up[i].toFixed(1)}s and takes ${need.toFixed(1)}s.` })
         if (z < Math.min(W, H) * 0.026 && s.fxsize !== 0) said.set('z' + i + s.id, { shot: s.id, say: `"${words.slice(0, 40)}" is ${Math.round(z)}px tall, too small to read on a phone.` }) })
       for (const say of framing(s, read)) said.set(say, { shot: s.id, say })
+      // a demo is watched to learn which control it was: it has to be in the picture, and of a size to see
+      if (film.teach) for (const e of done(s)) { if (!e.p || e.v.hand === false) continue
+        seek(s.start + Math.max(0, e.at - 0.05)); const o = pressed(e.v, e.p), n = `"${String(e.on || 'What').slice(0, 40)}"`, small = Math.min(o.w, o.h), need = Math.min(W, H) * 0.044
+        if (o.x + o.w / 2 < 0 || o.y + o.h / 2 < 0 || o.x + o.w / 2 > W || o.y + o.h / 2 > H) said.set('off' + s.id + e.at, { shot: s.id, level: 'error', say: `${n} is pressed at ${e.at.toFixed(1)}s outside the frame. Bring the camera to it first.` })
+        else if (small < need) said.set('tiny' + s.id + e.at, { shot: s.id, say: `${n} is ${Math.round(small)}px when it is pressed at ${e.at.toFixed(1)}s, too small to tell which control it was. Go closer until it is at least ${Math.ceil(need)}px, and be there before the press.` }) }
       // one state of the product swapped for the next between two frames, where everything else in the film glides
       if (HOUSE !== 'snap' && (!film.step || film.step >= FPS)) { const at1 = v => [...s.tracks].filter(([el, m]) => el.querySelector && el.querySelector('.piece') && m.has('opacity') && m.get('opacity').segs.some(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v)).map(([el, m]) => [el, m.get('opacity').segs.find(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v).t0]), off = at1(0)
         for (const [el, t] of at1(1)) { const was = off.find(([o, u]) => o !== el && Math.abs(u - t) < 0.06); if (!was) continue
