@@ -19,11 +19,13 @@ Say what you want to show and where the product is, on the first page you see. T
 3. **Fetch edits it,** from what each scene is there to show, and hands you an MP4. Change
    a word and only that scene is made again. Square and tall come from the same film.
 
-There are two kinds. A **walkthrough** shows the real product being used, with a voice. A
-**launch film** is moving type, camera and music, built from pieces lifted off the real
-product: its buttons, cards, pictures and typefaces, never a drawing of them.
+There are three kinds. A **launch film** is moving type, camera and music, built from pieces
+lifted off the real product: its buttons, cards, pictures and typefaces, never a drawing of
+them. A **demo** teaches the product a feature at a time: you pick the features and their
+order, and each is a chapter you can film again, take out or save as a clip. A
+**walkthrough** shows the product being used from start to finish, with a voice.
 
-No two products should get the same launch film. The look is worked out from the product
+No two products should get the same film. The look is worked out from the product
 and the brief, shown to you in plain words before anything is drawn, and measured against
 your other films. Too alike is an error. The reasoning is in [docs/VISION.md](docs/VISION.md).
 

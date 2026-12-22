@@ -139,7 +139,7 @@
 /* Biscuit, who directs it: the newest thing said, whole if it is short and folded if not */
 .talk { flex:1 1 60px; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:var(--s-3); padding:4px 4px 14px; font-size:var(--t-13); line-height:20px; user-select:text; mask-image:linear-gradient(transparent, #000 10px calc(100% - 16px), transparent); }
 .talk > :first-child { margin-top:auto; }
-.said-you { align-self:flex-end; flex:none; max-width:82%; background:var(--ink-3); border:8px solid var(--ink-3); border-width:8px 13px; border-radius:16px 16px 5px 16px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.said-you { align-self:flex-end; flex:none; max-width:82%; background:var(--ink-3); border:8px solid var(--ink-3); border-width:8px 13px; border-radius:16px 16px 5px 16px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; white-space:pre-line; overflow:hidden; }
 .said { display:grid; grid-template-columns:28px minmax(0,1fr); gap:0 var(--s-2); color:var(--text-0); animation:come 280ms var(--ease-in); }
 .said > img { width:28px; height:28px; object-fit:contain; margin-top:-3px; }
 .said-in { min-width:0; }

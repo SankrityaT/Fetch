@@ -63,7 +63,10 @@ before spectacle, and it is held to the same standard of making.
   and shows the list. The person keeps, orders and drops them before anything is directed.
 - **Every feature is done properly.** What it is for, the real steps on the real product, and the
   result, with the eye on the right control, at a size a phone can show, for long enough to
-  follow.
+  follow. A chapter opens on what the feature does for you and then gives the steps, and calls a
+  control by the words written on it.
+- **Words keep off the product.** Captions have a strip of their own, and the picture is laid out
+  in what is left.
 - **It is made of chapters.** One for each feature, so one can be filmed again, taken out, or
   saved as a clip of its own.
 - **It is filmed, not redrawn.** The footage is the product at work: by Fetch on its own set, or by
