@@ -79,9 +79,11 @@ const VIDEO = (W, H) => ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,forma
 
 // How long the shutter is open is the film's to say: open for a sweep, shut for a cutout.
 const shutter = f => (f.step && f.step < FPS ? 0 : f.shutter == null ? SHUTTER : f.shutter)
-async function segment(s, from, to, out, on, SHUT = SHUTTER) {
-  const { W, H } = s, a = Math.round(from * FPS), b = Math.round(to * FPS), tmp = out.replace(/\.mp4$/, '.part.mp4')
-  const w = new Worker(path.join(__dirname, 'encoder.js'), { workerData: { ffmpeg: proc.FFMPEG, w: W, h: H, args: ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', ...VIDEO(W, H), tmp] } })
+// Twenty four is a camera's rate and is written as one, with a camera's shutter. Held inside a
+// file of sixty it lands two frames, then three, and everything that moves limps.
+async function segment(s, from, to, out, on, SHUT = SHUTTER, RATE = FPS) {
+  const { W, H } = s, a = Math.round(from * RATE), b = Math.round(to * RATE), tmp = out.replace(/\.mp4$/, '.part.mp4')
+  const w = new Worker(path.join(__dirname, 'encoder.js'), { workerData: { ffmpeg: proc.FFMPEG, w: W, h: H, args: ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${W}x${H}`, '-r', String(RATE), '-i', '-', ...VIDEO(W, H), tmp] } })
   let room = 5, wake = null, over, no
   const done = new Promise((r, x) => { over = r; no = x }); done.catch(() => {})
   let bad = null
@@ -93,11 +95,11 @@ async function segment(s, from, to, out, on, SHUT = SHUTTER) {
   try {
     for (let f = a; f < b; f++) {
       if (stopping) throw Object.assign(new Error('stopped'), { stopped: true })
-      const t = f / FPS, far = SHUT < 0.02 ? 0 : await s.js(`stage.travel(${t},${SHUT / FPS})`)
+      const t = f / RATE, far = SHUT < 0.02 ? 0 : await s.js(`stage.travel(${t},${SHUT / RATE})`)
       // Exposures closer together than a letter's own stroke run into one streak. Any
       // further and large type goes by as a row of copies, which is what eight did.
       const n = far < 1.6 ? 1 : Math.min(MOST, Math.max(2, Math.ceil(far / 3)))
-      for (let i = 0; i < n; i++) { await send({ px: part(await s.at(t + (n > 1 ? (i / n) * SHUT / FPS : 0))), of: n }); drawn++ }
+      for (let i = 0; i < n; i++) { await send({ px: part(await s.at(t + (n > 1 ? (i / n) * SHUT / RATE : 0))), of: n }); drawn++ }
       if (on) on(f - a + 1, b - a)
     }
     w.postMessage({ end: true }); await done
@@ -119,7 +121,7 @@ const draw = (film, dir, keys, { on = () => {} } = {}) => alone(async () => {
   try {
     plan = s.plan
     const total = need.reduce((n, i) => n + plan.shots[i].dur, 0); let gone = 0
-    for (const i of need) { const p = plan.shots[i]; const r = await segment(s, p.start, p.start + p.dur, file(i), (f, n) => on({ shot: p.id, done: (gone + p.dur * f / n) / total }), shutter(film)); gone += p.dur; drawn += r.drawn }
+    for (const i of need) { const p = plan.shots[i]; const r = await segment(s, p.start, p.start + p.dur, file(i), (f, n) => on({ shot: p.id, done: (gone + p.dur * f / n) / total }), shutter(film), film.rate || FPS); gone += p.dur; drawn += r.drawn }
     // measured once more as it was made, so what is still wrong with it is said beside it
     on({ say: 'Looking it over' }); found = await s.js('stage.check()', 90000).catch(() => [])
   } finally { s.close() }

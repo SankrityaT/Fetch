@@ -28,7 +28,7 @@ function build(film) {
   for (const p of film.pieces) { const it = piece(p); if (it) for (const f of (it.fontCss || '').split('\n')) if (f && film.product.font && f.includes(`"${film.product.font}"`)) fonts.add(f) }
   const own = film.product.font && !/^(-apple-system|system-ui|blinkmacsystemfont|ui-|sans-serif|serif)/i.test(film.product.font) ? `'${film.product.font}',` : ''
   const craft = (film.direction && film.direction.craft) || {}
-  return { w, h, fps: Render.FPS, beat, step: craft.frames || Render.FPS, shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
+  return { w, h, fps: Render.FPS, beat, ...(craft.frames === 24 ? { step: Render.FPS, rate: 24 } : { step: craft.frames || Render.FPS, rate: Render.FPS }), shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
     shots: film.scenes.filter(s => s.motion).map(s => ({ id: s.id, seconds: Doc.secondsOf(s, film), ground: s.motion.ground, ink: s.motion.ink, html: fill(s.motion.html, s.motion.words), css: s.motion.css, js: s.motion.js, enter: s.motion.enter })) }
 }
 
