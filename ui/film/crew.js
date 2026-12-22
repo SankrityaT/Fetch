@@ -160,7 +160,7 @@ const trouble = e => (/log ?in|auth|credential|api key|401/i.test(e || '') ? 'Th
 function looks(f) {
   const get = x => { try { return Store.get(x) } catch { return null } }, like = f.brief.like && get(f.brief.like), un = (f.brief.unlike || []).map(get).filter(x => x && x.direction)
   if (like) return `They want it to keep the look of their film "${like.name}": the direction you have is that film's, and its type, colour, places, turns, sound, sign and craft stay. Its idea, structure and from are yours to write for this story.\n\n`
-  if (un.length) return `There ${un.length === 1 ? 'is a film' : 'are films'} of this product already and they want a different direction, not a variation: another reading of the same product, with another structure, pace, camera, type treatment, places, turns and band. The product's colours and typeface are still its own, used another way. Already done:\n${un.map(x => JSON.stringify(Direction.brief(x))).join('\n')}\n\n`
+  if (un.length) return `There ${un.length === 1 ? 'is a film' : 'are films'} of this product already and they want a different direction, not a variation: another reading of the same product, with another structure, pace, camera, type treatment, places, turns and band. The product's colours and typeface are still its own, used another way. Tell another moment too: when the product shows more than one task, example or part, build this film on one those films did not use, and only return to theirs when there is nothing else to show. Already done:\n${un.map(x => JSON.stringify(Direction.brief(x))).join('\n')}\n\n`
   return ''
 }
 const write = (id, ask) => { note(id, { who: 'you', text: ask })
