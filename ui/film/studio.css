@@ -194,3 +194,6 @@ html[data-view="film"] .agent-brake[data-own="true"][data-held="false"] { displa
 
 .said-along { align-self:flex-end; flex:none; margin-top:-8px; max-width:82%; font-size:var(--t-12); color:var(--text-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .talk-ask { flex:none; }
+
+/* The picture alone: black round it, whatever shape the screen is */
+.stage-pic:fullscreen { width:100vw; height:100vh; max-width:none; aspect-ratio:auto; border-radius:0; box-shadow:none; background:#000; }

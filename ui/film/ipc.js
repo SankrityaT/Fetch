@@ -4,7 +4,7 @@
 
 const fs = require('fs')
 const path = require('path')
-const { app, ipcMain, dialog, shell, BrowserWindow, screen, clipboard } = require('electron')
+const { app, ipcMain, dialog, shell, BrowserWindow, screen, clipboard, Notification } = require('electron')
 const Doc = require('./doc')
 const Store = require('./store')
 const Set_ = require('./set')
@@ -34,6 +34,29 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
 
   const edit = (id, fn, why) => Store.change(id, f => Doc.settle(fn(f)), { why })
   const host = u => { try { return new URL(Set_.address(u)).host } catch { return null } }
+
+  // Named again as the film was, so the Trash shows a name a person knows
+  async function binned(at) {
+    if (!at || !fs.existsSync(at)) return
+    let to = at
+    try { const n = Store.safeName(JSON.parse(fs.readFileSync(path.join(at, 'film.json'), 'utf8')).name), d = path.join(path.dirname(at), `.bin-${process.pid}-${Date.now()}`); fs.mkdirSync(d); to = path.join(d, n); fs.renameSync(at, to); await shell.trashItem(to); fs.rmdirSync(d) } catch (e) { console.error('[film]', e.message); if (fs.existsSync(at)) await shell.trashItem(at).catch(() => {}) }
+  }
+  setTimeout(() => Store.waiting().forEach(binned), 4000)
+
+  // Making a film takes minutes and people go elsewhere. What came of it is said by the Mac
+  // when Fetch is not in front, and in the window when another page is up.
+  const ENDS = { done: ['It is finished', 'Watch it'], record: ['One scene is yours to film', 'Film it'], stuck: ['It needs you', 'Look'], written: ['It is written', 'Read it'] }
+  function news(id, r, err) {
+    if (err && err.stopped) return
+    const end = err ? ['It stopped', 'Look'] : ENDS[r && r.stopped]; if (!end) return
+    let name; try { name = Store.get(id).name } catch { return }
+    const w = getWindow(), says = err ? err.message : end[0]
+    send('film-news', { id, name, title: end[0], says: err ? err.message : '', go: end[1], bad: !!err })
+    if (process.env.FETCH_BEHIND || !w || w.isDestroyed() || w.isFocused() || !Notification.isSupported()) return
+    const n = new Notification({ title: name, body: says, silent: true })
+    n.on('click', () => { if (w.isDestroyed()) return; w.show(); w.focus(); send('film-open', id) }); n.show()
+  }
+  const TOLD = new Set(['make', 'go', 'cut', 'shoot', 'tour'])
 
   const verbs = {
     get: id => { Service.noticeHands(id); Service.refreshPictures(id); Crew.send(id); return Service.view(id) },
@@ -93,7 +116,12 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
       return to
     },
     reveal: id => { const v = Service.view(id); shell.showItemInFolder(v.cut && fs.existsSync(v.cut.file) ? v.cut.file : path.join(v.dir, 'film.json')) },
-    async trash(id) { if (Service.busy(id)) throw new Error('Stop it first.'); const d = Store.dirOf(id); await shell.trashItem(d); Store.forget(id); send('films', null) },
+    // Out of the list at once, and in the Mac's Trash when the chance to undo is over
+    trash(id) { if (Service.busy(id)) throw new Error('Stop it first.'); const x = Store.aside(id); send('films', null); return x },
+    putBack: (id, x) => { Store.putBack(x.at, x.from) },
+    trashed: (id, x) => binned(x.at),
+    copy: id => Store.copy(id),
+    twin(id, s) { let made = null; edit(id, f => { const r = Doc.twin(f, s); made = r.id; return r.film }, 'copied a scene'); if (!made) throw new Error('This film has as many scenes as it can hold.'); return made },
     copyScript: id => { const v = Service.view(id); clipboard.writeText(v.scenes.map(s => (s.kind === 'card' ? `[${s.card.headline}]${s.say ? `\n${s.say}` : ''}` : s.say)).filter(Boolean).join('\n\n')) },
     // the words, over everything, while a person films their own scene
     prompt(id, s) {
@@ -116,9 +144,11 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     try {
       if (!verbs[verb]) throw new Error(`Fetch does not know how to ${verb}.`)
       const value = await verbs[verb](id, ...args)
+      if (TOLD.has(verb)) news(id, value)
       return { ok: true, value: value === undefined ? null : value }
-    } catch (err) { return { ok: false, error: err.message, stopped: !!err.stopped } }
+    } catch (err) { if (TOLD.has(verb)) news(id, null, err); return { ok: false, error: err.message, stopped: !!err.stopped } }
   })
+  ipcMain.handle('film-words', () => { try { return Store.words() } catch { return [] } })
   // Which copy of a product would be filmed, how recent it is, and what else it could be.
   // Looking only reads. A project is started when the person chooses the row that says so.
   ipcMain.handle('film-source', async (e, { at, pick } = {}) => {

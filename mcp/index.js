@@ -1784,7 +1784,7 @@ export function build() {
     'film_use',
     {
       description: 'For a walkthrough: put a recording the person already has into a scene as its footage, in place of filming it on the set. It is checked against what the scene was to show. Only one they pointed at, or one in their library.',
-      inputSchema: z.object({ film: filmId, scene: z.string().describe('The scene id it is for.'), path: z.string() }),
+      inputSchema: z.object({ film: filmId, scene: z.string().describe('The scene id it is for.'), path: z.string().describe('Absolute path to the recording.') }),
     },
     async args => text(await drive('film.use', args, { timeoutMs: 240000 })))
 

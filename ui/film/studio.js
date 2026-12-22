@@ -13,7 +13,7 @@
   const icon = (n, c = 'icon-sm') => `<svg class="${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`
   const clock = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
   const url = (f, v) => (f ? `${pathToFileURL(f).href}${v ? `?v=${v}` : ''}` : '')
-  const say = (m, k, ms) => toast(esc(m), k, ms)
+  const say = (m, k, ms, more) => toast(esc(m), k, ms, more)
 
   const st = { list: [], id: null, film: null, at: null, showing: 'scene', talk: [], live: null, reading: false, crew: null, voices: null, peek: null, playing: false }
   const scene = () => st.film && st.film.scenes.find(s => s.id === st.at)
@@ -134,15 +134,16 @@
   }
 
   // ── a film ───────────────────────────────────────────────────────────────
-  async function open(id) {
+  async function open(id, at) {
     if (document.activeElement) document.activeElement.blur()
     window.side.opened(id)
     if (st.id !== id) { Object.assign(st, { id, film: null, at: null, showing: 'scene', talk: [], live: null, reading: false, peek: null }); if (talkBox) { talkBox.off(); talkBox = null } $id('filmMount').innerHTML = '' }
     show('film')
     const f = await act('get')
     if (!f) return show('films')
-    if (f.fresh) st.showing = 'film'
+    if (f.fresh && !at) st.showing = 'film'
     paint(f)
+    if (at && f.scenes.some(x => x.id === at)) pick(at)
     refresh()
   }
   function shell() {
@@ -243,9 +244,7 @@
         ${(d.from || []).length ? `<div class="kv"><span>Comes from</span><ul>${d.from.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${SAID.filter(([k]) => d[k]).map(([k, w]) => `<div class="kv"><span>${w}</span><p>${esc(d[k])}</p></div>`).join('')}
         <div class="direction-do">${st.crew ? `<button class="btn btn-sm" data-dir="another" ${off}>Try another direction</button>` : ''}<button class="btn btn-sm btn-ghost" data-dir="follow">New film in this look</button></div></div>`
       row.onclick = async e => { const b = e.target.closest('[data-dir]'); if (!b) return
-        if (b.dataset.dir === 'follow') { start.kind = 'launch'; start.like = f.id; start.seconds = LENGTHS.launch.includes(f.brief.seconds) ? f.brief.seconds : 25; start.aspect = f.aspect; show('films'); paintPicks()
-          const s = f.product.source; if (s && s.path) home.point({ id: `project:${s.path}`, name: f.product.name || s.path.split('/').pop(), icon: 'folder', data: { kind: 'project', name: f.product.name, path: s.path } }); else if (f.product.url) home.type(`${home.draft.text} ${f.product.url} `.trimStart())
-          return home.focus() }
+        if (b.dataset.dir === 'follow') return inLook(f.id)
         another() } }
     if (el.firstChild !== row) el.prepend(row)
   }
@@ -352,7 +351,7 @@
     if (id !== st.at) { const words = e.target.matches('textarea'), pos = words ? e.target.selectionStart : 0; pick(id); if (words) { const t = $id('script').querySelector(`[data-id="${id}"] textarea.scene-say`); if (t) { t.focus(); t.setSelectionRange(pos, pos) } } return }
     if (!d) return
     const i = st.film.scenes.findIndex(s => s.id === id), s = st.film.scenes[i]
-    ;({ about: () => about(id), less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => act('remove', id), shoot: () => shoot(id), signin: signIn, again: () => record(id), 't-words': () => act('settle', id, 'words'), 't-voice': () => act('settle', id, 'voice'), 't-keep': () => act('settle', id, 'keep'),
+    ;({ about: () => about(id), less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => takeOut(id), shoot: () => shoot(id), signin: signIn, again: () => record(id), 't-words': () => act('settle', id, 'words'), 't-voice': () => act('settle', id, 'voice'), 't-keep': () => act('settle', id, 'keep'),
       hear: () => hear(id), line: () => readLine(id), allow: async () => { await act('allow', id, s.take.failed.step); shoot(id) },
       mend: () => ask(`Scene ${id} could not be filmed: ${s.take.failed.why} Find another way.`, id) })[d.dataset.do]?.()
   }
@@ -445,7 +444,7 @@
   }
   // and never while somebody is doing something else with the page
   for (const k of ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown']) window.addEventListener(k, () => { if (live.warming && !live.then) toStage({ wait: 1200 }) }, { capture: true, passive: true })
-  function sizeLive() { const el = $id('stagePic'), f = st.film; if (!live.el || !live.el.isConnected || !f) return; const [w, h] = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }[f.aspect]; live.el.style.width = w + 'px'; live.el.style.height = h + 'px'; live.el.style.transform = `scale(${el.clientWidth / w})` }
+  function sizeLive() { const el = $id('stagePic'), f = st.film; if (!live.el || !live.el.isConnected || !f) return; const [w, h] = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }[f.aspect]; live.el.style.width = w + 'px'; live.el.style.height = h + 'px'; const k = Math.min(el.clientWidth / w, el.clientHeight / h); live.el.style.transform = `translate(${(el.clientWidth - w * k) / 2}px, ${(el.clientHeight - h * k) / 2}px) scale(${k})` }
   async function loadLive() {
     const f = st.film, want = JSON.stringify([f.id, f.scenes.map(s => [s.id, { ...s.motion, energy: 0 }]), f.bpm, f.aspect, f.pieces.map(p => p.at)])
     if (!live.up || live.asked === want) return
@@ -474,6 +473,7 @@
       el.innerHTML = `${v ? `<button class="btn btn-ghost btn-icon" data-bar="play" id="barPlay" aria-label="Play"></button><input type="range" class="slider scrub" id="barScrub" min="0" max="1000" value="0" aria-label="Where in the film"><span class="bar-time" id="barTime"></span>` : '<span class="grow"></span>'}
         ${takes}${can && s.by === 'fetch' ? `<button class="btn btn-sm btn-ghost" data-bar="shoot">${s.take ? 'Shoot again' : 'Shoot this scene'}</button>` : ''}${can && s.by === 'you' && s.take ? '<button class="btn btn-sm btn-ghost" data-bar="record">Record again</button>' : ''}
         ${can && s.take && s.take.file ? `<button class="btn btn-sm btn-ghost" data-bar="${s.hand ? 'auto' : 'hand'}">${s.hand ? 'Back to the automatic edit' : 'Edit by hand'}</button>` : ''}
+        ${v ? `<button class="btn btn-ghost btn-icon" data-bar="full" data-tip="Full screen, F">${icon('arrows-out-simple')}</button>` : ''}
         ${f.cut ? `<span class="pick-set" data-show><button data-bar="scene" aria-pressed="${!film}">${launch(f) ? 'Live' : 'Scene'}</button><button data-bar="film" aria-pressed="${film}">${launch(f) ? 'Finished' : 'Film'}</button></span>` : ''}`
       const sc = $id('barScrub')
       if (sc) sc.oninput = () => { const x = media(); if (x && x.duration) x.currentTime = x.duration * sc.value / 1000 }
@@ -496,10 +496,12 @@
     } else if (head) head.hidden = true
   }
   const toggle = () => { const v = media(); if (v) { if (v.dataset.end && v.paused && v.currentTime > v.duration - 0.2) v.currentTime = 0; v.paused ? v.play().catch(() => {}) : v.pause() } }
+  // The picture alone, over everything. Space still plays, and Escape comes back.
+  const full = () => { if (document.fullscreenElement) return void document.exitFullscreen(); if (media()) $id('stagePic').requestFullscreen().catch(() => {}) }
   function barClick(e) {
     const b = e.target.closest('[data-bar]')
     if (!b) return
-    ;({ play: toggle, shoot: () => shoot(st.at), record: () => record(st.at), file: () => act('pickFile', st.at), scene: () => { st.showing = 'scene'; paint(st.film) }, film: () => { st.showing = 'film'; paint(st.film) },
+    ;({ play: toggle, full, shoot: () => shoot(st.at), record: () => record(st.at), file: () => act('pickFile', st.at), scene: () => { st.showing = 'scene'; paint(st.film) }, film: () => { st.showing = 'film'; paint(st.film) },
       auto: () => act('auto', st.at), hand: async () => { const file = await act('byHand', st.at); if (file) { st.back = st.id; openInEditor(file) } } })[b.dataset.bar]?.()
   }
 
@@ -664,7 +666,7 @@
       if (g === 'signIn') signIn()
       if (g === 'relift') act('relift')
       if (g === 'copy') { await act('copyScript'); say('The script is on the clipboard.', 'ok') }
-      if (g === 'trash') { const id = st.id; if (await act('trash') !== undefined) { st.id = null; st.film = null; show('films'); refresh(); say('Moved to the Trash. You can put it back from there.') } void id }
+      if (g === 'trash') bin(st.id, st.film.name)
     }
   }
   // What somebody would want to know before the film leaves: said once, never in the way
@@ -701,9 +703,65 @@
         if (now && doubts(now).length) return exportSheet()
       }
       const file = await act('export', b.dataset.out)
-      if (file) say(`Saved to ${file.replace(/^\/Users\/[^/]+/, '~')}`, 'ok')
+      if (file) say(`Saved to ${file.replace(/^\/Users\/[^/]+/, '~')}`, 'ok', 8000, { go: { name: 'Show it', icon: 'folder', go: () => ipcRenderer.send('reveal', file) } })
     }
   }
+
+  // ── what can be done with a film or a scene, where it lies ───────────────
+  const doTo = async (id, verb, ...a) => { const r = await ipcRenderer.invoke('film-do', id, verb, ...a); if (!r.ok && !r.stopped) say(r.error, 'bad', 6500); return r.ok ? r.value : undefined }
+  async function bin(id, name) {
+    const x = await doTo(id, 'trash'); if (!x) return
+    if (st.id === id) { st.id = null; st.film = null; if (view() === 'film') show('films') }
+    refresh()
+    say(`${name} is in the Trash`, '', 8000, { undo: () => doTo(id, 'putBack', x).then(refresh), onGone: how => { if (how !== 'undo') doTo(id, 'trashed', x) } })
+  }
+  async function inLook(id) {
+    const f = st.film && st.film.id === id ? st.film : await doTo(id, 'get'); if (!f) return
+    Object.assign(start, { kind: 'launch', like: f.id, seconds: LENGTHS.launch.includes(f.brief.seconds) ? f.brief.seconds : 25, aspect: f.aspect }); show('films'); paintPicks()
+    const s = f.product.source
+    if (s && s.path) home.point({ id: `project:${s.path}`, name: f.product.name || s.path.split('/').pop(), icon: 'folder', data: { kind: 'project', name: f.product.name, path: s.path } }); else if (f.product.url) home.type(`${home.draft.text} ${f.product.url} `.trimStart())
+    home.focus()
+  }
+  async function copy(id) { const n = await doTo(id, 'copy'); if (n) { await refresh(); open(n) } }
+  async function takeOut(s) {
+    const x = st.film.scenes.find(y => y.id === s), id = st.id; if ((await act('remove', s)) === undefined) return
+    const at = ((await act('get')) || {}).rev
+    say(`${x.title || 'The scene'} is out`, '', 8000, { undo: () => { if (st.id === id && st.film.rev !== at) return say('Something else was changed since. Undo at the top goes back one step at a time.'); doTo(id, 'undo') } })
+  }
+  function filmMenu(id, x, y) {
+    const f = st.list.find(o => o.id === id); if (!f) return
+    Bussin.menu(x, y, f.name, [
+      { id: 'open', name: 'Open', icon: 'play', go: () => { open(id) } },
+      { id: 'name', name: 'Rename', icon: 'edit', go: () => { open(id).then(() => { const n = $id('filmName'); if (n) { n.focus(); n.select() } }) } },
+      { id: 'copy', name: 'Make a copy', icon: 'copy', go: () => copy(id) },
+      ...(f.scenes ? [{ group: 'made', items: [
+        ...Object.entries(SHAPES).filter(([k]) => k !== f.aspect).map(([k, [w]]) => ({ id: k, name: `Make a ${w.toLowerCase()} one`, icon: k === '9:16' ? 'phone' : 'tiles', go: () => { open(id).then(() => reshape(k)) } })),
+        ...(f.kind === 'launch' && f.direction ? [{ id: 'like', name: 'New film in this look', icon: 'tune', go: () => { inLook(id) } }] : [])] }] : []),
+      { group: 'end', items: [{ id: 'show', name: 'Show in Finder', icon: 'folder', go: () => doTo(id, 'reveal') }, { id: 'bin', name: 'Move to Trash', icon: 'bin', off: f.busy ? 'Stop it first' : false, go: () => { bin(id, f.name) } }] },
+    ])
+  }
+  function sceneMenu(id, x, y) {
+    const f = st.film, i = f.scenes.findIndex(s => s.id === id), s = f.scenes[i], on = !!(f.busy || st.live), wait = on && 'When Biscuit is done'
+    if (!s) return
+    pick(id, st.showing)
+    Bussin.menu(x, y, s.title || `Scene ${i + 1}`, [
+      ...(st.crew ? [{ id: 'about', name: 'Ask Biscuit about it', icon: 'chat', go: () => { about(id) } }] : []),
+      ...(s.kind === 'screen' ? [s.by === 'you' ? { id: 'record', name: s.take ? 'Film it again' : 'Film it', icon: 'video', off: wait, go: () => { record(id) } } : { id: 'shoot', name: s.take ? 'Shoot it again' : 'Shoot it', icon: 'video', off: wait, go: () => { shoot(id) } },
+        { id: 'file', name: 'Use a recording', icon: 'upload', off: wait, go: () => { act('pickFile', id) } }] : []),
+      { group: 'where', items: [
+        { id: 'twin', name: 'Duplicate', icon: 'copy', off: wait, go: async () => { const n = await act('twin', id); if (n) pick(n) } },
+        { id: 'up', name: 'Move earlier', icon: 'up', off: i ? wait : 'It is the first', go: () => { act('move', id, i - 1) } },
+        { id: 'down', name: 'Move later', icon: 'down', off: i < f.scenes.length - 1 ? wait : 'It is the last', go: () => { act('move', id, i + 1) } }] },
+      { group: 'end', items: [{ id: 'out', name: 'Take it out', icon: 'bin', off: wait, go: () => { takeOut(id) } }] },
+    ])
+  }
+  document.addEventListener('contextmenu', e => {
+    if (e.target.closest('[contenteditable],textarea,input,.bsn')) return
+    const f = e.target.closest('[data-film]'), s = e.target.closest('#script .scene, #strip .piece')
+    if (f) { e.preventDefault(); filmMenu(f.dataset.film, e.clientX, e.clientY) } else if (s) { e.preventDefault(); sceneMenu(s.dataset.id, e.clientX, e.clientY) }
+  })
+  ipcRenderer.on('film-open', (e, id) => open(id))
+  ipcRenderer.on('film-news', (e, n) => { if (n.id === st.id && view() === 'film') return; say(n.title, n.bad ? 'bad' : 'ok', 9000, { says: n.bad ? `${n.name}: ${n.says}` : n.name, go: { name: n.go, icon: 'play', go: () => open(n.id) } }) })
 
   // ── wiring ───────────────────────────────────────────────────────────────
   ipcRenderer.on('film', (e, f) => { if (f.id !== st.id) return refreshSoon(); const was = st.film && st.film.busy; if (!f.busy) st.peek = null; if (view() === 'film' || $id('script')) paint(f); if (st.draw) st.draw(); if (!!was !== !!f.busy) refreshSoon() })
@@ -713,17 +771,26 @@
   const refreshSoon = () => { clearTimeout(soon); soon = setTimeout(refresh, 200) }
   ipcRenderer.on('films', refreshSoon)
   document.addEventListener('click', e => { const b = e.target.closest('[data-film]'); if (b) open(b.dataset.film) })
-  $id('sideNew').onclick = () => { show('films'); if (home) home.focus() }
+  function begun(p) { show('films'); if (!home) return; if (p) home.point({ id: `project:${p.path}`, name: p.name, icon: 'folder', data: { kind: 'project', name: p.name, path: p.path, source: p.source } }); home.focus() }
+  // The box of the page that is up: Command J goes to it, and words found nowhere are put in it
+  function talk(text) { const b = view() === 'film' ? talkBox : home; if (!b || (view() === 'film' && !st.crew)) return false; if (text) b.type(text); else b.focus(); return true }
+  $id('sideNew').onclick = () => begun()
   document.addEventListener('keydown', e => {
     if (view() !== 'film' || !st.film || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName) || (document.activeElement && document.activeElement.closest('.bsn'))) return
     const i = st.film.scenes.findIndex(s => s.id === st.at)
     if (e.key === ' ') { e.preventDefault(); toggle() }
     if (e.key === 'ArrowDown' && st.film.scenes[i + 1]) { e.preventDefault(); pick(st.film.scenes[i + 1].id, st.showing) }
     if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); pick(st.film.scenes[i - 1].id, st.showing) }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.metaKey) { const v = media(); if (v && v.duration) { e.preventDefault(); v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5 : 1))) } }
+    if (e.key === 'f' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); full() }
+    const s = st.film.scenes[i], idle = !st.film.busy && !st.live
+    if (e.key === 'Backspace' && s && idle && !document.fullscreenElement) { e.preventDefault(); takeOut(s.id) }
+    if (e.key === 'd' && e.metaKey && s && idle) { e.preventDefault(); act('twin', s.id).then(n => n && pick(n)) }
+    if (e.key === 'Enter' && e.metaKey && idle) { e.preventDefault(); next() }
     if (e.key === 'z' && e.metaKey) { e.preventDefault(); act(e.shiftKey ? 'redo' : 'undo') }
   })
   window.addEventListener('focus', () => { ipcRenderer.invoke('film-crew').then(c => { st.crew = c; paintCrewLine() }); if (st.id && view() === 'film') act('get').then(f => f && paint(f)) })
-  window.films = { open, refresh, state: st, onShow: v => { if (live.warming && !live.then) toStage({ wait: 700 }); if (v === 'films') refresh(); if (v === 'film' && !st.id) return show('films'); window.side.onShow(v) } }
+  window.films = { start: begun, talk, copy, open, refresh, state: st, onShow: v => { if (live.warming && !live.then) toStage({ wait: 700 }); if (v === 'films') refresh(); if (v === 'film' && !st.id) return show('films'); window.side.onShow(v) } }
 
   ipcRenderer.invoke('film-crew').then(c => { st.crew = c; paintHome(); refresh(); window.side.onShow(view()) })
 })()

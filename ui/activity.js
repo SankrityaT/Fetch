@@ -92,6 +92,23 @@
     </div>`
   }
 
+  // Directing one film is dozens of small steps. They are one line, saying what they came to,
+  // and open into the steps themselves. Anything that failed stays a line of its own.
+  const small = e => e.by && e.ok !== false && /^film/.test(e.op || '')
+  function runs(entries) {
+    const out = []
+    for (const e of entries) {
+      const last = out[out.length - 1]
+      if (small(e) && last && last.run && last.run[0].by === e.by && last.run[last.run.length - 1].at - e.at < 6e5 && dayLabel(e.at) === dayLabel(last.run[0].at)) last.run.push(e)
+      else out.push(small(e) ? { at: e.at, run: [e] } : e)
+    }
+    return out.map(x => (x.run && x.run.length < 3 ? x.run : [x])).flat()
+  }
+  function runHtml(run) {
+    const did = [...new Set(run.map(e => e.title))], ms = run.reduce((n, e) => n + (e.ms || 0), 0), lower = t => t.charAt(0).toLowerCase() + t.slice(1)
+    return `<details class="act-run"><summary>${rowHtml({ ...run[0], op: 'mp4', title: 'Worked on a film', ms, detail: `${run.length} steps: ${did.slice(0, 3).map(lower).join(', ')}${did.length > 3 ? ' and more' : ''}` })}</summary>${run.map(rowHtml).join('')}</details>`
+  }
+
   // The page keeps its title whether or not there is anything under it, like the
   // Library, so the view never looks like a different screen when it is empty.
   const HEAD = `<div class="act-head">
@@ -125,10 +142,10 @@
     let html = HEAD + `<div class="act-list">`
 
     let day = null
-    for (const e of entries) {
+    for (const e of runs(entries)) {
       const d = dayLabel(e.at)
       if (d !== day) { day = d; html += `<div class="act-day">${esc(d)}</div>` }
-      html += rowHtml(e)
+      html += e.run ? runHtml(e.run) : rowHtml(e)
     }
     mount.innerHTML = html + '</div>'
   }

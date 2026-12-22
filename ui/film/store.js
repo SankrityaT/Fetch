@@ -57,9 +57,13 @@ function save(id) {
 function list() {
   scan()
   return [...live.values()].map(({ dir, film }) => ({ id: film.id, name: film.name, updated: film.updated, scenes: film.scenes.length,
-    seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), poster: posterOf(dir, film), aspect: film.aspect, kind: film.kind, direction: (film.direction && film.direction.idea && film.direction.name) || null }))
+    seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), poster: posterOf(dir, film), aspect: film.aspect, kind: film.kind, direction: (film.direction && film.direction.idea && film.direction.name) || null,
+    host: film.brief.host || null, source: (film.product.source && film.product.source.path) || null }))
     .sort((a, b) => b.updated - a.updated)
 }
+// Every word in every film, for finding one by something it says
+const words = () => { scan(); return [...live.values()].map(({ film }) => ({ id: film.id, ask: film.brief.ask || '', scenes: film.scenes.map((s, i) => ({ id: s.id, at: i, title: s.title || '', still: s.still || (s.take && s.take.still) || null,
+  say: s.motion ? Object.values(s.motion.words || {}).join(' ').replace(/\*/g, '') : [s.card && s.card.headline, s.say].filter(Boolean).join('. '), show: s.show || '' })) })) }
 function posterOf(dir, film) {
   const m = film.kind === 'launch' && film.poster; if (m && fs.existsSync(m)) return m
   const s = film.scenes.find(x => x.take && x.take.still && fs.existsSync(x.take.still))
@@ -111,6 +115,9 @@ function rename(x) {
   if (to === x.dir) return
   const from = x.dir
   fs.renameSync(from, to)
+  carried(x, from, to)
+}
+function carried(x, from, to) {
   x.dir = to
   const at = v => typeof v === 'string' && v.startsWith(from + path.sep) ? to + v.slice(from.length) : v
   const walk = o => { if (Array.isArray(o)) return o.map(walk); if (o && typeof o === 'object') { const n = {}; for (const k in o) n[k] = walk(o[k]); return n } return at(o) }
@@ -138,6 +145,32 @@ const back = id => step(id, 'past', 'future')
 const forward = id => step(id, 'future', 'past')
 const canUndo = id => { const u = undo.get(id); return { undo: !!(u && u.past.length), redo: !!(u && u.future.length) } }
 
+// A film of its own with everything this one has. On this Mac's disk the footage is shared
+// until one of them changes it, so a copy costs nothing.
+function copy(id) {
+  const x = entry(id), name = `${x.film.name.replace(/ copy( \d+)?$/, '')} copy`, to = freeDir(name)
+  fs.cpSync(x.dir, to, { recursive: true, mode: fs.constants.COPYFILE_FICLONE })
+  const y = { dir: x.dir, film: { ...JSON.parse(JSON.stringify(x.film)), id: Doc.blank({ now: Date.now() }).id, name: name + path.basename(to).slice(safeName(name).length), created: Date.now(), updated: Date.now(), rev: 1 } }
+  carried(y, x.dir, to); live.set(y.film.id, y); save(y.film.id); tell(y.film, 'copied')
+  return y.film.id
+}
+// Put aside, not gone: the folder waits under a name the list does not read, so Undo is a
+// rename. What is still waiting when Fetch starts goes to the Mac's own Trash (ipc.js).
+const ASIDE = '.gone-'
+function aside(id) {
+  const x = entry(id), to = path.join(root(), `${ASIDE}${id}`)
+  fs.renameSync(x.dir, to); live.delete(id); undo.delete(id)
+  return { at: to, from: x.dir }
+}
+function back_(at, from) {
+  const film = readDir(at); if (!film) throw new Error('That film is not there any more.')
+  const to = fs.existsSync(from) ? freeDir(film.name) : from
+  fs.renameSync(at, to)
+  const x = { dir: to, film }; if (to !== from) carried(x, from, to)
+  live.set(film.id, x); if (to !== from) save(film.id); tell(film, 'put back')
+}
+const waiting = () => { try { return fs.readdirSync(root()).filter(n => n.startsWith(ASIDE)).map(n => path.join(root(), n)) } catch { return [] } }
+
 const forget = id => { live.delete(id); undo.delete(id) }
 
-module.exports = { setRoot, root, onChange, list, create, get, dirOf, change, back, forward, canUndo, forget, safeName }
+module.exports = { words, copy, aside, putBack: back_, waiting, setRoot, root, onChange, list, create, get, dirOf, change, back, forward, canUndo, forget, safeName }

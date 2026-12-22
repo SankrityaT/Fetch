@@ -865,6 +865,7 @@ function appMenu() {
     { label: 'Edit', accelerator: 'Command+3', click: shortcut('view:editor') },
     { label: 'Activity', accelerator: 'Command+4', click: shortcut('view:activity') },
     { type: 'separator' },
+    { label: 'Search Everything', accelerator: 'Command+K', click: shortcut('find') },
     { label: 'Search Library', accelerator: 'Command+F', click: shortcut('search') },
     { label: 'Version History', accelerator: 'Command+Y', click: shortcut('history') },
     shown('Ask Biscuit', 'Command+J', 'chat'),
@@ -885,6 +886,7 @@ function appMenu() {
       { role: 'quit' },
     ] },
     { label: 'File', submenu: [
+      { label: 'New Film', accelerator: 'Command+N', click: shortcut('new-film') },
       { label: 'Import Video…', accelerator: 'Command+O', click: shortcut('import') },
       { type: 'separator' },
       { role: 'close' },

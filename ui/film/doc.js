@@ -259,6 +259,15 @@ function write(film, list, { replace = false, after = null } = {}) {
 
 function remove(film, id) { return { ...film, scenes: film.scenes.filter(s => s.id !== id) } }
 
+// The same scene again, right after itself, with its footage: a place to start another from
+function twin(film, id) {
+  const f = JSON.parse(JSON.stringify(film)), i = f.scenes.findIndex(s => s.id === id)
+  if (i < 0 || f.scenes.length >= MAX_SCENES) return { film, id: null }
+  const s = JSON.parse(JSON.stringify(f.scenes[i])); s.id = `S${f.nextId++}`
+  f.scenes.splice(i + 1, 0, s)
+  return { film: f, id: s.id }
+}
+
 function move(film, id, to) {
   const list = film.scenes.slice(), from = list.findIndex(s => s.id === id)
   if (from < 0) return film
@@ -370,5 +379,5 @@ const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kin
   s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
 const cutKey = f => f.kind === 'launch' ? hash([2, f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
-module.exports = { V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, move, set,
+module.exports = { V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, twin, move, set,
   cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, asksLength, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

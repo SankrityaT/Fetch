@@ -1098,7 +1098,11 @@
     list.scrollTop = list.scrollHeight
   }
 
+  // The page a film is made on has its own Biscuit and its own box, so asking there means
+  // that box: a second pane over it hid the picture and split one conversation in two.
+  const ownBox = () => window.films && /^films?$/.test(document.documentElement.dataset.view || '')
   function toggle(open, text) {
+    if (open == null && !state.open && ownBox() && window.films.talk()) return
     state.open = open == null ? !state.open : open
     pane.hidden = !state.open
     document.getElementById('stage').classList.toggle('with-chat', state.open)
@@ -1159,6 +1163,7 @@
       if (e.key === 'Escape' && !e.defaultPrevented && state.open && pane.querySelector('#chatBox').contains(document.activeElement)) toggle(false)
     })
     window.toggleChat = toggle
+    new MutationObserver(() => { if (state.open && ownBox()) toggle(false) }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] })
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init)

@@ -64,11 +64,19 @@ function modalCloser(scrim, canClose = () => true) {
 }
 
 // ── toasts ───────────────────────────────────────────────────────────────
-function toast(msg, kind = '', ms = 3800) {
-  const icon = kind === 'ok' ? 'check-circle-fill' : kind === 'bad' ? 'warning-circle-fill' : 'paw-print'
-  const t = el('div', `toast ${kind}`, `${ico(icon, 'icon-sm')}<span>${msg}</span>`)
-  $('toasts').appendChild(t)
-  setTimeout(() => { t.style.transition = 'opacity .25s, transform .25s'; t.style.opacity = 0; t.style.transform = 'translateY(8px)'; setTimeout(() => t.remove(), 260) }, ms)
+// What happened, said by Bussin's own toasts (ui/bussin). `more` is what can be done about
+// it: { undo } takes it back, { go: { name, go } } goes to it, { onGone } hears how it left.
+// A failure says itself in full and stays a little longer, never for good.
+const plainly = new DOMParser()
+function toast(msg, kind = '', ms = 3800, more = {}) {
+  if (!window.Bussin) { addEventListener('load', () => toast(msg, kind, ms, more), { once: true }); return { close() {}, change() {} } }
+  const text = plainly.parseFromString(String(msg == null ? '' : msg), 'text/html').body.textContent.trim()
+  const cut = /^(.{8,70}?[.?!])\s+(\S[\s\S]*)$/.exec(text)
+  Bussin.toast.at(document.documentElement.dataset.view === 'editor' ? 'top' : 'bottom')
+  const bad = kind === 'bad', stays = Math.max(ms, bad ? 7000 : 0, more.undo ? 8000 : 0)
+  const t = Bussin.toast({ title: (cut ? cut[1] : text).replace(/\.$/, ''), says: more.says || (cut ? cut[2] : undefined), state: bad ? 'failed' : kind === 'ok' ? 'done' : 'news', same: text, stays, ...more })
+  if (bad) setTimeout(t.close, stays)
+  return t
 }
 
 // ── views ────────────────────────────────────────────────────────────────
@@ -678,7 +686,7 @@ document.addEventListener('keydown', e => {
 // ── the menu bar's shortcuts ─────────────────────────────────────────────
 // main.js owns every accelerator (appMenu) and sends the intent here, so a key and the
 // menu item it stands for take one path.
-const SHORTCUT_VIEWS = { 'view:record': 'record', 'view:library': 'library', 'view:editor': 'editor', 'view:activity': 'activity' }
+const SHORTCUT_VIEWS = { 'view:films': 'films', 'view:record': 'record', 'view:library': 'library', 'view:editor': 'editor', 'view:activity': 'activity' }
 function focusLibrarySearch() {
   show('library')
   // the bar is drawn by the refresh show() starts, so it may not exist for a frame or two
@@ -699,6 +707,8 @@ function onShortcut(what) {
     return show(view)
   }
   if (what === 'search') return focusLibrarySearch()
+  if (what === 'find') return window.findAnything && window.findAnything()
+  if (what === 'new-film') return window.films && window.films.start()
   if (what === 'chat') return window.toggleChat && window.toggleChat()
   if (what === 'settings') return show('settings')
   if (what === 'import') return doImport()

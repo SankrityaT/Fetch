@@ -15,7 +15,7 @@
     const original = window.toast
     const recent = new Map()   // message -> { el, count, at }
 
-    const guarded = function (msg, kind = '', ms = 3800) {
+    const guarded = function (msg, kind = '', ms = 3800, more) {
       const text = String(msg == null ? '' : msg)
 
       // routine background work finishing is not worth a notification
@@ -35,7 +35,7 @@
         return
       }
 
-      original(text, kind, ms)
+      const told = original(text, kind, ms, more)
 
       if (box) {
         const el = box.lastElementChild
@@ -46,6 +46,7 @@
         // trim the oldest so the stack can never run off screen
         while (box.children.length > MAX) box.firstElementChild.remove()
       }
+      return told
     }
     guarded.__guarded = true
     window.toast = guarded

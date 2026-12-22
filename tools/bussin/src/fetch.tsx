@@ -8,6 +8,11 @@ import { Composer, ComposerAbout, ComposerAdd, ComposerBar, ComposerCard, Compos
 import { iconOf, sizeOf } from "@/components/composer/drop"
 import type { Attachment, Draft, Folder, Queued, Voice } from "@/components/composer/types"
 import type { IconName } from "@/components/icons"
+import { ContextMenu } from "@/components/menus/menus"
+import type { Items } from "@/components/menus/types"
+import { SearchPalette } from "@/components/search/search"
+import type { SearchProps, Thing } from "@/components/search/types"
+import { Toasts, toast } from "@/components/toasts/toasts"
 
 /** What the film will be made from, and how recent it is. It stands under the words, before anything is directed. */
 export type Source = {
@@ -133,4 +138,38 @@ function composer(host: HTMLElement, first: Props) {
   return { set: (part: Partial<Props>) => { props = { ...props, ...part }; draw() }, get box() { return box.current! }, off: () => root.unmount() }
 }
 
-Object.assign(window, { Bussin: { composer, split } })
+/** What lies over every page: the search, a menu where the pointer is, and what just happened. One of each, in one place. */
+type Found = Omit<SearchProps, "picture"> & { pictureOf?: (t: Thing) => string | undefined }
+const over = { root: null as ReturnType<typeof createRoot> | null, host: null as HTMLElement | null, menu: { label: "", items: [] as Items }, find: null as Found | null, open: false, place: "bottom" as "bottom" | "top" }
+function Over() {
+  const f = over.find
+  const picture = useCallback((t: Thing, size: number) => { const u = over.find?.pictureOf?.(t); return u ? <img src={u} alt="" draggable={false} className="object-cover object-top" style={size > 60 ? { height: size, maxWidth: "100%", borderRadius: 10 } : { width: size, height: size, borderRadius: 8 }} /> : undefined }, [])
+  return (
+    <>
+      <ContextMenu label={over.menu.label} items={over.menu.items} finish="soft" icons="line" className="absolute size-0"><i data-over-menu /></ContextMenu>
+      {f && <SearchPalette {...f} picture={picture} open={over.open} onOpenChange={(v) => { over.open = v; draw() }} />}
+      <Toasts place={over.place} finish="soft" icons="line" />
+    </>
+  )
+}
+function draw() {
+  if (!over.root) {
+    over.host = document.createElement("div"); over.host.className = "bsn"; over.host.dataset.over = ""
+    document.body.append(over.host); over.root = createRoot(over.host)
+  }
+  over.root.render(<Over />)
+}
+/** A menu where the pointer is, or at x and y when a button asked for it. */
+function menu(x: number, y: number, label: string, items: Items) {
+  over.menu = { label, items }; flushSync(draw)
+  over.host!.querySelector("[data-over-menu]")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+}
+const search = {
+  /** Everything that can be found. Keep the arrays while nothing changed: they are read once. */
+  set: (find: Found) => { over.find = find; draw() },
+  show: (on = true) => { over.open = on; draw() },
+  get shown() { return over.open },
+}
+const tell = Object.assign((t: Parameters<typeof toast>[0]) => { if (!over.root) flushSync(draw); return toast(t) }, { at: (place: "bottom" | "top") => { if (over.place !== place) { over.place = place; if (over.root) draw() } } })
+
+Object.assign(window, { Bussin: { composer, split, menu, search, toast: tell } })

@@ -98,5 +98,22 @@ const nap = ms => new Promise(r => setTimeout(r, ms))
   const now = new Date(2026, 11, 22, 10).getTime()
   is('times are said as a person would', [30e3, 5 * 6e4, 3 * 36e5, 26 * 36e5, 20 * 864e5].map(d => Source.ago(now - d, now)), ['just now', '5 minutes ago', '3 hours ago', 'yesterday', '2 Dec'])
 
+  // ── a film copied, put aside and taken back ───────────────────────────────
+  const Store = require('../ui/film/store'), Doc = require('../ui/film/doc'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-films-'))
+  Store.setRoot(() => home)
+  const one = Store.create({ name: 'Tea: a film', kind: 'walk' }); Store.change(one.id, f => Doc.write(f, [{ title: 'A', say: 'First' }, { title: 'B', say: 'Second' }]).film)
+  const was = Store.dirOf(one.id), shot = path.join(was, 's1.mov'); fs.writeFileSync(shot, 'x'); Store.change(one.id, f => { f.scenes[0].take = { file: shot, at: 1 }; return f })
+  const two = Store.copy(one.id), dir = Store.dirOf(two)
+  is('a copy is its own film, with its own footage', [Store.get(two).name, dir !== was, Store.get(two).scenes[0].take.file === path.join(dir, 's1.mov'), fs.existsSync(path.join(dir, 's1.mov')), Store.get(one.id).scenes[0].take.file === shot], ['Tea: a film copy', true, true, true, true])
+  const t = Doc.twin(Store.get(two), 'S1'); is('a scene copied stands right after itself', [t.id, t.film.scenes.map(x => x.title)], ['S3', ['A', 'A', 'B']])
+  const x = Store.aside(two); is('put aside, it is in no list', [Store.list().length, fs.existsSync(dir), Store.waiting().length], [1, false, 1])
+  Store.putBack(x.at, x.from); is('and it comes back as it was', [Store.list().length, Store.get(two).name, fs.existsSync(path.join(dir, 's1.mov')), Store.waiting().length], [2, 'Tea: a film copy', true, 0])
+  fs.rmSync(home, { recursive: true })
+
+  // ── one search, and every key it names is a key Fetch has ─────────────────
+  const main = read('main.js'), find = read('ui/find.js'), named = [...find.matchAll(/keys: 'mod\+(.+?)'/g)].map(m => m[1].replace('\\\\', '\\')).filter(k => k !== 'K')
+  is('every key shown in the search is in the menu bar or its own page', named.filter(k => !main.includes(`'Command+${k}'`) && !(k === '\\' && read('ui/shell.js').includes("e.metaKey"))), [])
+  is('and the search has its own', main.includes("'Command+K', click: shortcut('find')"), true)
+
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0)
 })()
