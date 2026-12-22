@@ -81,10 +81,13 @@ for its license and model terms. The model is not redistributed in this reposito
 
 | Font | License |
 |---|---|
+| Anton | SIL Open Font License 1.1 |
 | Bricolage Grotesque | SIL Open Font License 1.1 |
+| Fraunces | SIL Open Font License 1.1 |
 | Geist, Geist Mono | SIL Open Font License 1.1 |
 | Hedvig Letters Serif | SIL Open Font License 1.1 |
 | Instrument Serif | SIL Open Font License 1.1 |
+| Inter Tight | SIL Open Font License 1.1 |
 
 ## Icons
 

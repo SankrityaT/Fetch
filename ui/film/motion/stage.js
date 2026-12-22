@@ -1,0 +1,455 @@
+// The motion stage. Renderer, in a page with no Node and no network.
+//
+// A film here is a list of shots on one clock, and every frame is worked out from the
+// time alone: seek(t) puts everything where it is at t, whatever came before. That is
+// what lets a busy Mac draw it slowly and still have it move perfectly, lets one shot be
+// drawn again without the rest, and lets a frame be drawn several times inside its own
+// sixtieth of a second, which is a real shutter and not a blur filter.
+//
+// A shot is a piece of page (html, css) and a few lines saying what moves (js), written
+// against the `s` below. Real parts of the product arrive as pieces: the elements
+// themselves, lifted off the page with their styles, so they stay sharp at any size and
+// each part of them can be moved.
+;(() => {
+  'use strict'
+  const $ = id => document.getElementById(id)
+  let W = 1920, H = 1080, FPS = 60, film = null, shots = [], cues = [], notes = [], fxs = []
+
+  // ── easing ───────────────────────────────────────────────────────────────
+  function bez(x1, y1, x2, y2) {
+    const f = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t
+    return x => { if (x <= 0) return 0; if (x >= 1) return 1
+      let lo = 0, hi = 1, t = x
+      for (let i = 0; i < 24; i++) { const v = f(x1, x2, t); if (Math.abs(v - x) < 1e-5) break; if (v < x) lo = t; else hi = t; t = (lo + hi) / 2 }
+      return f(y1, y2, t) }
+  }
+  // a spring said by its damping: 1 never passes its mark, .8 is a premium settle, .5 plays
+  function spring(z) { const w = 6.4 / z
+    if (z >= 1) return x => (x >= 1 ? 1 : 1 - Math.exp(-6.4 * x) * (1 + 6.4 * x) / 1)
+    const d = w * Math.sqrt(1 - z * z)
+    return x => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.exp(-z * w * x) * (Math.cos(d * x) + (z * w / d) * Math.sin(d * x))) }
+  const EASE = {
+    linear: x => x,
+    arrive: bez(0.16, 1, 0.3, 1),       // lands on a long tail
+    settle: bez(0.22, 0.8, 0.24, 1),
+    move: bez(0.7, 0, 0.2, 1),          // a camera, or a colour: eases both ways
+    glide: bez(0.45, 0, 0.15, 1),
+    leave: bez(0.6, 0, 0.9, 0.3),       // gone faster than it came
+    whip: bez(0.86, 0, 0.1, 1),
+    spring: spring(0.78), bounce: spring(0.52), snap: spring(0.92),
+  }
+  const ease = e => (typeof e === 'function' ? e : EASE[e] || (Array.isArray(e) ? bez(...e) : typeof e === 'number' ? spring(e) : EASE.arrive))
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v))
+  const mix = (a, b, p) => a + (b - a) * p
+
+  // ── values ───────────────────────────────────────────────────────────────
+  const MOVE = { x: 0, y: 0, z: 0, rotate: 0, rotateX: 0, rotateY: 0, scale: 1, scaleX: 1, scaleY: 1, skewX: 0, press: 0 }
+  const SOFT = { blur: 0, bright: 1, sat: 1 }
+  const isColour = v => typeof v === 'string' && /^(#|rgb|hsl|oklch|oklab|color|transparent$|[a-z]+$)/i.test(v.trim()) && CSS.supports('color', v.trim())
+  function between(a, b, p) {
+    if (typeof a === 'number' && typeof b === 'number') return mix(a, b, p)
+    if (p <= 0) return a; if (p >= 1) return b
+    if (isColour(a) && isColour(b)) return `color-mix(in oklab, ${b} ${(clamp(p) * 100).toFixed(2)}%, ${a})`
+    // two strings of one shape: their numbers move and the rest stays
+    const re = /-?\d*\.?\d+(?:e-?\d+)?/g, x = String(a).match(re), y = String(b).match(re)
+    if (!x || !y || x.length !== y.length) return p < 0.5 ? a : b
+    let i = 0
+    return String(b).replace(re, () => { const v = mix(+x[i], +y[i], p); i++; return String(Math.round(v * 1000) / 1000) })
+  }
+  const kebab = k => (k.startsWith('--') ? k : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()))
+  function rest(el, k) {
+    if (k in MOVE) return MOVE[k]; if (k in SOFT) return SOFT[k]
+    const v = getComputedStyle(el).getPropertyValue(kebab(k)).trim()
+    if (k === 'opacity') return +v
+    if (k === 'clipPath' && v === 'none') return 'inset(0% 0% 0% 0%)'
+    return v
+  }
+
+  // ── tracks: what moves, from what to what, and when ──────────────────────
+  function track(shot, el, k) {
+    let m = shot.tracks.get(el); if (!m) shot.tracks.set(el, m = new Map())
+    let l = m.get(k); if (!l) m.set(k, l = { base: undefined, segs: [] })
+    return l
+  }
+  function settle(shot) {
+    for (const [el, m] of shot.tracks) {
+      shot.own.set(el, el.style ? { transform: getComputedStyle(el).transform, filter: getComputedStyle(el).filter } : null)
+      for (const [k, l] of m) {
+        l.base = el === shot.cam ? shot.cam[k] : rest(el, k)
+        l.segs.sort((a, b) => a.t0 - b.t0)
+        l.segs.forEach((g, i) => {
+          if (g.from === undefined) g.from = i ? at(l, g.t0, i - 1) : l.base
+          if (g.to === undefined) g.to = l.base
+          // px said as a number for a property that has a unit
+          for (const w of ['from', 'to']) if (typeof g[w] === 'number' && typeof l.base === 'string' && /px$/.test(l.base)) g[w] += 'px'
+        })
+      }
+    }
+  }
+  function at(l, t, last = l.segs.length - 1) {
+    let g = null
+    for (let i = last; i >= 0; i--) if (l.segs[i].t0 <= t + 1e-9) { g = l.segs[i]; break }
+    if (!g) { const f = l.segs[0]; return f && f.hold ? f.from : l.base }
+    if (g.t1 <= g.t0 || t >= g.t1) return g.to
+    return between(g.from, g.to, g.ease((t - g.t0) / (g.t1 - g.t0)))
+  }
+  function pose(shot, t) {
+    for (const [el, m] of shot.tracks) {
+      const v = {}; for (const [k, l] of m) v[k] = at(l, t)
+      const own = shot.own.get(el), st = el.style
+      let moved = false, soft = false
+      for (const k in v) { if (k in MOVE) moved = true; else if (k in SOFT) soft = true; else st.setProperty(kebab(k), String(v[k])) }
+      if (moved) {
+        const g = (k, d) => (k in v ? (typeof v[k] === 'number' ? v[k] : v[k]) : d), len = q => (typeof q === 'number' ? q + 'px' : q), press = 1 - 0.055 * g('press', 0)
+        el.__move = `translate3d(${len(g('x', 0))},${len(g('y', 0))},${len(g('z', 0))}) rotateX(${g('rotateX', 0)}deg) rotateY(${g('rotateY', 0)}deg) rotate(${g('rotate', 0)}deg) scale(${g('scale', 1) * g('scaleX', 1) * press},${g('scale', 1) * g('scaleY', 1) * press}) skewX(${g('skewX', 0)}deg)${own && own.transform !== 'none' ? ' ' + own.transform : ''}`
+        st.transform = el.__move
+      }
+      if (soft) { const b = v.blur || 0; st.filter = `${own && own.filter !== 'none' ? own.filter + ' ' : ''}${b > 0.05 ? `blur(${b.toFixed(2)}px) ` : ''}${'bright' in v ? `brightness(${v.bright}) ` : ''}${'sat' in v ? `saturate(${v.sat})` : ''}`.trim() || 'none' }
+    }
+  }
+
+  // ── the camera ───────────────────────────────────────────────────────────
+  // Where it looks and how close. Closeness runs on a log scale and the pan follows it, so
+  // a move that does both goes to its subject in a straight line, as a lens would.
+  function lens(shot, t) {
+    const l = shot.lens
+    let c = l.length && l[0].t0 > t ? l[0].from : { x: W / 2, y: H / 2, s: 1, r: 0, rx: 0, ry: 0 }
+    for (const g of l) { if (g.t0 > t) break
+      const p = g.t1 > g.t0 ? g.ease(clamp((t - g.t0) / (g.t1 - g.t0))) : 1
+      const a = g.from, b = g.to, s = Math.exp(mix(Math.log(a.s), Math.log(b.s), p))
+      const q = Math.abs(a.s - b.s) < 1e-3 ? p : (1 / a.s - 1 / s) / (1 / a.s - 1 / b.s)
+      c = { x: mix(a.x, b.x, q), y: mix(a.y, b.y, q), s, r: mix(a.r, b.r, p), rx: mix(a.rx, b.rx, p), ry: mix(a.ry, b.ry, p) } }
+    return c
+  }
+  // an element's place in its shot's own space, before anything has moved it
+  function place(shot, el) {
+    let r = el.getBoundingClientRect(); const o = shot.world.getBoundingClientRect(), k = o.width / W || 1
+    return { x: (r.x - o.x) / k, y: (r.y - o.y) / k, w: r.width / k, h: r.height / k }
+  }
+
+  // ── words ────────────────────────────────────────────────────────────────
+  function split(el, by) {
+    if (el.__split === by) return [...el.querySelectorAll('.fx-w')]
+    el.__split = by
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts = []
+    while (walk.nextNode()) texts.push(walk.currentNode)
+    const seg = by === 'letters' && window.Intl && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+    for (const n of texts) {
+      if (!n.data.trim()) continue
+      const f = document.createDocumentFragment()
+      for (const w of n.data.split(/(\s+)/)) {
+        if (!w) continue
+        if (/^\s+$/.test(w)) { f.append(document.createTextNode(' ')); continue }
+        if (by !== 'letters') { const e = document.createElement('span'); e.className = 'fx-w'; e.textContent = w; f.append(e); continue }
+        // letters stay inside their word, so a line never breaks through one
+        const word = document.createElement('span'); word.style.cssText = 'display:inline-block;white-space:pre'
+        for (const c of seg ? [...seg.segment(w)].map(x => x.segment) : [...w]) { const e = document.createElement('span'); e.className = 'fx-w'; e.textContent = c; word.append(e) }
+        f.append(word)
+      }
+      n.replaceWith(f)
+    }
+    return [...el.querySelectorAll('.fx-w')]
+  }
+  const WORDS = {
+    blur: { gap: 0.055, dur: 0.5, from: { opacity: 0, blur: 14 } },
+    rise: { gap: 0.05, dur: 0.75, mask: true, from: { y: '115%' } },
+    lift: { gap: 0.05, dur: 0.7, from: { opacity: 0, y: 46, blur: 8 } },
+    ink: { gap: 0.075, dur: 0.35, ease: 'linear', from: { opacity: 0.16 } },
+    slam: { gap: 0.09, dur: 0.42, from: { opacity: 0, scale: 1.7, blur: 18 } },
+    pop: { gap: 0.045, dur: 0.6, ease: 'spring', from: { opacity: 0, scale: 0.6, y: 18 } },
+    swing: { gap: 0.05, dur: 0.8, mask: true, from: { y: '110%', rotate: 7 } },
+  }
+  const AWAY = {
+    blur: { gap: 0.02, dur: 0.24, to: { opacity: 0, blur: 12 } },
+    rise: { gap: 0.02, dur: 0.34, mask: true, to: { y: '-115%' } },
+    lift: { gap: 0.02, dur: 0.3, to: { opacity: 0, y: -34, blur: 6 } },
+    fade: { gap: 0, dur: 0.2, to: { opacity: 0 } },
+  }
+
+  // ── what a shot is written against ───────────────────────────────────────
+  function kit(shot) {
+    const T = shot.start
+    const all = q => { const l = typeof q === 'string' ? [...shot.el.querySelectorAll(q)] : q instanceof Element ? [q] : q ? [...q] : []
+      if (!l.length) notes.push({ shot: shot.id, say: `Nothing in this shot matches ${JSON.stringify(q)}, so what was asked of it does nothing.` })
+      return l }
+    const one = q => all(q)[0]
+    const lay = (el, k, t0, dur, from, to, e, hold) => track(shot, el, k).segs.push({ t0, t1: t0 + dur, from, to, ease: ease(e), hold })
+    const each = (q, o, fn) => { const l = all(q); l.forEach((el, i) => fn(el, (o.at || 0) + (o.order === 'last' ? l.length - 1 - i : o.order === 'middle' ? Math.abs(i - (l.length - 1) / 2) : i) * (o.each || 0), i)); return s }
+    const s = {
+      W, H, dur: shot.dur, beat: film.beat, brand: film.brand, all, one,
+      /** Move to these values. at, dur, ease, each (gap between one and the next). */
+      to: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.6, undefined, p[k], o.ease || 'arrive') }),
+      /** Arrive from these values to how it is laid out. */
+      from: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.7, p[k], undefined, k === 'opacity' && !o.ease ? 'settle' : o.ease || 'arrive', true) }),
+      set: (q, p, t = 0) => each(q, { at: t }, (el, a) => { for (const k in p) lay(el, k, a, 0, p[k], p[k], 'linear', t <= 0) }),
+      /** A line arriving word by word: blur, rise, lift, ink, slam, pop, swing. */
+      words: (q, o = {}) => { const w = WORDS[o.style] || WORDS.blur
+        for (const el of all(q)) { const l = split(el, o.by || 'words'); if (w.mask) for (const x of l) if (!x.parentNode.classList.contains('fx-mask')) { const m = document.createElement('span'); m.className = 'fx-mask'; x.replaceWith(m); m.append(x) }
+          l.forEach((x, i) => { for (const k in w.from) lay(x, k, (o.at || 0) + i * (o.gap ?? (o.by === 'letters' ? w.gap * 0.45 : w.gap)), o.dur ?? w.dur, w.from[k], undefined, o.ease || w.ease || 'arrive', true) })
+          shot.lines.push({ el, at: (o.at || 0) + l.length * (o.gap ?? w.gap) + 0.1 }) }
+        return s },
+      wordsOut: (q, o = {}) => { const w = AWAY[o.style] || AWAY.blur
+        for (const el of all(q)) { split(el, el.__split || 'words').forEach((x, i) => { for (const k in w.to) lay(x, k, (o.at || 0) + i * (o.gap ?? w.gap), o.dur ?? w.dur, undefined, w.to[k], o.ease || 'leave') }); const L = shot.lines.find(n => n.el === el); if (L) L.out = o.at || 0 }
+        return s },
+      /** Words typed into an element, or into a lifted field. */
+      type: (q, text, o = {}) => { const el = one(q); if (!el) return s
+        const box = el.matches('[data-field]') ? el : el.querySelector('[data-field]') || el, hint = box.querySelector('[data-hint]'), chars = [...text], cps = o.cps || 20, t0 = o.at || 0
+        const out = document.createElement('span'), caret = document.createElement('i'); caret.className = 'fx-caret'; if (!hint && box.dataset.field == null) box.textContent = ''; const was = box.querySelector('[data-typed]'); if (was) was.remove(); box.append(out, caret)
+        // a hand's cadence: a little uneven, longer after a space
+        let c = 0; const when = chars.map((ch, i) => { const a = c; c += (0.72 + ((i * 7919) % 11) / 18) / cps * (ch === ' ' ? 1.5 : 1); return a })
+        shot.fx.push(t => { const n = when.filter(a => a <= t - t0).length; out.textContent = chars.slice(0, n).join(''); if (hint) hint.style.display = n ? 'none' : ''; const on = t >= t0 - 0.35 && t < t0 + c + (o.stay ?? 1.1); caret.style.display = on && (n < chars.length || Math.floor((t - t0 - c) / 0.5) % 2 === 0) ? '' : 'none' })
+        if (o.sound !== false) when.forEach((a, i) => { if (chars[i] !== ' ') cues.push({ t: T + t0 + a, name: 'key', gain: 0.5, n: i }) })
+        shot.typed = t0 + c; return s },
+      count: (q, o) => { for (const el of all(q)) { const e = ease(o.ease || 'settle'), t0 = o.at || 0, d = o.dur ?? 1.3, f = o.format || (v => Math.round(v).toLocaleString('en-GB')); shot.fx.push(t => { el.textContent = f(mix(o.from || 0, o.to, e(clamp((t - t0) / d)))) }) } return s },
+      /** Lines drawn on, for svg paths. */
+      draw: (q, o = {}) => each(q, o, (el, t) => { const n = el.getTotalLength ? el.getTotalLength() || 1000 : 1000; el.style.strokeDasharray = `${n} ${n + 20}`; lay(el, 'strokeDashoffset', t, o.dur ?? 0.9, `${n + 10}px`, '0px', o.ease || 'move', true) }),
+      /** Anything else, as a function of this shot's own time. */
+      each: fn => { shot.fx.push(fn); return s },
+      /** The camera: look at something ({to:'#x', fill:.6}) or somewhere ({x,y,scale}). */
+      camera: (p, o = {}) => { const t0 = o.at || 0, prev = shot.lens.length ? shot.lens[shot.lens.length - 1].to : { x: W / 2, y: H / 2, s: 1, r: 0, rx: 0, ry: 0 }
+        const aim = q => { const c = { ...prev }
+          if (q.to) { const el = one(q.to); if (el) { const b = place(shot, el), f = q.fill || 0.62; c.s = q.scale || Math.min(f * W / b.w, f * H / b.h); c.x = b.x + b.w / 2 + (q.dx || 0) / c.s; c.y = b.y + b.h / 2 + (q.dy || 0) / c.s } } else { if (q.scale) c.s = q.scale; if (q.x != null) c.x = q.x; if (q.y != null) c.y = q.y }
+          if (q.rotate != null) c.r = q.rotate; if (q.tiltX != null) c.rx = q.tiltX; if (q.tiltY != null) c.ry = q.tiltY; return c }
+        const to = aim(p), from = p.from ? aim(p.from) : prev
+        shot.lens.push({ t0, t1: t0 + (o.dur ?? 0.8), from, to, ease: ease(o.ease || 'move') }); return s },
+      /** A hand: s.cursor('#button', {at, dur}), then s.click('#button', at). */
+      cursor: (q, o = {}) => { shot.hand.push({ t0: o.at || 0, t1: (o.at || 0) + (o.dur ?? 0.7), el: typeof q === 'string' ? one(q) : null, pt: Array.isArray(q) ? q : null, ease: ease(o.ease || 'glide'), dx: o.dx || 0, dy: o.dy || 0 }); return s },
+      cursorOut: (t = 0, dur = 0.2) => { shot.handOut = [t, dur]; return s },
+      click: (q, t = 0, o = {}) => { const el = q ? one(q) : null; if (el) { lay(el, 'press', t - 0.07, 0.09, undefined, 1, 'settle'); lay(el, 'press', t + 0.05, 0.45, undefined, 0, 'spring') } shot.clicks.push(t); if (o.sound !== false) cues.push({ t: T + t, name: 'click', gain: o.gain ?? 1 }); return s },
+      /** A light passing over something's surface. */
+      shine: (q, o = {}) => { for (const el of all(q)) { if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; const h = document.createElement('div'), i = document.createElement('i'); h.className = 'fx-shine'; h.append(i); el.append(h); lay(i, 'left', o.at || 0, o.dur ?? 1.1, '-60%', '130%', o.ease || 'glide', true) } return s },
+      /** The lens finds one thing and lets go of the rest of what is around it. */
+      focus: (q, o = {}) => { const keep = all(q), t = o.at || 0, d = o.dur ?? 0.5, v = o.blur ?? 9
+        const others = new Set(); for (const k of keep) for (let n = k; n && n !== shot.world && n !== shot.over; n = n.parentElement) for (const m of n.parentElement ? n.parentElement.children : []) if (m !== n && !keep.some(x => m.contains(x)) && !(m.className + '').startsWith('fx-')) others.add(m)
+        for (const m of others) { lay(m, 'blur', t, d, undefined, v, 'move'); if (o.dim !== 1) lay(m, 'opacity', t, d, undefined, o.dim ?? 0.55, 'move'); if (o.until != null) { lay(m, 'blur', o.until, d, undefined, 0, 'move'); if (o.dim !== 1) lay(m, 'opacity', o.until, d, undefined, undefined, 'move') } }
+        return s },
+      /** Things in the air: a slow drift that never quite repeats. */
+      float: (q, o = {}) => { all(q).forEach((el, i) => { const a = o.by ?? 12, k = 0.55 + (i % 3) * 0.13, ph = i * 1.9; el.__drift = 1; shot.fx.push(t => { el.style.translate = `${Math.sin(t * k + ph) * a * 0.6}px ${Math.cos(t * k * 1.2 + ph) * a}px` }) }); return s },
+      /** The shock of a press, spreading from it in the colour given. */
+      ring: (q, o = {}) => { const el = one(q); if (!el) return s; const b = place(shot, el), r = document.createElement('div'), z = o.size || 900; r.className = 'fx-ring'; r.style.cssText = `width:${z}px;height:${z}px;left:${b.x + b.w / 2 - z / 2}px;top:${b.y + b.h / 2 - z / 2}px;border-radius:50%;background:radial-gradient(closest-side,transparent 62%,${o.colour || 'rgba(255,255,255,.8)'} 88%,transparent)`; shot.world.append(r)
+        lay(r, 'scale', o.at || 0, o.dur ?? 0.9, 0.05, 1, 'arrive', true); lay(r, 'opacity', o.at || 0, o.dur ?? 0.9, 0, 0, 'linear', true); lay(r, 'opacity', (o.at || 0) + 0.001, o.dur ?? 0.9, 0.9, 0, 'settle'); return s },
+      sound: (name, t = 0, o = {}) => { cues.push({ t: T + t, name, gain: o.gain ?? 1, pitch: o.pitch || 0 }); return s },
+      /** Say a still stretch is meant. */
+      hold: () => { shot.held = true; return s },
+    }
+    return s
+  }
+
+  // ── from one shot into the next ──────────────────────────────────────────
+  // Each has a cause on screen where it can: the thing pressed becomes the next world.
+  const TURN = { cut: 0, blur: 0.45, carry: 0.75, push: 0.6, wipe: 0.7, iris: 0.65, become: 0.75, dive: 0.7, pull: 0.7, flare: 0.7 }
+  const rectOf = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }
+  const radius = el => { const v = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, k = el.getBoundingClientRect().width / (el.offsetWidth || 1); return v * k }
+  const fillOf = el => { for (let n = el; n && n !== document.body; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/, 0\)$|transparent/.test(c)) return c } return '#000' }
+
+  function turn(a, b, t) {
+    const e = b.enter, d = e.dur, p = clamp((t - b.start) / d), cover = $('cover')
+    const A = a.el.style, B = b.el.style, src = e.from ? a.el.querySelector(e.from) : null
+    const box = src ? rectOf(src) : { x: W / 2 - 10, y: H / 2 - 10, w: 20, h: 20 }, cx = box.x + box.w / 2, cy = box.y + box.h / 2
+    const both = (s, o) => { Object.assign(s.worldWrap.style, o); Object.assign(s.over.style, o) }, away = (q, blur = 16) => both(a, { opacity: String(1 - q), filter: q > 0.01 && q < 1 ? `blur(${q * blur}px)` : 'none' })
+    if (e.kind === 'push') {
+      const q = ease(e.ease || 'whip')(p), v = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[e.dir || 'left']
+      A.transform = `translate(${v[0] * W * q}px,${v[1] * H * q}px)`; B.transform = `translate(${-v[0] * W * (1 - q)}px,${-v[1] * H * (1 - q)}px)`
+    } else if (e.kind === 'wipe') {
+      const q = ease(e.ease || 'move')(p), r = (1 - q) * 100, k = e.dir || 'up'
+      B.clipPath = { up: `inset(${r}% 0 0 0)`, down: `inset(0 0 ${r}% 0)`, left: `inset(0 0 0 ${r}%)`, right: `inset(0 ${r}% 0 0)` }[k]
+      const v = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[k]
+      A.transform = `translate(${v[0] * W * 0.18 * q}px,${v[1] * H * 0.18 * q}px)`; b.worldWrap.style.transform = `translate(${-v[0] * W * 0.14 * (1 - q)}px,${-v[1] * H * 0.14 * (1 - q)}px)`
+    } else if (e.kind === 'iris') {
+      const q = ease(e.ease || 'move')(p), far = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy))
+      B.clipPath = `circle(${mix(Math.min(box.w, box.h) / 2, far + 4, q)}px at ${cx}px ${cy}px)`; b.worldWrap.style.transform = `scale(${mix(0.9, 1, ease('arrive')(p))})`; b.worldWrap.style.transformOrigin = '50% 50%'
+    } else if (e.kind === 'become') {
+      // the pressed thing grows until it is the ground of the next shot
+      const q = ease(e.ease || 'move')(clamp(p / 0.8)), k = Math.exp(Math.log(1.22) * q)
+      A.transformOrigin = `${cx}px ${cy}px`; A.transform = `scale(${k})`
+      { A.filter = q > 0.01 ? `blur(${q * 14}px)` : 'none' }
+      const g = { x: mix(box.x, -4, q), y: mix(box.y, -4, q), w: mix(box.w, W + 8, q), h: mix(box.h, H + 8, q) }
+      Object.assign(cover.style, { display: 'block', left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px', borderRadius: mix(src ? radius(src) : 10, 0, q) + 'px', background: `color-mix(in oklab, ${b.groundColour} ${(clamp((p - 0.1) / 0.6) * 100).toFixed(1)}%, ${src ? fillOf(src) : b.groundColour})`, opacity: String(clamp(p / 0.05)) })
+      const n = clamp((p - 0.62) / 0.38); B.opacity = String(clamp(n / 0.25)); b.worldWrap.style.transform = `scale(${mix(0.94, 1, ease('arrive')(n))})`; b.worldWrap.style.transformOrigin = '50% 50%'
+      if (p >= 0.98) cover.style.display = 'none'
+    } else if (e.kind === 'dive' || e.kind === 'pull') {
+      // one long zoom shared by both: in through a thing on the first, and on into the second
+      const q = ease(e.ease || [0.72, 0, 0.18, 1])(p), into = e.kind === 'dive', far = Math.log(into ? 9 : 5)
+      const ka = Math.exp((into ? 1 : -1) * far * q), kb = Math.exp((into ? -1 : 1) * far * (1 - q) * 0.62), v = clamp((q - (into ? 0.28 : 0.06)) / 0.3)
+      A.transformOrigin = `${mix(cx, W / 2, 0)}px ${cy}px`; A.transform = `translate(${(W / 2 - cx) * clamp(q * 1.6)}px,${(H / 2 - cy) * clamp(q * 1.6)}px) scale(${ka})`; A.opacity = String(into ? 1 : 1 - clamp((q - 0.1) / 0.3)); A.filter = `blur(${(clamp(q * 1.8) * 9 / (into ? ka : 1)).toFixed(2)}px)`
+      B.opacity = String(v); b.worldWrap.style.transform = b.over.style.transform = `scale(${kb})`; b.worldWrap.style.transformOrigin = b.over.style.transformOrigin = '50% 50%'; b.worldWrap.style.filter = q < 0.98 ? `blur(${((1 - q) * 14).toFixed(2)}px)` : 'none'
+    } else if (e.kind === 'flare') {
+      // the lens catches the light, and it is somewhere else when it lets go
+      const f = Math.sin(Math.PI * clamp(p)), x = mix(-20, 120, ease('move')(p)), c = e.colour || '#ffe9c4'
+      B.opacity = String(ease('move')(clamp((p - 0.3) / 0.4))); A.filter = `blur(${clamp(p * 2) * 16}px) brightness(${1 + p * 0.6})`; b.worldWrap.style.filter = p < 0.98 ? `blur(${(1 - p) * 14}px)` : 'none'
+      Object.assign($('flare').style, { display: 'block', opacity: String(Math.pow(f, 0.8)), background: `radial-gradient(60% 130% at ${x}% 40%, #fff 0%, ${c} 22%, color-mix(in srgb, ${c} 45%, transparent) 46%, transparent 74%)` })
+    } else if (e.kind === 'blur' || e.kind === 'carry') {
+      away(ease('settle')(clamp(p / 0.5)), e.kind === 'carry' ? 10 : 18)
+      b.groundWrap.style.opacity = String(ease('move')(p))
+      if (e.kind === 'blur') { const n = ease('settle')(clamp((p - 0.25) / 0.75)); both(b, { opacity: String(n), filter: n < 0.99 ? `blur(${(1 - n) * 16}px)` : 'none' }) }
+      if (e.kind === 'carry') carry(a, b, p, ease(e.ease || 'glide')(p))
+    }
+  }
+  // One thing in both shots goes from where it was to where it is now, as one object. Both
+  // of it travel together while one hands over to the other.
+  function carry(a, b, p, q) {
+    for (const n of b.el.querySelectorAll('[data-carry]')) {
+      const o = a.el.querySelector(`[data-carry="${CSS.escape(n.dataset.carry)}"]`)
+      if (!o) continue
+      const mine = o.__ghost || (o.__ghost = ghost(o)), r0 = rectOf(o), r1 = rectOf(n)
+      if (r0.w < 1 || r1.w < 1) continue
+      const c = { x: mix(r0.x + r0.w / 2, r1.x + r1.w / 2, q), y: mix(r0.y + r0.h / 2, r1.y + r1.h / 2, q), w: Math.exp(mix(Math.log(r0.w), Math.log(r1.w), q)), h: Math.exp(mix(Math.log(r0.h), Math.log(r1.h), q)) }
+      const near = Math.abs(Math.log((r0.w / r0.h) / (r1.w / r1.h))) < 0.12
+      const kb = b.scaleNow, sx = c.w / r1.w, sy = near ? sx : c.h / r1.h
+      n.style.transform = `translate(${(c.x - r1.x - r1.w / 2) / kb}px,${(c.y - r1.y - r1.h / 2) / kb}px) scale(${sx},${sy}) ${n.__move || ''}`
+      const over = clamp((p - 0.12) / 0.3); n.style.opacity = String((n.__rest ?? 1) * over)
+      Object.assign(mine.style, { display: 'block', transform: `translate(${c.x - r0.w / 2}px,${c.y - r0.h / 2}px) scale(${c.w / r0.w},${near ? c.w / r0.w : c.h / r0.h})`, opacity: String(1 - clamp((p - 0.3) / 0.3)) })
+      o.style.visibility = 'hidden'
+    }
+  }
+  function ghost(o) {
+    const r = rectOf(o), k = r.w / (o.offsetWidth || r.w), g = document.createElement('div'), c = o.cloneNode(true)
+    c.removeAttribute('data-carry'); c.style.visibility = 'visible'; c.style.transform = `scale(${k})`; c.style.transformOrigin = '0 0'; c.style.margin = '0'; c.style.position = 'absolute'; c.style.left = c.style.top = '0'; c.style.width = o.offsetWidth + 'px'; c.style.height = o.offsetHeight + 'px'
+    g.className = 'ghost'; g.style.cssText = `position:absolute;left:0;top:0;width:${r.w}px;height:${r.h}px;display:none;transform-origin:50% 50%`
+    // its own styles were written for its shot, so the copy lives there, above everything
+    g.append(c); const host = o.closest('.shot'); (host.__ghosts || (host.__ghosts = (() => { const d = document.createElement('div'); d.className = 'over'; host.append(d); return d })())).append(g)
+    return g
+  }
+
+  // ── putting it up ────────────────────────────────────────────────────────
+  async function load(f) {
+    film = f; W = f.w; H = f.h; FPS = f.fps || 60; notes = []; cues = []; shots = []
+    const root = $('film'), host = $('shots'); root.style.width = W + 'px'; root.style.height = H + 'px'; $('tick').style.top = H + 'px'
+    host.textContent = ''
+    let css = f.fontCss || ''
+    let t = 0
+    for (const d of f.shots) {
+      const el = document.createElement('section'); el.className = 'shot'; el.id = 'shot-' + d.id
+      el.style.color = d.ink || f.brand.ink; el.style.fontFamily = f.brand.face
+      const groundWrap = document.createElement('div'); groundWrap.className = 'ground'; const lit = d.ground && typeof d.ground === 'object' ? d.ground : null
+      groundWrap.style.background = lit ? Grounds.hex(Grounds.four(lit.colours)[1]) : d.ground || f.brand.ground
+      const worldWrap = document.createElement('div'); worldWrap.className = 'world'; worldWrap.style.transformOrigin = '50% 50%'
+      const world = document.createElement('div'); world.className = 'world'; world.innerHTML = d.html || ''
+      worldWrap.append(world); const over = document.createElement('div'); over.className = 'over'
+      el.append(groundWrap, worldWrap, over); host.append(el)
+      // what the camera does not move: a line that stays while the product goes by
+      for (const n of [...world.querySelectorAll('[data-fixed]')]) over.append(n)
+      for (const p of el.querySelectorAll('piece,[data-piece]')) dress(p, f.pieces || {}, d.id)
+      for (const x of el.querySelectorAll('script,iframe,link,meta')) x.remove()
+      css += `\n@scope (#shot-${d.id}) { ${(d.css || '').replace(/@import[^;]+;/g, '')} }`
+      const kind = d.enter && TURN[d.enter.kind] != null ? d.enter.kind : 'cut'
+      shots.push({ id: d.id, el, world, worldWrap, groundWrap, start: t, dur: Math.round(d.seconds * FPS) / FPS, js: d.js || '', enter: { ...(d.enter || {}), kind, dur: kind === 'cut' ? 0 : Math.min(d.enter.dur || TURN[kind], d.seconds * 0.8) },
+        tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over })
+      if (lit) shots[shots.length - 1].paint = Grounds.make(groundWrap, lit, W, H)
+      t = Math.round((t + d.seconds) * FPS) / FPS
+    }
+    const st = $('css') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'css' })); st.textContent = css
+    film.seconds = t
+    // laid out once, all of it, so every measurement is of the real thing
+    for (const s of shots) { s.el.style.display = 'block'; s.el.style.visibility = 'hidden' }
+    await document.fonts.ready
+    await Promise.all([...document.fonts].map(x => x.load().catch(() => {})))
+    await Promise.all([...document.images].map(i => (i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r }))))
+    for (const s of shots) {
+      s.groundColour = d2(s)
+      try { new Function('s', s.js)(kit(s)) } catch (e) { notes.push({ shot: s.id, level: 'error', say: `Its js stopped: ${e.message}` }) }
+    }
+    for (const s of shots) { settle(s); s.lens.sort((a, b) => a.t0 - b.t0); for (const l of s.lines) l.words = (l.el.innerText || '').trim().split(/\s+/).length }
+    for (const s of shots) if (s.enter.kind !== 'cut' && s !== shots[0]) cues.push({ t: s.start, name: 'turn', kind: s.enter.kind, dur: s.enter.dur, gain: 1, auto: true })
+    for (const s of shots) { s.el.style.display = 'none'; s.el.style.visibility = '' }
+    seek(0)
+    return { seconds: t, shots: shots.map(s => ({ id: s.id, start: s.start, dur: s.dur, enter: s.enter.kind, turn: s.enter.dur })), cues: cues.sort((a, b) => a.t - b.t), notes }
+  }
+  const d2 = s => { const c = getComputedStyle(s.groundWrap); return /, 0\)$|transparent/.test(c.backgroundColor) ? ((c.backgroundImage.match(/(#[0-9a-f]{3,8}|rgba?\([^)]+\)|okl[a-z]+\([^)]+\))/gi) || []).pop() || '#000') : c.backgroundColor }
+  function dress(p, pieces, id) {
+    const name = p.dataset.piece || p.getAttribute('name'), it = pieces[name]
+    if (!it) { notes.push({ shot: id, level: 'error', say: `There is no piece called "${name}". There are: ${Object.keys(pieces).join(', ') || 'none yet'}.` }); return }
+    const box = document.createElement('div'); for (const a of p.attributes) if (a.name !== 'name') box.setAttribute(a.name, a.value)
+    box.classList.add('piece'); box.dataset.piece = name
+    // zoom, not a transform: the piece takes the room it is seen to take
+    const k = +(p.getAttribute('scale') || 1) * (p.getAttribute('width') ? parseFloat(p.getAttribute('width')) / it.w : 1)
+    const inner = document.createElement('div'); inner.className = 'piece-in'; inner.style.cssText = `width:${it.w}px;height:${it.h}px;zoom:${k};position:relative`
+    inner.innerHTML = it.html
+    box.append(inner); p.replaceWith(box)
+  }
+
+  function seek(t) {
+    t = Math.max(0, Math.min(film.seconds - 1e-4, t))
+    let i = shots.length - 1; while (i > 0 && shots[i].start > t + 1e-9) i--
+    const b = shots[i], a = i && t < b.start + b.enter.dur ? shots[i - 1] : null
+    $('cover').style.display = 'none'; $('flare').style.display = 'none'
+    for (const s of shots) {
+      const on = s === b || s === a
+      s.el.style.display = on ? 'block' : 'none'
+      if (!on) continue
+      Object.assign(s.el.style, { transform: 'none', clipPath: 'none', opacity: '1', filter: 'none', zIndex: s === b ? 2 : 1 })
+      Object.assign(s.worldWrap.style, { transform: 'none', opacity: '1', filter: 'none' }); Object.assign(s.over.style, { transform: 'none', opacity: '1', filter: 'none' }); s.groundWrap.style.opacity = '1'
+      for (const n of s.el.querySelectorAll('[data-carry]')) { n.style.visibility = ''; if (n.__touched) { n.style.transform = n.__css || ''; n.style.opacity = n.__op || '' } if (n.__ghost) n.__ghost.style.display = 'none' }
+      const l = t - s.start
+      if (s.paint) s.paint(l)
+      pose(s, l)
+      for (const f of s.fx) { try { f(l) } catch (e) { if (!s.broke) { s.broke = true; notes.push({ shot: s.id, level: 'error', say: `A function in its js stopped: ${e.message}` }) } } }
+      const c = lens(s, l); s.scaleNow = c.s
+      s.world.style.transform = `translate(${W / 2}px,${H / 2}px) ${s.deep ? `perspective(${s.deep}px) ` : ''}scale(${c.s}) rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotate(${c.r}deg) translate(${-c.x}px,${-c.y}px)`
+    }
+    if (a) { for (const n of b.el.querySelectorAll('[data-carry]')) if (!n.__touched) { n.__touched = true; n.__css = n.__move ? '' : n.style.transform; n.__op = n.style.opacity } turn(a, b, t) }
+    hand(a && t < b.start + b.enter.dur * 0.35 && !b.hand.length ? a : b, t)
+    return true
+  }
+  function hand(s, t) {
+    const c = $('cursor'), l = t - s.start, h = s.hand
+    if (!h.length || l < h[0].t0 - 0.001 || (s.handOut && l > s.handOut[0] + s.handOut[1])) { c.style.display = 'none'; return }
+    const where = g => { if (g.pt) return { x: g.pt[0] * W, y: g.pt[1] * H }; if (!g.el) return { x: W / 2, y: H }; const r = g.el.getBoundingClientRect(); return { x: r.x + r.width / 2 + g.dx, y: r.y + r.height / 2 + g.dy } }
+    let i = h.length - 1; while (i > 0 && h[i].t0 > l) i--
+    const to = where(h[i]), from = i ? where(h[i - 1]) : { x: W * 0.86, y: H + 60 }, p = h[i].ease(clamp((l - h[i].t0) / Math.max(0.01, h[i].t1 - h[i].t0)))
+    // a wrist, so the way there bows a little
+    const bow = Math.sin(Math.PI * p) * Math.hypot(to.x - from.x, to.y - from.y) * 0.07, n = Math.atan2(to.y - from.y, to.x - from.x) + Math.PI / 2
+    let k = 1; for (const q of s.clicks) { const d = l - q; if (d > -0.09 && d < 0.3) k = d < 0 ? mix(1, 0.8, (d + 0.09) / 0.09) : mix(0.8, 1, EASE.spring(d / 0.3)) }
+    const size = Math.min(W, H) / 1080
+    Object.assign(c.style, { display: 'block', opacity: String(s.handOut ? 1 - clamp((l - s.handOut[0]) / s.handOut[1]) : 1), transform: `translate(${mix(from.x, to.x, p) + Math.cos(n) * bow - 11 * size}px,${mix(from.y, to.y, p) + Math.sin(n) * bow - 8 * size}px) scale(${k * size})` })
+  }
+
+  // ── the shutter ──────────────────────────────────────────────────────────
+  // How far anything on screen goes while the shutter is open, so a still frame is drawn
+  // once and a fast one as many times as it takes to be smooth.
+  function travel(t, open) {
+    const live = () => { const out = []; for (const s of shots) { if (s.el.style.display === 'none') continue; out.push(s.el, s.worldWrap, s.world); for (const el of s.tracks.keys()) if (el.getBoundingClientRect) out.push(el); for (const c of s.el.querySelectorAll('[data-carry]')) out.push(c) } if ($('cover').style.display !== 'none') out.push($('cover')); if ($('cursor').style.display !== 'none') out.push($('cursor')); return out }
+    seek(t); const l = live(), a = l.map(e => e.getBoundingClientRect())
+    seek(t + open); let d = 0
+    l.forEach((e, i) => { const p = a[i], q = e.getBoundingClientRect(); if (!p.width || !q.width) return
+      const seen = r => r.right > 0 && r.bottom > 0 && r.left < W && r.top < H; if (!seen(p) && !seen(q)) return
+      if (+getComputedStyle(e).opacity < 0.03) return
+      const o = v => clamp(v, -W * 0.5, W * 1.5)
+      d = Math.max(d, Math.abs(o(q.left) - o(p.left)), Math.abs(o(q.right) - o(p.right)), Math.abs(o(q.top) - o(p.top)), Math.abs(o(q.bottom) - o(p.bottom))) })
+    return d
+  }
+  // Every picture carries its number in a strip under the film, so the one taken is known to
+  // be the one asked for and nothing has to wait and hope.
+  const mark = n => { $('tick').style.background = `rgb(${n & 255},${(n >> 8) & 255},${(n * 7) & 255})` }
+
+  // ── what can be measured about it ────────────────────────────────────────
+  // Whether a line can be read at this moment: whole, in frame, in focus and still enough
+  function legible(l, scale) {
+    const el = l.el, r = el.getBoundingClientRect(); if (!r.width || r.left < -W * 0.005 || r.right > W * 1.005 || r.top < -H * 0.005 || r.bottom > H * 1.005) return 0
+    let dim = 1, blur = 0
+    for (let n = el; n && n.id !== 'film'; n = n.parentElement) { const c = getComputedStyle(n); dim *= +c.opacity; const m = /blur\(([\d.]+)/.exec(c.filter); if (m) blur += +m[1] }
+    return dim > 0.6 && blur < 4 ? r.height : 0
+  }
+  function check() {
+    const said = new Map(notes.map(n => [n.say, n]))
+    // the product is shown by its own parts and never by a drawing of them
+    for (const s of shots) { const fake = [...s.el.querySelectorAll('button,input,textarea,select,table,form,nav,[class*=btn],[class*=button],[class*=card],[class*=window],[class*=browser]')].filter(n => !n.closest('.piece') && !n.querySelector('.piece')); if (fake.length) said.set('fake' + s.id, { shot: s.id, level: 'error', say: `This draws interface that is not the product's (${[...new Set(fake.map(n => n.className || n.tagName.toLowerCase()))].slice(0, 3).join(', ')}). Lift the real part and use it as a piece.` }) }
+    for (const s of shots) {
+      const next = shots[shots.indexOf(s) + 1], end = s.dur + (next ? next.enter.dur * 0.3 : 0)
+      const up = s.lines.map(() => 0)
+      for (let t = 0; t < end; t += 0.1) { seek(s.start + t); s.lines.forEach((l, i) => { if (t >= l.at - 0.1 && (l.out == null || t < l.out) && legible(l)) up[i] += 0.1 }) }
+      s.lines.forEach((l, i) => { const words = l.el.innerText.trim(), need = 0.35 + 0.22 * l.words, z = parseFloat(getComputedStyle(l.el).fontSize) * (l.el.getBoundingClientRect().height / (l.el.offsetHeight || 1) || 1)
+        if (!l.words) return
+        if (up[i] < 0.15) said.set(l, { shot: s.id, level: 'error', say: `"${words.slice(0, 48)}" can never be read whole: it is out of frame, out of focus or under something the whole time.` })
+        else if (up[i] < need) said.set(l, { shot: s.id, say: `"${words.slice(0, 48)}" can be read for ${up[i].toFixed(1)}s and takes ${need.toFixed(1)}s.` })
+        if (z < Math.min(W, H) * 0.026 && s.fxsize !== 0) said.set('z' + i + s.id, { shot: s.id, say: `"${words.slice(0, 40)}" is ${Math.round(z)}px tall, too small to read on a phone.` }) })
+      // a stretch where nothing at all happens
+      let quiet = 0, worst = 0
+      for (let t = 0; t < s.dur; t += 0.2) { quiet = travel(s.start + t, 0.1) < 0.4 && !s.fx.length ? quiet + 0.2 : 0; worst = Math.max(worst, quiet) }
+      if (worst > 2.4 && !s.held && next) said.set('q' + s.id, { shot: s.id, say: `Nothing moves for ${worst.toFixed(1)}s.` })
+    }
+    seek(0)
+    return [...said.values()]
+  }
+  window.stage = { load, seek: (t, n) => { seek(t); mark(n || 0); return true }, travel, check, now: () => ({ seconds: film.seconds, cues, notes }) }
+})()

@@ -14,8 +14,9 @@
 
 const fs = require('fs')
 const path = require('path')
-const { app, BrowserWindow, session, screen } = require('electron')
+const { app, BrowserWindow, session, screen, nativeImage } = require('electron')
 const Page = require('./page')
+const Lift = require('./motion/lift')
 const Doc = require('./doc')
 const proc = require('../../processor')
 
@@ -469,6 +470,43 @@ function rehearse(film, steps, { file, from = null } = {}) {
   })
 }
 
+/**
+ * Lift parts of the product as it stands once some steps have run. Each comes back whole:
+ * its own elements, styles, pictures and typefaces, and what can be moved inside it.
+ */
+function lift(film, wants, { steps = [], dir } = {}) {
+  return alone(async () => {
+    stopping = false
+    const home = address(film.product.url), s = await open(film)
+    s.home = home; s.free = false; s.done = null
+    const quiet = { clock: () => 0, events: [], point() {} }, list = steps.slice()
+    if (!list[0] || list[0].do !== 'open') list.unshift({ do: 'open' })
+    for (const st of list) await act(s, st, quiet, { quick: true, home })
+    await wait(500)
+    await page(s, 'settled()').catch(() => {})
+    const get = async u => { if (/^blob:/.test(u)) { const d = await s.wc.executeJavaScript(`fetch(${q(u)}).then(r => r.blob()).then(b => new Promise(k => { const f = new FileReader(); f.onload = () => k(f.result); f.readAsDataURL(b) }))`); const m = /^data:([^;,]*)[^,]*,(.*)$/s.exec(d); return { body: Buffer.from(m[2], 'base64'), type: m[1] } }
+      const r = await s.wc.session.fetch(u); if (!r.ok) throw new Error(String(r.status)); return { body: Buffer.from(await r.arrayBuffer()), type: r.headers.get('content-type') } }
+    // a photograph far bigger than a film's frame only slows every frame of it down
+    const small = (b, t) => { if (b.length < 900000 || !/png|jpe?g/.test(t)) return [b, t]; const i = nativeImage.createFromBuffer(b); return i.isEmpty() || i.getSize().width < 2200 ? [b, t] : [i.resize({ width: 2200, quality: 'best' }).toJPEG(90), 'image/jpeg'] }
+    const out = []
+    for (const w of wants) {
+      const raw = await s.wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `${Page.source}; ${Lift.source}; window.__fetchSet.lift(${q(w.what)})` }])
+      if (!raw) { out.push({ name: w.name, missing: w.what }); continue }
+      const it = { ...(await Lift.whole(raw, get, small)), name: w.name, what: w.what, at: Date.now() }
+      if (dir) {
+        fs.mkdirSync(dir, { recursive: true }); it.pic = path.join(dir, `${w.name}.jpg`)
+        const p = raw.px, v = s.view, i = await s.wc.capturePage(undefined, { stayHidden: true, stayAwake: true }), z = i.getSize().width / v.w
+        const x = Math.max(0, p.x), y = Math.max(0, p.y), r = { x: Math.round(x * z), y: Math.round(y * z), width: Math.round(Math.min(v.w - x, p.w) * z), height: Math.round(Math.min(v.h - y, p.h) * z) }
+        if (r.width > 4 && r.height > 4) fs.writeFileSync(it.pic, i.crop(r).toJPEG(88)); else it.pic = null
+        fs.writeFileSync(path.join(dir, `${w.name}.json`), JSON.stringify(it))
+      }
+      out.push(it)
+    }
+    restless()
+    return out
+  })
+}
+
 /** The set, in the open: the person signs in to their product, and the set stays signed in. */
 function signIn(film) {
   return alone(async () => {
@@ -496,4 +534,4 @@ async function peek() {
 
 const stop = () => { stopping = true }
 
-module.exports = { address, sameSite, risky, shoot, scout, rehearse, signIn, forgetSignIns, stop, peek, closeStage, rolling, finish, alone, VIEWS, runUp }
+module.exports = { address, sameSite, risky, shoot, scout, rehearse, lift, signIn, forgetSignIns, stop, peek, closeStage, rolling, finish, alone, VIEWS, runUp }

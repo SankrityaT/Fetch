@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'">
+<title>Fetch stage</title>
+<link rel="stylesheet" href="../../../assets/fonts.css">
+<style>
+html,body { margin:0; height:100%; overflow:hidden; background:#000; }
+#film { position:absolute; left:0; top:0; overflow:hidden; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; font-kerning:normal; }
+.shot { position:absolute; inset:0; overflow:hidden; display:none; }
+.ground, .world, .over { position:absolute; inset:0; }
+.world { transform-origin:0 0; }
+.world, .world > *, .piece, .piece-in, .piece-in > *, .deep { transform-style:preserve-3d; }
+.over { pointer-events:none; }
+.shot * { box-sizing:border-box; }
+.shot h1, .shot h2, .shot p { margin:0; font:inherit; }
+.piece { position:relative; display:block; flex:none; }
+.piece * { transition:none !important; animation:none !important; caret-color:transparent; }
+.fx-w { display:inline-block; white-space:pre; }
+.fx-mask { display:inline-block; overflow:hidden; vertical-align:top; padding:.12em .06em .18em; margin:-.12em -.06em -.18em; }
+.fx-caret { display:inline-block; width:.075em; min-width:2px; height:1.05em; margin-left:.04em; vertical-align:-.16em; background:currentColor; border-radius:1px; }
+#tick { position:absolute; left:0; width:100%; height:8px; }
+.fx-shine { position:absolute; inset:0; border-radius:inherit; overflow:hidden; pointer-events:none; }
+.fx-shine i { position:absolute; top:-60%; bottom:-60%; left:-60%; width:46%; transform:rotate(18deg); background:linear-gradient(90deg,transparent,rgba(255,255,255,.08) 22%,rgba(255,255,255,.62) 50%,rgba(255,255,255,.08) 78%,transparent); mix-blend-mode:soft-light; }
+.fx-ring { position:absolute; left:0; top:0; pointer-events:none; }
+#flare { position:absolute; inset:0; display:none; mix-blend-mode:screen; }
+#cover { position:absolute; display:none; }
+#cursor { position:absolute; left:0; top:0; width:78px; height:78px; display:none; transform-origin:14% 10%; filter:drop-shadow(0 8px 14px rgba(0,0,0,.28)); }
+</style></head><body>
+<i id="tick"></i><div id="film"><div id="shots"></div><div id="cover"></div><div id="flare"></div>
+<svg id="cursor" viewBox="0 0 32 32"><path d="M5.2 3.6 L5.2 25.4 Q5.2 26.9 6.4 25.9 L11.5 21.2 L14.9 28.9 Q15.3 29.8 16.2 29.4 L18.9 28.2 Q19.8 27.8 19.4 26.9 L16.1 19.3 L23 18.9 Q24.6 18.8 23.5 17.7 L6.6 3 Q5.2 1.9 5.2 3.6 Z" fill="#111" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg></div>
+<script src="grounds.js"></script><script src="stage.js"></script></body></html>

@@ -137,6 +137,18 @@ function install() {
       }
       return { ...where(el), card: false, row: rowOf(el) }
     },
+    // The element itself, for lifting off the page (motion/lift.js). `page` is all of it.
+    lift(want) {
+      if (!want || want === 'page') return { ...window.__fetchLift(document.body, true), name: document.title }
+      let el = find(want, 'act') || find(want, 'text')
+      if (!/^css=/.test(want)) {
+        // a name for a small thing means the card or the form it belongs to only when it has
+        // an edge of its own; css= is there for exactly this element and no other
+        const n = el && el.closest('button,a[href],input,select,textarea'); if (n) el = n
+        else for (let c = el, i = 0; c && c !== document.body && i < 5; i++, c = c.parentElement) { const r = boxOf(c), s = getComputedStyle(c); if (r.w > innerWidth * 0.94) break; if (parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== 'none' || (parseFloat(s.borderTopLeftRadius) > 3 && !/, 0\)$|transparent/.test(s.backgroundColor))) { el = c; break } }
+      }
+      return el ? { ...window.__fetchLift(el), name: nameOf(el).slice(0, 80) } : null
+    },
     async bring(want, mode, instant) {
       const el = find(want, mode)
       if (!el) return null
