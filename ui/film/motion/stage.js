@@ -13,7 +13,9 @@
 ;(() => {
   'use strict'
   const $ = id => document.getElementById(id)
-  let W = 1920, H = 1080, FPS = 60, film = null, shots = [], cues = [], notes = [], fxs = []
+  // V is where a scene is laid out and looked at. It is the whole frame, unless what is said is
+  // set as captions: those have a strip of their own, and nothing of the product goes under it.
+  let W = 1920, H = 1080, V = { x: 0, y: 0, w: 1920, h: 1080, own: false }, FPS = 60, film = null, shots = [], cues = [], notes = [], fxs = []
 
   // ── easing ───────────────────────────────────────────────────────────────
   function bez(x1, y1, x2, y2) {
@@ -121,7 +123,7 @@
   // ── the camera ───────────────────────────────────────────────────────────
   // Where it looks and how close. Closeness runs on a log scale and the pan follows it, so
   // a move that does both goes to its subject in a straight line, as a lens would.
-  const STILL = () => ({ x: W / 2, y: H / 2, s: 1, r: 0, rx: 0, ry: 0 })
+  const STILL = () => ({ x: V.w / 2, y: V.h / 2, s: 1, r: 0, rx: 0, ry: 0 })
   function aimed(shot, t, last = shot.lens.length - 1) {
     const l = shot.lens
     let i = -1; while (i < last && l[i + 1].t0 <= t + 1e-9) i++
@@ -172,10 +174,10 @@
       // no room to come all the way: it is already on its way when we first see it
       if (!i) g.near = clamp((g.t1 - g.t0 - 0.24) * ARM / Math.max(1, far), 0.12, 1) })
   }
-  const spot = g => { if (g.pt) return { x: g.pt[0] * W, y: g.pt[1] * H }; if (!g.el) return { x: W / 2, y: H }; const r = g.el.getBoundingClientRect(); return { x: r.x + r.width / 2 + g.dx, y: r.y + r.height / 2 + g.dy } }
+  const spot = g => { if (g.pt) return { x: V.x + g.pt[0] * V.w, y: V.y + g.pt[1] * V.h }; if (!g.el) return { x: V.x + V.w / 2, y: V.y + V.h }; const r = g.el.getBoundingClientRect(); return { x: r.x + r.width / 2 + g.dx, y: r.y + r.height / 2 + g.dy } }
   // an element's place in its shot's own space, before anything has moved it
   function place(shot, el) {
-    let r = el.getBoundingClientRect(); const o = shot.world.getBoundingClientRect(), k = o.width / W || 1
+    let r = el.getBoundingClientRect(); const o = shot.world.getBoundingClientRect(), k = o.width / V.w || 1
     return { x: (r.x - o.x) / k, y: (r.y - o.y) / k, w: r.width / k, h: r.height / k }
   }
 
@@ -263,7 +265,7 @@
     const lay = (el, k, t0, dur, from, to, e, hold) => track(shot, el, k).segs.push({ t0, t1: t0 + dur, from, to, ease: ease(e), hold })
     const each = (q, o, fn) => { const l = all(q); l.forEach((el, i) => fn(el, (o.at || 0) + (o.order === 'last' ? l.length - 1 - i : o.order === 'middle' ? Math.abs(i - (l.length - 1) / 2) : i) * (o.each || 0), i)); return s }
     const s = {
-      W, H, dur: shot.dur, beat: film.beat, brand: film.brand, all, one,
+      W: V.w, H: V.h, dur: shot.dur, beat: film.beat, brand: film.brand, all, one,
       /** Move to these values. at, dur, ease, each (gap between one and the next). */
       to: (q, p, o = {}) => each(q, o, (el, t) => { for (const k in p) lay(el, k, t, o.dur ?? 0.6, undefined, p[k], o.ease) }),
       /** Arrive from these values to how it is laid out. */
@@ -320,9 +322,9 @@
       /** Anything else, as a function of this shot's own time. */
       each: fn => { shot.fx.push(fn); return s },
       /** The camera: look at something ({to:'#x', fill:.6}) or somewhere ({x,y,scale}). */
-      camera: (p, o = {}) => { const t0 = o.at || 0, prev = shot.lens.length ? shot.lens[shot.lens.length - 1].to : { x: W / 2, y: H / 2, s: 1, r: 0, rx: 0, ry: 0 }
+      camera: (p, o = {}) => { const t0 = o.at || 0, prev = shot.lens.length ? shot.lens[shot.lens.length - 1].to : STILL()
         const aim = q => { const c = { ...prev }
-          if (q.to) { const el = one(q.to); if (el) { const b = place(shot, el), f = q.fill || 0.62; c.s = q.scale || Math.min(f * W / b.w, f * H / b.h); c.x = b.x + b.w / 2 + (q.dx || 0) / c.s; c.y = b.y + b.h / 2 + (q.dy || 0) / c.s } } else { if (q.scale) c.s = q.scale; if (q.x != null) c.x = q.x; if (q.y != null) c.y = q.y }
+          if (q.to) { const el = one(q.to); if (el) { const b = place(shot, el), f = q.fill || 0.62; c.s = q.scale || Math.min(f * V.w / b.w, f * V.h / b.h); c.x = b.x + b.w / 2 + (q.dx || 0) / c.s; c.y = b.y + b.h / 2 + (q.dy || 0) / c.s } } else { if (q.scale) c.s = q.scale; if (q.x != null) c.x = q.x; if (q.y != null) c.y = q.y }
           if (q.rotate != null) c.r = q.rotate; if (q.tiltX != null) c.rx = q.tiltX; if (q.tiltY != null) c.ry = q.tiltY; return c }
         const to = aim(p), from = p.from ? aim(p.from) : prev
         shot.lens.push({ t0, t1: t0 + (o.dur ?? 0.8), from, to, set: !!p.from, whip: o.ease === 'whip', free: o.ease !== 'whip', ease: ease(o.ease || 'move') }); return s },
@@ -489,7 +491,7 @@
 
   // ── putting it up ────────────────────────────────────────────────────────
   async function load(f) {
-    reels = new Map(); due = []; film = f; HOUSE = f.ease && EASE[f.ease] ? f.ease : 'arrive'; W = f.w; H = f.h; FPS = f.fps || 60; notes = []; cues = []; shots = []
+    reels = new Map(); due = []; film = f; HOUSE = f.ease && EASE[f.ease] ? f.ease : 'arrive'; W = f.w; H = f.h; V = f.room || { x: 0, y: 0, w: W, h: H, own: false }; FPS = f.fps || 60; notes = []; cues = []; shots = []
     const cur = $('cursor'), P = f.pointer || 'arrow'; cur.__was = cur.__was || cur.innerHTML; cur.dataset.kind = P
     cur.innerHTML = P === 'dot' ? '<circle cx="4.5" cy="3.5" r="4.4" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".5"/>' : P === 'square' ? '<path shape-rendering="crispEdges" fill="#fff" stroke="#000" stroke-width="1.4" d="M4 2h2v2h2v2h2v2h2v2h2v2h2v2h2v2h-6v2h2v4h2v2h-4v-4h-2v-2h-2v2h-2z"/>' : P === 'none' ? '' : cur.__was
     const root = $('film'), host = $('shots'); root.style.width = W + 'px'; root.style.height = H + 'px'; $('tick').style.top = H + 'px'
@@ -504,7 +506,9 @@
       const worldWrap = document.createElement('div'); worldWrap.className = 'world'; worldWrap.style.transformOrigin = '50% 50%'
       const world = document.createElement('div'); world.className = 'world'; world.innerHTML = d.html || ''
       worldWrap.append(world); const over = document.createElement('div'); over.className = 'over'
-      el.append(groundWrap, worldWrap, over); host.append(el)
+      const air = document.createElement('div'); air.className = 'air'; air.style.cssText = `left:${V.x}px;top:${V.y}px;width:${V.w}px;height:${V.h}px`
+      if (V.own) { const side = V.y > 0 ? 'bottom' : V.y + V.h < H ? 'top' : V.x > 0 ? 'right' : 'left'; air.style.overflow = 'hidden'; air.style.webkitMaskImage = air.style.maskImage = `linear-gradient(to ${side}, transparent 0, #000 ${Math.round(Math.min(W, H) * 0.03)}px)` }
+      air.append(worldWrap, over); el.append(groundWrap, air); host.append(el)
       // what the camera does not move: a line that stays while the product goes by
       for (const n of [...world.querySelectorAll('[data-fixed]')]) over.append(n)
       const placed = []
@@ -575,7 +579,7 @@
       for (const v of s.reels) wind(v, d)
       for (const f of s.fx) { try { f(d) } catch (e) { if (!s.broke) { s.broke = true; notes.push({ shot: s.id, level: 'error', say: `A function in its js stopped: ${e.message}` }) } } }
       const c = lens(s, l); s.scaleNow = c.s
-      s.world.style.transform = `translate(${W / 2}px,${H / 2}px) ${s.deep ? `perspective(${s.deep}px) ` : ''}scale(${c.s}) rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotate(${c.r}deg) translate(${-c.x}px,${-c.y}px)`
+      s.world.style.transform = `translate(${V.w / 2}px,${V.h / 2}px) ${s.deep ? `perspective(${s.deep}px) ` : ''}scale(${c.s}) rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotate(${c.r}deg) translate(${-c.x}px,${-c.y}px)`
     }
     if (a) { for (const n of b.el.querySelectorAll('[data-carry]')) if (!n.__touched) { n.__touched = true; n.__css = n.__move ? '' : n.style.transform; n.__op = n.style.opacity } turn(a, b, t) }
     caption(b, t - b.start)
@@ -614,14 +618,15 @@
       let i = P.length - 1; while (i > 0 && P[i].t > u) i--
       const a = P[i], b = P[i + 1] && P[i + 1].t - a.t < 0.12 ? P[i + 1] : a, k = b === a ? 0 : clamp((u - a.t) / (b.t - a.t))
       v.mark.style.left = mix(a.x, b.x, k) + 'px'; v.mark.style.top = mix(a.y, b.y, k) + 'px'
-      const r = v.mark.getBoundingClientRect(); if (r.x < -40 || r.y < -40 || r.x > W || r.y > H) continue
+      const r = v.mark.getBoundingClientRect(); if (r.x < V.x - 40 || r.y < V.y - 40 || r.x > V.x + V.w || r.y > V.y + V.h) continue
       let z = 1; for (const p of P) if (p.click) { const d = (u - p.t); if (d > -0.09 && d < 0.3) z = d < 0 ? mix(1, 0.8, (d + 0.09) / 0.09) : mix(0.8, 1, EASE.spring(d / 0.3)) }
       const size = Math.min(W, H) / 1080, near = P.filter(p => p.click && p.on).sort((m, n) => Math.abs(m.t - u) - Math.abs(n.t - u))[0]; let dx = 0, dy = 0
       if (near) { const o = pressed(v, near), gap = Math.hypot(r.x - (o.x + o.w / 2), r.y - (o.y + o.h / 2)), k = 1 - clamp((gap - Math.max(o.w, o.h)) / (160 * size)), d = u - near.t
         if (o.small) { dx = Math.min(o.w * 0.4 + 4 * size, 110 * size) * k; dy = o.h * 0.42 * k
           const up = film.teach ? Math.min(clamp((d + 0.55) / 0.22), clamp((0.5 - d) / 0.25)) : 0
           if (up > 0.01) { const m = 7 * size + (1 - EASE.settle(clamp((d + 0.55) / 0.3))) * 22 * size, e = $('press'); Object.assign(e.style, { display: 'block', left: o.x - m + 'px', top: o.y - m + 'px', width: o.w + m * 2 + 'px', height: o.h + m * 2 + 'px', borderRadius: Math.min(o.h / 2 + m, 16 * size + m) + 'px', borderWidth: 3 * size + 'px', borderColor: film.brand.accent, opacity: String(up * show) }) } } }
-      Object.assign(c.style, { display: 'block', opacity: String(show), transform: `translate(${r.x + dx - 18 * size}px,${r.y + dy - 13 * size}px) scale(${z * size})` }); return
+      const by = V.own ? clamp(Math.min(V.x + V.w - r.x, V.y + V.h - r.y) / (50 * size)) : 1
+      Object.assign(c.style, { display: 'block', opacity: String(show * by), transform: `translate(${r.x + dx - 18 * size}px,${r.y + dy - 13 * size}px) scale(${z * size})` }); return
     }
   }
 
@@ -639,8 +644,9 @@
   // and in its own type. It belongs to the frame, so nothing the camera does moves it.
   function caption(s, l) {
     const el = $('said'), p = el.firstChild, k = (s.said || []).find(c => l >= c.start - 0.04 && l < c.end + 0.03); if (!k) { el.style.display = 'none'; return }
-    const c = film.caption || {}, at = c.at || 'low', look = c.look || 'plain', u = Math.min(W, H) / 1080, z = (c.size || 42) * u * (H > W ? 1.12 : 1), side = at === 'left' || at === 'right', ink = look === 'box' ? s.over_ink : look === 'plate' ? film.brand.ink : s.inked, edge = Math.round(Math.min(W, H) * (H > W ? 0.13 : 0.055))
-    Object.assign(el.style, { display: 'block', left: side ? (at === 'left' ? edge + 'px' : 'auto') : '0', right: side ? (at === 'right' ? edge + 'px' : 'auto') : '0', top: at === 'high' ? edge + 'px' : side ? '50%' : 'auto', bottom: at === 'low' ? edge + 'px' : 'auto', transform: side ? 'translateY(-50%)' : 'none', width: side ? W * 0.24 + 'px' : 'auto', padding: side ? '0' : `0 ${W * 0.09}px`, textAlign: side ? 'left' : 'center', fontFamily: film.brand.face, fontSize: z + 'px', color: ink })
+    const c = film.caption || {}, at = W > H || !/left|right/.test(c.at) ? c.at || 'low' : 'low', look = c.look || 'plain', u = Math.min(W, H) / 1080, z = (c.size || 42) * u * (H > W ? 1.12 : 1), side = at === 'left' || at === 'right', ink = look === 'box' ? s.over_ink : look === 'plate' ? film.brand.ink : s.inked, edge = Math.round(Math.min(W, H) * (H > W ? 0.13 : 0.055))
+    const strip = !V.own ? null : side ? { left: (at === 'left' ? 0 : V.w) + edge * 0.7 + 'px', width: W - V.w - edge * 1.4 + 'px', top: '0', height: H + 'px' } : { left: '0', width: W + 'px', top: (at === 'high' ? 0 : V.h) + 'px', height: H - V.h - (H > W && at !== 'high' ? edge * 0.6 : 0) + 'px' }
+    Object.assign(el.style, strip ? { display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: side ? 'flex-start' : 'center', right: 'auto', bottom: 'auto', transform: 'none', ...strip } : { display: 'block', left: side ? (at === 'left' ? edge + 'px' : 'auto') : '0', right: side ? (at === 'right' ? edge + 'px' : 'auto') : '0', top: at === 'high' ? edge + 'px' : side ? '50%' : 'auto', bottom: at === 'low' ? edge + 'px' : 'auto', transform: side ? 'translateY(-50%)' : 'none', width: side ? W * 0.24 + 'px' : 'auto', height: 'auto' }, { padding: side ? '0' : `0 ${W * 0.09}px`, textAlign: side ? 'left' : 'center', fontFamily: film.brand.face, fontSize: z + 'px', color: ink })
     Object.assign(p.style, look === 'plain' ? { background: 'none', padding: '0', borderRadius: '0', textShadow: `0 0 ${z * 0.5}px ${film.brand.ground}, 0 1px ${z * 0.12}px ${film.brand.ground}` }
       : { background: look === 'box' ? film.brand.accent : `color-mix(in srgb, ${film.brand.ground} 88%, transparent)`, padding: `${z * 0.3}px ${z * 0.62}px ${z * 0.34}px`, borderRadius: look === 'box' ? `${z * 0.14}px` : `${z * 0.5}px`, textShadow: 'none' })
     if (p.textContent !== k.text) p.textContent = k.text
@@ -669,7 +675,7 @@
   // ── what can be measured about it ────────────────────────────────────────
   // Whether a line can be read at this moment: whole, in frame, in focus and still enough
   function legible(l, scale) {
-    const el = l.el, r = el.getBoundingClientRect(); if (!r.width || r.left < -W * 0.005 || r.right > W * 1.005 || r.top < -H * 0.005 || r.bottom > H * 1.005) return 0
+    const el = l.el, r = el.getBoundingClientRect(); if (!r.width || r.left < V.x - W * 0.005 || r.right > V.x + V.w + W * 0.005 || r.top < V.y - H * 0.005 || r.bottom > V.y + V.h + H * 0.005) return 0
     let dim = 1, blur = 0
     for (let n = el; n && n.id !== 'film'; n = n.parentElement) { const c = getComputedStyle(n); dim *= +c.opacity; const m = /blur\(([\d.]+)/.exec(c.filter); if (m) blur += +m[1] }
     return dim > 0.6 && blur < 4 ? r.height : 0
@@ -697,21 +703,39 @@
       const c = lens(s, t); if (Math.abs(c.r) + Math.abs(c.rx) + Math.abs(c.ry) > 5) continue     // a wall of it going by is meant to run out of frame
       for (const n of bits) { if (n.children.length || !n.closest('.piece')) continue
         const k = n.textContent.replace(/\s+/g, ' ').trim(); if (!/\p{L}{2}/u.test(k)) continue
-        const r = n.getBoundingClientRect(); if (!r.width || r.left < -2 || r.right > W + 2 || r.top < -2 || r.bottom > H + 2 || !shown(n)) continue
+        const r = n.getBoundingClientRect(); if (!r.width || r.left < V.x - 2 || r.right > V.x + V.w + 2 || r.top < V.y - 2 || r.bottom > V.y + V.h + 2 || !shown(n)) continue
         const z = parseFloat(getComputedStyle(n).fontSize) * (n.offsetHeight ? r.height / n.offsetHeight : 1), m = read.get(k) || { big: 0, in: new Map() }
         if (z >= SMALL()) m.big += 0.2; const h = m.in.get(s.id) || { up: 0, best: 0 }; h.up += 0.2; if (z > h.best) h.best = z; m.in.set(s.id, h); read.set(k, m) }
       for (const n of bits) { const r = n.getBoundingClientRect(); if (r.height < H * 0.02 || r.width < 8 || r.width > W * 0.7 || r.height > H * 0.5) continue
-        const vx = Math.min(W, r.right) - Math.max(0, r.left), vy = Math.min(H, r.bottom) - Math.max(0, r.top); if (vx <= 0 || vy <= 0) continue
+        const vx = Math.min(V.x + V.w, r.right) - Math.max(V.x, r.left), vy = Math.min(V.y + V.h, r.bottom) - Math.max(V.y, r.top); if (vx <= 0 || vy <= 0) continue
         const a = vx / r.width, b = vy / r.height; if (a * b < 0.2 || a * b > 0.96 || !shown(n)) continue
-        const side = b < a ? (r.top < 0 ? 'top' : 'bottom') : r.left < 0 ? 'left' : 'right', k = named(n); const m = cut.get(k) || { n: 0, side, t }; m.n++; cut.set(k, m) }
+        const side = b < a ? (r.top < V.y ? 'top' : 'bottom') : r.left < V.x ? 'left' : 'right', k = named(n); const m = cut.get(k) || { n: 0, side, t }; m.n++; cut.set(k, m) }
       for (const n of cards) { const r = n.getBoundingClientRect(); if (r.width < W * 0.2 || r.height < H * 0.12 || !shown(n)) continue
-        const sides = { top: r.top, bottom: H - r.bottom, left: r.left, right: W - r.right }, near = Object.keys(sides).filter(k => sides[k] < edge); if (near.length !== 1) continue
+        const sides = { top: r.top - V.y, bottom: V.y + V.h - r.bottom, left: r.left - V.x, right: V.x + V.w - r.right }, near = Object.keys(sides).filter(k => sides[k] < edge); if (near.length !== 1) continue
         if (Math.abs(sides[near[0]]) < 2 && welded(n, near[0])) continue
         const over = -sides[near[0]] / (/top|bottom/.test(near[0]) ? r.height : r.width); if (over > 0.12) continue
         const k = named(n), m = flat.get(k) || { n: 0, side: near[0], t }; m.n++; flat.set(k, m) }
     }
     return [...[...cut].filter(([, m]) => m.n >= 3).slice(0, 3).map(([k, m]) => `"${q(k).slice(0, 40)}" is cut off by the ${m.side} edge at ${m.t.toFixed(1)}s while the frame is at rest. Bring it in, or go close enough that the cut is plainly meant.`),
       ...[...flat].filter(([, m]) => m.n >= 3).slice(0, 1).map(([k, m]) => `The card with "${k.slice(0, 40)}" sits hard against the ${m.side} edge at ${m.t.toFixed(1)}s. Give it air, or let the edge take a real share of it.`)]
+  }
+  // In a demo the product has to be read as it is used, and not only once
+  const NEAR = () => W * 0.0146
+  function distant(s) {
+    let run = 0, long = 0, from = 0, size = 0
+    for (let t = 0; t < s.dur; t += 0.2) { seek(s.start + t); let all = 0, ok = 0, best = 0
+      for (const v of s.reels) for (const n of v.box.querySelectorAll('*')) { if (n.children.length) continue; const k = n.textContent.trim(); if (!/\p{L}{2}/u.test(k)) continue
+        const r = n.getBoundingClientRect(); if (!r.width || r.right < V.x || r.left > V.x + V.w || r.bottom < V.y || r.top > V.y + V.h) continue
+        const z = parseFloat(getComputedStyle(n).fontSize) * (n.offsetHeight ? r.height / n.offsetHeight : 1), c = k.split(/\s+/).length; all += c; if (z >= NEAR()) ok += c; best = Math.max(best, Math.min(z, NEAR())) }
+      if (all > 2 && ok / all < 0.3) { run += 0.2; if (run > long) { long = run; from = t - run + 0.2; size = best } } else run = 0 }
+    return { long, from: Math.max(0, from), size }
+  }
+  // a shade: wide, with nothing in it, and see-through or fading
+  function veil(n) {
+    if (n.closest('.piece') || n.querySelector('.piece') || n.textContent.trim() || (n.className + '').startsWith('fx-') || n.closest('.fx-shine')) return false
+    if (n.offsetWidth < V.w * 0.5 || n.offsetHeight < V.h * 0.1) return false
+    const c = getComputedStyle(n), dark = v => { const m = v.match(/[\d.]+/g); return m && (/oklab|oklch|color\(/.test(v) ? +m[0] < 0.35 : (+m[0] + +m[1] + +m[2]) / 3 < 70) && solidity(v) > 0.1 }
+    return /gradient/.test(c.backgroundImage) ? (c.backgroundImage.match(/(rgba?|oklab|oklch|color)\([^)]*\)/g) || []).some(dark) : solidity(c.backgroundColor) < 0.98 && dark(c.backgroundColor)
   }
   function phone(read) {
     const out = [], small = SMALL(), size = k => k.split(' ').length
@@ -741,8 +765,10 @@
       // a demo is watched to learn which control it was: it has to be in the picture, and of a size to see
       if (film.teach) for (const e of done(s)) { if (!e.p || e.v.hand === false) continue
         seek(s.start + Math.max(0, e.at - 0.05)); const o = pressed(e.v, e.p), n = `"${String(e.on || 'What').slice(0, 40)}"`, small = Math.min(o.w, o.h), need = Math.min(W, H) * 0.044
-        if (o.x + o.w / 2 < 0 || o.y + o.h / 2 < 0 || o.x + o.w / 2 > W || o.y + o.h / 2 > H) said.set('off' + s.id + e.at, { shot: s.id, level: 'error', say: `${n} is pressed at ${e.at.toFixed(1)}s outside the frame. Bring the camera to it first.` })
+        if (o.x + o.w / 2 < V.x || o.y + o.h / 2 < V.y || o.x + o.w / 2 > V.x + V.w || o.y + o.h / 2 > V.y + V.h) said.set('off' + s.id + e.at, { shot: s.id, level: 'error', say: `${n} is pressed at ${e.at.toFixed(1)}s outside the frame. Bring the camera to it first.` })
         else if (small < need) said.set('tiny' + s.id + e.at, { shot: s.id, say: `${n} is ${Math.round(small)}px when it is pressed at ${e.at.toFixed(1)}s, too small to tell which control it was. Go closer until it is at least ${Math.ceil(need)}px, and be there before the press.` }) }
+      if (film.teach && s.reels.length) { const w = distant(s); if (w.long > 1.7) said.set('far' + s.id, { shot: s.id, level: 'error', say: `From ${w.from.toFixed(1)}s the product is too far away to read for ${w.long.toFixed(1)}s: its words are ${Math.round(w.size)}px and need ${Math.ceil(NEAR())}. Show the whole of it for about a second, then be close.` }) }
+      if (film.teach && s.el.querySelector('.piece')) { const n = [...s.world.querySelectorAll('*'), ...s.over.querySelectorAll('*')].find(n => veil(n) && (s.over.contains(n) || [...s.world.querySelectorAll('.piece')].some(p => p.compareDocumentPosition(n) & 4))); if (n) said.set('veil' + s.id, { shot: s.id, level: 'error', say: `Something dark is laid over the product here (${n.className || n.tagName.toLowerCase()}). ${V.own ? 'Captions have a strip of their own, so nothing needs to be dimmed for them. ' : ''}Take it away.` }) }
       // one state of the product swapped for the next between two frames, where everything else in the film glides
       if (HOUSE !== 'snap' && (!film.step || film.step >= FPS)) { const at1 = v => [...s.tracks].filter(([el, m]) => el.querySelector && el.querySelector('.piece') && m.has('opacity') && m.get('opacity').segs.some(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v)).map(([el, m]) => [el, m.get('opacity').segs.find(g => g.t0 > 0.05 && g.t1 - g.t0 < 0.03 && +g.to === v).t0]), off = at1(0)
         for (const [el, t] of at1(1)) { const was = off.find(([o, u]) => o !== el && Math.abs(u - t) < 0.06); if (!was) continue

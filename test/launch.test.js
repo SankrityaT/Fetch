@@ -105,6 +105,25 @@ ok('words about a thing come up with the thing, unless a voice has its own time'
   assert.equal(Doc.write(r.film, [{ id: s.id, say: 'One sentence now.' }]).film.scenes[0].sayAt, null)
   assert.equal(Doc.cued({ ...s, voice: { file: '/x', seconds: 4, words: say } }), null)
 })
+ok('captions have a strip of their own, and a scene is laid out in what is left', () => {
+  const f = Doc.blank({ kind: 'demo', now: 1 }); f.captions = true; const r = Doc.room(f); assert.ok(r.own && r.w === 1920 && r.y === 0 && r.h < 960 && r.h > 880)
+  // off, the scenes keep their shape and stand in the middle; a launch film has the whole frame
+  const off = Doc.room({ ...f, captions: false }); assert.deepEqual([off.w, off.h, off.own], [r.w, r.h, false]); assert.equal(off.y * 2 + off.h, 1080); assert.deepEqual(Doc.room({ ...f, kind: 'launch' }), { x: 0, y: 0, w: 1920, h: 1080, own: false })
+  const at = (caption, aspect = '16:9') => Doc.room({ ...f, aspect, direction: { craft: { caption } } })
+  assert.ok(at({ at: 'high' }).y > 100); assert.ok(at({ at: 'left' }).x > 400 && at({ at: 'left' }).h === 1080); assert.ok(at({ at: 'left' }, '9:16').x === 0); assert.ok(at({ size: 72 }).h < r.h)
+  assert.match(require('../ui/film/motion/demo'), /see THE ROOM/); assert.ok(!/1920 by 1080/.test(require('../ui/film/motion/demo')))
+})
+ok('a chapter opens on what the feature does, and a control is called what is on it', () => {
+  const Teach = require('../ui/film/motion/teach'), sc = (say, feature = 'F1') => ({ kind: 'motion', html: '<p></p>', beats: 4, say, feature })
+  const f = Doc.set(Doc.blank({ kind: 'demo', now: 1 }), { features: [{ name: 'Steps' }, { name: 'List' }] }).film, film = (...l) => Doc.write(f, l).film, on = t => ({ S1: [{ at: 2, does: 'click', on: t }] })
+  const told = (say, t) => Teach.notes(film(sc(say)), on(t)).map(n => n.say)
+  assert.equal(told('How did it get there? Press the time it took, and its five steps open.', 'Worked for 8s 5 steps').length, 2)
+  assert.deepEqual(told('See every step it took. Press Worked for 8s, and they open.', 'Worked for 8s 5 steps'), [])
+  assert.deepEqual(told('Ask in plain words. Press Tab to take it.', 'Search'), [])
+  assert.equal(told('Press Activity.', 'Activity').length, 1); assert.deepEqual(told('Some work is ready before you ask. Press Activity, at the foot of the sidebar.', 'Activity'), [])
+  // the second scene of a chapter may be all steps, and an opening belongs to no chapter
+  assert.deepEqual(Teach.notes(film(sc('It is all written down.'), sc('Press Sources.')), {}), []); assert.deepEqual(Teach.notes(film(sc('Ready?', null)), {}), [])
+})
 ok('footage is a picture for each instant: what is showing, when it is still, what it says', () => {
   const Roll = require('../ui/film/motion/roll'), px = v => Buffer.alloc(4, v)
   // shimmer over a still page is not a change, a slow fade is, and it is measured from what was kept

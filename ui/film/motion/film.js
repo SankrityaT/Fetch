@@ -9,6 +9,7 @@ const Render = require('./render')
 const Sound = require('./sound')
 const Served = require('./served')
 const Voice = require('../voice')
+const Teach = require('./teach')
 
 const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /** The words put where they go. *One word* in a line is the one that is set apart. */
@@ -32,7 +33,7 @@ function build(film) {
   for (const p of film.pieces) { const it = piece(p); if (it) for (const f of (it.fontCss || '').split('\n')) if (f && film.product.font && f.includes(`"${film.product.font}"`)) fonts.add(f) }
   const own = film.product.font && !/^(-apple-system|system-ui|blinkmacsystemfont|ui-|sans-serif|serif)/i.test(film.product.font) ? `'${film.product.font}',` : ''
   const craft = (film.direction && film.direction.craft) || {}
-  return { w, h, fps: Render.FPS, beat, ...(film.kind === 'demo' ? { teach: true } : {}), ...(craft.frames === 24 ? { step: Render.FPS, rate: 24 } : { step: craft.frames || Render.FPS, rate: Render.FPS }), shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, caption: craft.caption, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', on: over(c.accent || c.ink || '#FFFFFF'), face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
+  return { w, h, fps: Render.FPS, beat, ...(film.kind === 'demo' ? { teach: true, room: Doc.room(film) } : {}), ...(craft.frames === 24 ? { step: Render.FPS, rate: 24 } : { step: craft.frames || Render.FPS, rate: Render.FPS }), shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, caption: craft.caption, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', on: over(c.accent || c.ink || '#FFFFFF'), face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
     shots: film.scenes.filter(s => s.motion).map(s => ({ id: s.id, seconds: Doc.secondsOf(s, film), ground: s.motion.ground, ink: s.motion.ink, html: fill(s.motion.html, s.motion.words), css: s.motion.css, js: s.motion.js, enter: s.motion.enter, ...(film.kind === 'demo' && film.captions && s.say ? { said: Voice.captions(s, Doc.lineTime(s), Doc.LINE_IN) } : {}) })) }
 }
 
@@ -65,7 +66,14 @@ async function sheet(film, dir, { scenes = null, joins = false } = {}) {
   const r = await Render.look(f, times, { width: tall ? 250 : 480 })
   await grid(r.pics, per, out, path.dirname(out))
   for (const x of fs.readdirSync(path.dirname(out))) if (/^sheet-.*\.jpg$/.test(x) && x !== path.basename(out) && Date.now() - fs.statSync(path.join(path.dirname(out), x)).mtimeMs > 600000) { try { fs.unlinkSync(path.join(path.dirname(out), x)) } catch {} }
-  return { image: out, seconds: r.plan.seconds, rows: shown.map(s => ({ scene: s.id, starts: +s.start.toFixed(2), seconds: +s.dur.toFixed(2), enter: s.enter, ...told(film, s) })), per_row: per, notes: r.notes }
+  return { image: out, seconds: r.plan.seconds, rows: shown.map(s => ({ scene: s.id, starts: +s.start.toFixed(2), seconds: +s.dur.toFixed(2), enter: s.enter, ...told(film, s) })), per_row: per, notes: [...r.notes, ...Teach.notes(film, Object.fromEntries(r.plan.shots.map(s => [s.id, s.done]))), ...(film.kind === 'demo' && !joins ? murky(r.pics, shown, per) : [])] }
+}
+
+// A picture that is nearly all black loses its product on a phone. Read from the pictures just taken.
+function murky(pics, shown, per) {
+  const light = img => { const b = img.toBitmap(); let n = 0, sum = 0, lit = 0; for (let i = 0; i < b.length; i += 4 * 37) { const y = 0.0722 * b[i] + 0.7152 * b[i + 1] + 0.2126 * b[i + 2]; sum += y; n++; if (y > 40) lit++ } return { mean: sum / n, lit: lit / n } }
+  return shown.flatMap((s, i) => { const l = pics.slice(i * per, (i + 1) * per).map(p => light(p.img)), dark = l.filter(x => x.mean < 26 && x.lit < 0.12).length
+    return dark > per / 2 ? [{ shot: s.id, say: `Most of this scene is nearly black (${Math.round(l.reduce((a, x) => a + x.mean, 0) / l.length)} of 255).`, fix: 'Stand the product on a lighter ground, or give it light, and take away anything that dims it. Its own colours stay as they are.' }] : [] })
 }
 
 /**
@@ -101,7 +109,7 @@ const segment = (dir, s, film) => path.join(dir, 'motion', `${s.id}-${Doc.motion
 async function make(film, dir, out, { on = () => {}, alone = false } = {}) {
   const f = build(film), d = path.join(dir, 'motion'), list = film.scenes.filter(s => s.motion), keys = list.map(s => Doc.motionKey(s, film))
   const r = await Render.draw(f, d, keys, { on })
-  const bad = [...new Map([...r.plan.notes, ...r.found].filter(n => n.level === 'error' || n.phone).map(n => [n.say, n])).values()]
+  const bad = [...new Map([...r.plan.notes, ...r.found, ...Teach.notes(film, Object.fromEntries(r.plan.shots.map(s => [s.id, s.done])))].filter(n => n.level === 'error' || n.phone).map(n => [n.say, n])).values()]
   on({ say: 'Writing the music' })
   const wav = path.join(d, 'score.wav')
   await Sound.write({ plan: r.plan, bpm: film.bpm, mood: film.mood, score: (film.direction && film.direction.score) || null, seed: parseInt(film.id.slice(0, 4), 16) || 0, shots: list.map(s => ({ energy: s.motion.energy, pieces: /<piece|data-piece/.test(s.motion.html) })) }, wav)

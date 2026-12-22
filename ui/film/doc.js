@@ -389,6 +389,16 @@ function cued(s) {
   let t = 0
   return l.map((text, i) => { const start = Math.max(at[i], t), need = speakTime(text); t = start + need + 0.05; return { text, start: r2(start), need } })
 }
+// Where a demo's scenes are laid out. Its captions have a strip of the frame to themselves, the
+// room two lines may need at their size, so they never sit on what is being shown. Turned off,
+// the scenes keep their shape and stand in the middle of the frame.
+function room(film) {
+  const [w, h] = { '1:1': [1080, 1080], '9:16': [1080, 1920] }[film.aspect] || [1920, 1080]; if (film.kind !== 'demo') return { x: 0, y: 0, w, h, own: false }
+  const c = (film.direction && film.direction.craft && film.direction.craft.caption) || {}, at = c.at || 'low', tall = h > w, z = (c.size || 42) * (tall ? 1.12 : 1), even = n => 2 * Math.round(n / 2)
+  if ((at === 'left' || at === 'right') && w > h) { const k = even(w * 0.24 + z * 1.6); return film.captions ? { x: at === 'left' ? k : 0, y: 0, w: w - k, h, own: true } : { x: k / 2, y: 0, w: w - k, h, own: false } }
+  const lines = Math.min(2, Math.ceil(52 * z * 0.5 / (w * 0.82))), k = even(lines * z * 1.28 + 90 + (tall ? 90 : 0))
+  return film.captions ? { x: 0, y: at === 'high' ? k : 0, w, h: h - k, own: true } : { x: 0, y: k / 2, w, h: h - k, own: false }
+}
 const lineTime = s => { if (spoken(s)) return s.voice.seconds; const c = cued(s), l = c && c[c.length - 1]; return l ? Math.max(0.1, l.start + l.need - LINE_IN) : speakTime(s.say) }
 function secondsOf(scene, film) {
   // a composed scene lasts its beats, and as long as the line said over it when there is one
@@ -429,10 +439,10 @@ function flows(film, scene) {
 const partsIn = (m, f) => (f.pieces || []).filter(p => m && m.html && m.html.includes(`"${p.name}"`)).map(p => [p.name, p.at])
 const motionKey = (s, f) => { const i = f.scenes.findIndex(x => x.id === s.id), p = i > 0 && s.motion && s.motion.enter.kind !== 'cut' ? f.scenes[i - 1] : null
   const one = x => [x.id, x.motion && { ...x.motion, energy: 0, ...(x === s ? {} : { enter: 0 }) }, partsIn(x.motion, f)]
-  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0, ...(f.kind === 'demo' ? [secondsOf(s, f), f.captions ? sayable(s.say) : 0, lineTime(s), p && secondsOf(p, f), ...(cued(s) ? [s.sayAt] : [])] : [])]) }
+  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0, ...(f.kind === 'demo' ? [secondsOf(s, f), f.captions ? sayable(s.say) : 0, lineTime(s), p && secondsOf(p, f), ...(cued(s) ? [s.sayAt] : []), room(f)] : [])]) }
 const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
   s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
 const cutKey = f => composed(f) ? hash([2, ...(f.kind === 'demo' ? [f.scenes.map(s => s.voice && s.voice.file), f.voice.kind, f.voice.id] : []), f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
-module.exports = { sentences, cued, composed, chapters, picked, cleanFeatures, lineTime, LINE_IN, V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, twin, move, set,
+module.exports = { room, sentences, cued, composed, chapters, picked, cleanFeatures, lineTime, LINE_IN, V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, twin, move, set,
   cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, asksLength, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

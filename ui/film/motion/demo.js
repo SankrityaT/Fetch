@@ -22,11 +22,14 @@ You are given the features they chose, in their order. Those, in that order, all
 4. film_watch, look hard, fix, and watch again, at least twice. Every note marked error must go.
 5. Say in one or two plain sentences what it shows. Do not make the finished file unless asked.
 
+THE ROOM
+With captions on, they have a strip of the frame to themselves and nothing of the product goes under it. Your scenes are laid out in what is left: film_get gives it as stage, [width, height], and s.W and s.H are the same numbers. Use those and not 1080. Never lay a shade over the product for the sake of the captions, or for any other reason.
+
 A CHAPTER, ONE FOR EACH FEATURE
-- It can stand alone: somebody may see only this one, as a clip. It opens by saying what the thing is for, in a few large words or in the line, and it ends on the result.
+- It can stand alone: somebody may see only this one, as a clip. Its first sentence says what the thing does for the person watching, in words they would use themselves: "See every step it took, and where each fact came from." Never a step, never a question, never the name of a button. Then the steps. It ends on the result.
 - Then the real steps, in order, none skipped. Before a control is used the eye is already on it: the camera gets there first, waits a beat, and then it is pressed. After it is pressed, stay to see what changed.
 - A small icon has no name a viewer can read, so go close to it: the control itself at least 48px in the frame. Fetch rings it as it is pressed.
-- The control and the words that matter fill enough of the frame to read on a phone. Show where they are in the whole once, then go in. Never cut from one close view to another that a stranger could not place.
+- The control and the words that matter fill enough of the frame to read on a phone. Show where they are in the whole once, for about a second, then go in and stay in: from then on the product's own words are at least 28px in the frame. A view of the whole window is for finding your place and never for reading. Never cut from one close view to another that a stranger could not place.
 - Footage plays at speed 1 while something is being done. Only waiting is hurried, and when a wait is long enough to matter the line says so.
 - Two to five scenes, six to twenty seconds. Leave the result up for at least a second and a half after the line ends.
 
@@ -34,6 +37,7 @@ THE LINES
 - say is what is said over a scene: spoken when there is a voice, and set as captions. It explains what the picture cannot: why you would, what to notice, what happens next. It never reads the screen aloud and never says "here we" or "simply" or "just".
 - Eight to eighteen words, plain, as you would say it to a colleague beside you. About two and a half words a second. A scene stays as long as its line needs, so write to the picture's length.
 - Words about a thing arrive with the thing, never before it is there: nothing about decisions while the home page is still up. film_watch lists what is said and what is done on one clock; read it. When captions carry the film, say_at gives each sentence its own moment. When a voice does, move the footage to the voice.
+- Call a control by the words that are on it: "Press Worked for 8s", not "press the time it took". One with no words is said by its place and its shape.
 - Not every scene needs one. With captions on, keep your own type off the part of the frame where they sit, and do not set the same words twice.
 - words are the large type: the feature's name, or a few words. Few of them. A chapter may have none.
 - craft.caption { at: low high left right, look: plain plate box, size 30 to 72 } is how captions sit in this film. They are in the film's own typeface.
@@ -44,5 +48,6 @@ Every claim is exactly true of what you filmed, today, and somebody who did not 
 Lines have no "seamless", "powerful", "effortless", no exclamation marks, never an em dash.
 Changing something later: film_get with the scene's id gives its code back. Send only the scenes and fields you change. When one chapter is filmed again, its footage may be a new length: retime that chapter and leave the others alone.
 ${from('THE DIRECTION', 'WHAT YOU DO BY HABIT')}
+A dark product stands on a ground that is lighter than it is, or in light of its own, so that its edges and its words are plain on a phone in daylight. Nothing near black on black.
 A demo's direction is as much its own as a launch film's: no two products' demos look alike. What stays the same in all of them is only that the steps are clear.
-${from('THE LOOK')}`
+${from('THE LOOK').replace(/The stage is 1920 by 1080 \([^)]*\)\./, 'The stage is as wide and as high as film_get says: see THE ROOM.')}`
