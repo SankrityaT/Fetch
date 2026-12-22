@@ -90,6 +90,20 @@ body { flex-direction:row; }
 .film-body { display:grid; grid-template-columns:minmax(360px, 45fr) minmax(400px, 55fr); min-height:0; }
 
 /* the script */
+.direction { margin:0 0 10px; padding:16px 18px 14px 20px; border-radius:16px; background:var(--ink-1); box-shadow:0 0 0 1px var(--line); }
+.direction summary { list-style:none; display:grid; grid-template-columns:minmax(0,1fr) 20px; gap:2px 12px; cursor:pointer; }
+.direction summary::-webkit-details-marker { display:none; }
+.direction summary b { font:400 13px/20px var(--font-ui); color:var(--text-2); }
+.direction summary p { grid-column:1; font:400 16px/24px var(--font-display); color:var(--text-0); text-wrap:pretty; }
+.direction summary svg { grid-column:2; grid-row:1; color:var(--text-2); transition:transform var(--dur-2); }
+.direction[open] summary svg { transform:rotate(180deg); }
+.direction-in { margin-top:12px; }
+.direction .kv { padding:7px 0; } .direction .kv > span:first-child { line-height:21px; }
+.direction .kv p, .direction .kv li { font:400 14px/21px var(--font-ui); color:var(--text-1); }
+.direction .kv ul { list-style:none; display:grid; gap:3px; }
+.direction-do { display:flex; gap:6px; margin:12px 0 0 -2px; }
+.ask-look { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text-2); }
+.ask-look select { background:var(--wash); color:var(--text-0); border:0; border-radius:8px; height:32px; padding:0 8px; font:400 14px/20px var(--font-ui); max-width:200px; }
 .script { overflow-y:auto; padding:10px 14px 40px 14px; scrollbar-gutter:stable; }
 .script-wait { padding:26px 24px; display:grid; gap:14px; }
 .lead { font:400 24px/1.35 var(--font-display); letter-spacing:-.01em; text-wrap:pretty; }

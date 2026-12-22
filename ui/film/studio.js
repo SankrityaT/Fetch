@@ -21,7 +21,8 @@
   const SHOTS = [['wide', 'Wide'], ['push', 'Move in'], ['close', 'Close'], ['proof', 'Lift out']]
   const KINDS = [['launch', 'Launch film'], ['walk', 'Walkthrough']]
   const LENGTHS = { launch: [15, 25, 35, 50], walk: [30, 45, 60, 90] }
-  const GROUNDS = [['silk', 'Silk'], ['waves', 'Waves'], ['beam', 'Light'], ['aura', 'Glow'], ['mesh', 'Haze'], ['studio', 'Studio'], ['dots', 'Dots']]
+  const GROUNDS = [['silk', 'Silk'], ['waves', 'Waves'], ['beam', 'Light'], ['aura', 'Glow'], ['mesh', 'Haze'], ['studio', 'Studio'], ['dots', 'Dots'], ['paper', 'Paper'], ['ruled', 'Grid'], ['planes', 'Shapes'], ['stripes', 'Stripes'], ['halftone', 'Halftone'], ['contour', 'Map'], ['sky', 'Sky'], ['mosaic', 'Pixels'], ['own', 'Made for it']]
+  const SAID = [['structure', 'Story'], ['pace', 'Pace'], ['camera', 'Camera'], ['turns', 'Changes'], ['type', 'Type'], ['colour', 'Colour'], ['place', 'Places'], ['sound', 'Sound'], ['sign', 'Its own move'], ['never', 'Never']]
   const MOODS = [['bright', 'Bright'], ['warm', 'Warm'], ['deep', 'Deep'], ['epic', 'Epic']]
   const launch = f => (f || st.film || {}).kind === 'launch'
   const LOOKS = [['studio', 'Studio'], ['product', 'Its colours'], ['paper', 'Paper'], ['clean', 'Clean'], ['film', 'Film'], ['bare', 'Bare']]
@@ -81,6 +82,7 @@
               <span class="pick-set" data-pick="seconds">${LENGTHS[start.kind].map(n => `<button type="button" data-v="${n}" aria-pressed="${n === start.seconds}">${n}s</button>`).join('')}</span>
               <span class="pick-set" data-pick="aspect">${Object.entries(SHAPES).map(([k, [w]]) => `<button type="button" data-v="${k}" aria-pressed="${k === start.aspect}">${w}</button>`).join('')}</span>
             </span>
+            ${start.kind === 'launch' && st.list.some(f => f.direction) ? `<label class="ask-look"><span>Look</span><select id="homeLook"><option value="">Made for this product</option>${st.list.filter(f => f.direction).slice(0, 12).map(f => `<option value="${f.id}" ${start.like === f.id ? 'selected' : ''}>Like ${esc(f.name)}</option>`).join('')}</select></label>` : ''}
             <button type="button" class="btn" id="homeWhole">Make the whole film</button>
             <button type="submit" class="btn btn-primary" id="homeWrite">${start.kind === 'launch' ? 'Direct it' : 'Write the script'}</button>
           </div>
@@ -96,6 +98,7 @@
       b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)))
       if (k === 'kind') { start.seconds = LENGTHS[start.kind][1]; const t = $id('homeText').value, u = $id('homeUrl').value; paintHome(); $id('homeText').value = t; $id('homeUrl').value = u }
     })
+    if ($id('homeLook')) $id('homeLook').onchange = e => { start.like = e.target.value || null }
     $id('homeText').addEventListener('input', e => { fit(e.target); e.target.style.maxHeight = '220px' })
     $id('homeText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); begin(false) } })
     $id('homeAsk').onsubmit = e => { e.preventDefault(); begin(false) }
@@ -116,7 +119,7 @@
     if (how === 'tour' && !at) { $id('homeUrl').focus(); return say('Say where the page is first.') }
     const r = await ipcRenderer.invoke('film-new', { ask, url: at, ...start, ...(how ? { kind: 'walk', seconds: 45 } : {}) })
     if (!r.ok) return say(r.error, 'bad')
-    $id('homeText').value = ''; $id('homeUrl').value = ''
+    $id('homeText').value = ''; $id('homeUrl').value = ''; start.like = null
     await open(r.value)
     if (how === 'tour') { await act('tour') } else if (how === 'blank') { await act('write', [{ title: '', say: '', steps: at ? [{ do: 'open' }] : [] }]); edit('S1') } else { const g = await act('make', ask, whole); after(g) }
   }
@@ -221,6 +224,22 @@
 
   // ── the script ───────────────────────────────────────────────────────────
   const STATE = { failed: ['warning-circle-fill', 'It did not work'], changed: ['arrows-clockwise', 'Changed since it was shot'], yours: ['video-camera', 'You film this one'] }
+  // What the film is like and why, before anything in it: the one thing that keeps it from
+  // being the film everybody else got
+  function paintDirection(el, f) {
+    let row = el.querySelector('.direction'); const d = f.direction
+    if (!launch(f) || !d || !d.idea) { if (row) row.remove(); return }
+    const sig = JSON.stringify([d, !!f.busy, !!st.live, st.crew && 1])
+    if (!row) { row = document.createElement('details'); row.className = 'direction' }
+    if (row.sig !== sig) { row.sig = sig; const off = f.busy || st.live ? 'disabled' : ''
+      row.innerHTML = `<summary><b>${esc(d.name || 'Direction')}</b><p>${esc(d.idea)}</p>${icon('caret-down')}</summary><div class="direction-in">
+        ${(d.from || []).length ? `<div class="kv"><span>Comes from</span><ul>${d.from.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${SAID.filter(([k]) => d[k]).map(([k, w]) => `<div class="kv"><span>${w}</span><p>${esc(d[k])}</p></div>`).join('')}
+        <div class="direction-do">${st.crew ? `<button class="btn btn-sm" data-dir="another" ${off}>Try another direction</button>` : ''}<button class="btn btn-sm btn-ghost" data-dir="follow">New film in this look</button></div></div>`
+      row.onclick = async e => { const b = e.target.closest('[data-dir]'); if (!b) return
+        if (b.dataset.dir === 'follow') { start.kind = 'launch'; start.like = f.id; show('films'); paintHome(); $id('homeUrl').value = f.product.url || ''; return $id('homeText').focus() }
+        const id = await act('another'); if (id) { await open(id); after(await act('make', f.brief.ask, false)) } } }
+    if (el.firstChild !== row) el.prepend(row)
+  }
   function paintScript() {
     const el = $id('script'), f = st.film
     el.dataset.kind = f.kind
@@ -233,6 +252,7 @@
     // Rows are kept between paints, so a line being typed is never taken away by news
     const keep = new Map([...el.querySelectorAll('.scene')].map(n => [n.dataset.id, n]))
     if (el.querySelector('.script-wait')) el.innerHTML = ''
+    paintDirection(el, f)
     let t = 0
     f.scenes.forEach((s, i) => {
       let row = keep.get(s.id)
@@ -240,7 +260,8 @@
       keep.delete(s.id)
       const sig = JSON.stringify([s, s.id === st.at, f.busy && f.busy.scene === s.id && [f.busy.stepAt, f.busy.doing], !!f.busy, Math.round(t), f.voice.kind, i, f.look])
       if (row.sig !== sig && !(field(document.activeElement) && row.contains(document.activeElement))) { row.sig = sig; drawScene(row, s, t, i) }
-      if (el.children[i] !== row) el.insertBefore(row, el.children[i] || null)
+      const at = i + (el.querySelector('.direction') ? 1 : 0)
+      if (el.children[at] !== row) el.insertBefore(row, el.children[at] || null)
       if (!row.fitted) { row.fitted = true; row.querySelectorAll('textarea').forEach(fit) }
       t += s.seconds
     })
@@ -258,7 +279,7 @@
       ${lines.map(([k, v], n) => (on ? `<div class="${n ? 'scene-word' : 'scene-say'}" data-f="word" data-k="${esc(k)}" contenteditable="true" role="textbox" aria-label="Words" spellcheck="false" data-ph="No words">${slant(v)}</div>` : `<p class="${n ? 'scene-word' : 'scene-say'}">${slant(v)}</p>`)).join('') || `<p class="scene-say soft">${esc(s.title || 'No words')}</p>`}
       ${lines.length && s.title ? `<p class="scene-does">${esc(s.title)}</p>` : ''}
       ${on ? `<div class="kv"><span>Lasts</span><span class="stepper"><button class="btn btn-sm btn-ghost btn-icon" data-do="less" aria-label="Shorter" ${m.beats <= 2 ? 'disabled' : ''}><span aria-hidden="true">\u2212</span></button><b>${s.seconds.toFixed(1)}s</b><button class="btn btn-sm btn-ghost btn-icon" data-do="more" aria-label="Longer">${icon('plus')}</button></span></div>
-      ${kind ? `<div class="kv"><span>Stands on</span><span class="pick-set" data-set="ground">${GROUNDS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${kind === k}">${w}</button>`).join('')}</span></div>` : ''}
+      ${kind ? `<div class="kv"><span>Stands on</span><span class="pick-set" data-set="ground">${GROUNDS.filter(([k]) => (st.wide === s.id ? k !== 'own' || kind === k : f.scenes.some(x => x.motion && x.motion.ground && x.motion.ground.kind === k))).map(([k, w]) => `<button data-v="${k}" aria-pressed="${kind === k}" ${k === 'own' && kind !== k ? 'disabled' : ''}>${w}</button>`).join('')}${st.wide === s.id ? '' : '<button data-do="wide">Others</button>'}</span></div>` : ''}
       <div class="scene-tail"><span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
     row.fitted = row.isConnected
     row.querySelectorAll('[contenteditable]').forEach(wordField)
@@ -312,6 +333,7 @@
     if (d && d.dataset.do === 'add') return addScene(null)
     if (!row) return
     const id = row.dataset.id
+    if (d && d.dataset.do === 'wide') { st.wide = id; row.sig = null; return paintScript() }
     if (set && set.parentNode.dataset.set === 'ground') { const m = st.film.scenes.find(x => x.id === id).motion; return act('write', [{ id, ground: { ...m.ground, kind: set.dataset.v } }]) }
     if (set && set.parentNode.dataset.set) return act('write', [{ id, [set.parentNode.dataset.set]: set.dataset.v }])
     if (id !== st.at) { const words = e.target.matches('textarea'), pos = words ? e.target.selectionStart : 0; pick(id); if (words) { const t = $id('script').querySelector(`[data-id="${id}"] textarea.scene-say`); if (t) { t.focus(); t.setSelectionRange(pos, pos) } } return }
@@ -562,8 +584,8 @@
       const macs = v.mac.map((m, i) => `<option value="mac:${esc(m.id)}" ${f.voice.kind === 'mac' && (f.voice.id === m.id || (!f.voice.id && !i)) ? 'selected' : ''}>${esc(m.id)}</option>`).join('')
       const set = (k, list, cur) => `<span class="pick-set" data-k="${k}">${list.map(([x, w]) => `<button data-v="${x == null ? '' : x}" aria-pressed="${x === cur}">${w}</button>`).join('')}</span>`
       p.innerHTML = `<label class="set-row"><span>Product</span><input class="input" id="setUrl" value="${esc(f.product.url)}" placeholder="An address, or localhost:3000" spellcheck="false"></label>
-        ${launch(f) ? `<div class="set-row"><span>Music</span>${set('mood', MOODS, f.mood)}</div>
-        <div class="set-row"><span>Tempo</span>${set('bpm', [[100, 'Easy'], [118, 'Steady'], [132, 'Fast']], f.bpm)}</div>` : `<div class="set-row tall"><span>Look</span><div class="looks" data-k="look">${LOOKS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${f.look === k}" ${k === 'product' && !f.product.colours ? 'disabled' : ''}><i data-look="${k}" ${k === 'product' && f.product.colours ? `style="background:${f.product.colours.accent || f.product.colours.ground}"` : ''}></i>${w}</button>`).join('')}</div></div>
+        ${launch(f) ? `${f.direction && f.direction.score ? '' : `<div class="set-row"><span>Music</span>${set('mood', MOODS, f.mood)}</div>`}
+        <div class="set-row"><span>Tempo</span>${set('bpm', [[Math.max(70, Math.round(f.bpm * 0.9)), 'Slower'], [f.bpm, `${f.bpm}`], [Math.min(170, Math.round(f.bpm * 1.1)), 'Faster']], f.bpm)}</div>` : `<div class="set-row tall"><span>Look</span><div class="looks" data-k="look">${LOOKS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${f.look === k}" ${k === 'product' && !f.product.colours ? 'disabled' : ''}><i data-look="${k}" ${k === 'product' && f.product.colours ? `style="background:${f.product.colours.accent || f.product.colours.ground}"` : ''}></i>${w}</button>`).join('')}</div></div>
         <label class="set-row"><span>Voice</span><select class="input" id="setVoice"><optgroup label="On this Mac">${macs}</optgroup>${v.eleven.connected ? `<optgroup label="ElevenLabs">${v.eleven.voices.map(x => opt(`eleven:${x.id}`, x.name)).join('')}</optgroup>` : ''}<optgroup label="Or">${opt('you:', 'You, line by line')}${opt('none:', 'No voice, captions only')}</optgroup></select></label>
         <div class="set-row"><span>Music</span>${set('music', [[null, 'None'], ['warm', 'Warm'], ['bright', 'Bright'], ['calm', 'Calm']], f.music)}</div>
         <div class="set-row"><span>Captions</span>${set('captions', [[true, 'On'], [false, 'Off']], f.captions)}</div>

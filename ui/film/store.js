@@ -57,7 +57,7 @@ function save(id) {
 function list() {
   scan()
   return [...live.values()].map(({ dir, film }) => ({ id: film.id, name: film.name, updated: film.updated, scenes: film.scenes.length,
-    seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), poster: posterOf(dir, film), aspect: film.aspect, kind: film.kind }))
+    seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), poster: posterOf(dir, film), aspect: film.aspect, kind: film.kind, direction: (film.direction && film.direction.idea && film.direction.name) || null }))
     .sort((a, b) => b.updated - a.updated)
 }
 function posterOf(dir, film) {
