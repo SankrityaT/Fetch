@@ -51,7 +51,11 @@ module.exports = ({ askPerson, prefs }) => {
 
   return {
     async 'film.list'() { return { films: Service.list().map(f => ({ film: f.id, name: f.name, scenes: f.scenes, seconds: f.seconds, next: f.next.do, updated: new Date(f.updated).toISOString() })) } },
-    async 'film.get'(args = {}) { return brief(film(args), args.scenes || (args.code ? true : null)) },
+    async 'film.get'(args = {}) {
+      const f = film(args), out = brief(f, args.scenes || (args.code ? true : null))
+      if (Array.isArray(args.parts) && args.parts.length) out.inside = args.parts.slice(0, 6).map(n => { const p = f.pieces.find(x => x.name === n); if (!p) return { name: n, missing: true }; let it = {}; try { it = JSON.parse(fs.readFileSync(p.file, 'utf8')) } catch {}; return { name: n, w: p.w, h: p.h, inside: p.parts, elements: 'each line: its number (use [data-e="n"]), x,y, size, its own words', tree: (it.tree || []).join('\n') } })
+      return out
+    },
     async 'film.look'(args = {}, ctx) {
       const f = film(args)
       if (args.url && !f.product.url) { await mayOpen(f, ctx, args.url) } else await mayOpen(f, ctx)

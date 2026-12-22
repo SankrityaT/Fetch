@@ -19,7 +19,7 @@ function install() {
     const plain = document.createElement('div'); plain.style.cssText = 'all:initial;display:block;position:absolute;left:-9999px'; document.documentElement.append(plain)
     const base = getComputedStyle(plain), names = [...base].filter(p => !SKIP.test(p)), rest = {}; for (const p of names) rest[p] = base.getPropertyValue(p)
     rest.position = 'static'; rest.left = rest.right = rest.top = rest.bottom = 'auto'
-    const urls = [], fams = new Set(), chars = new Set(), parts = [], took = new Map()
+    const urls = [], fams = new Set(), chars = new Set(), tree = [], parts = [], took = new Map()
     let count = 0
     const url = u => { let i = urls.indexOf(u); if (i < 0) i = urls.push(u) - 1; return `fetch-lift:${i}:` }
     const inUrls = v => v.replace(/url\("?([^")]+)"?\)/g, (m, u) => (/^data:/.test(u) ? m : /^#|#[\w-]+$/.test(u) && u.split('#')[0] === location.href.split('#')[0] ? `url(#${u.split('#')[1]})` : `url('${url(u)}')`))
@@ -71,7 +71,8 @@ function install() {
       return new XMLSerializer().serializeToString(c)
     }
 
-    function walk(el, up, top) {
+    const at0 = root.getBoundingClientRect()
+    function walk(el, up, top, deep = 0) {
       if (++count > 2600) return ''
       const cs = getComputedStyle(el), tag = el.tagName.toLowerCase()
       if (cs.display === 'none' || /^(script|style|noscript|template|link|meta|title|head|iframe|object|embed)$/.test(tag)) return ''
@@ -83,6 +84,8 @@ function install() {
       const words = (el.getAttribute('aria-label') || el.innerText || el.placeholder || el.value || '').replace(/\s+/g, ' ').trim()
       const r = el.getBoundingClientRect()
       const add = (kind, extra) => { const n = name(words || kind); if (!n) return; attr += ` data-part="${n}"`; parts.push({ part: n, kind, ...(words && slug(words) !== n ? { says: words.slice(0, 60) } : {}), w: Math.round(r.width), h: Math.round(r.height), ...extra }) }
+      // everything big enough to move has a number, so all of it can be reached
+      if (r.width > 5 && r.height > 5 && tree.length < 260 && deep < 14) { const id = tree.length; attr += ` data-e="${id}"`; const own2 = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data.trim()).join(' ').replace(/\s+/g, ' ').slice(0, 44); tree.push(`${' '.repeat(deep)}${id} ${Math.round(r.x - at0.x)},${Math.round(r.y - at0.y)} ${Math.round(r.width)}x${Math.round(r.height)}${own2 ? ` "${own2}"` : /^(img|svg|canvas|video)$/.test(tag) ? ` ${tag}` : ''}`) }
       // a line of like things: a grid of cards, the rows of a list
       const mates = el.parentElement && !top ? [...el.parentElement.children].filter(x => x.tagName === el.tagName && x.className === el.className) : []
       if (mates.length > 2 && r.width > 40 && r.height > 14) { const k = mates.indexOf(el); if (!k) { el.parentElement.__set = name('set') || 'set'; parts.push({ each: `[data-set="${el.parentElement.__set}"]`, count: mates.length, first: words.slice(0, 60), w: Math.round(r.width), h: Math.round(r.height) }) } attr += ` data-set="${el.parentElement.__set}" data-n="${k}"` }
@@ -105,7 +108,7 @@ function install() {
         const kids = el.shadowRoot ? el.shadowRoot.childNodes : tag === 'slot' && el.assignedNodes().length ? el.assignedNodes() : el.childNodes
         inner = pseudo(el, '::before', cs)
         const bare = /flex|grid/.test(cs.display), keep = /pre/.test(cs.whiteSpace)
-        for (const n of kids) { if (n.nodeType === 3) { if (n.data.trim() || (!bare && n.data)) inner += say(keep ? n.data : n.data.replace(/\s+/g, ' ')) } else if (n.nodeType === 1) inner += walk(n, cs) }
+        for (const n of kids) { if (n.nodeType === 3) { if (n.data.trim() || (!bare && n.data)) inner += say(keep ? n.data : n.data.replace(/\s+/g, ' ')) } else if (n.nodeType === 1) inner += walk(n, cs, false, deep + 1) }
         inner += pseudo(el, '::after', cs)
         if (tag === 'br') return '<br>'
       }
@@ -124,7 +127,7 @@ function install() {
     for (const s of [...document.styleSheets, ...document.adoptedStyleSheets]) { try { read(s.cssRules, s.href) } catch { if (s.href) sheets.push(s.href) } }
     let ground = null; for (let n = root; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/, 0\)$|transparent/.test(c)) { ground = c; break } }
     const cs = getComputedStyle(root)
-    return { html, w: Math.ceil(whole ? innerWidth : r.width), h: Math.ceil(whole ? Math.max(innerHeight, Math.min(document.documentElement.scrollHeight, innerHeight * 3)) : r.height), px: { x: r.x, y: r.y, w: r.width, h: r.height }, urls, faces, sheets, fams: [...fams], chars: [...chars], parts: parts.slice(0, 90), ground, radius: cs.borderTopLeftRadius, count }
+    return { html, w: Math.ceil(whole ? innerWidth : r.width), h: Math.ceil(whole ? Math.max(innerHeight, Math.min(document.documentElement.scrollHeight, innerHeight * 3)) : r.height), px: { x: r.x, y: r.y, w: r.width, h: r.height }, urls, faces, sheets, fams: [...fams], chars: [...chars], parts: parts.slice(0, 90), tree, ground, radius: cs.borderTopLeftRadius, count }
   }
   return true
 }
@@ -164,7 +167,7 @@ async function whole(raw, get, resize = (b, t) => [b, t]) {
     const d = /^data:/.test(pick) ? pick : await data(new URL(pick, f.base).href)
     css.push(`@font-face{font-family:"${say(f.css, 'font-family').replace(/["']/g, '')}";font-weight:${f.weight};font-style:${f.style};${f.range ? `unicode-range:${f.range};` : ''}src:url(${d})}`)
   }
-  return { html, fontCss: css.join('\n'), w: raw.w, h: raw.h, parts: raw.parts, ground: raw.ground, radius: raw.radius }
+  return { html, fontCss: css.join('\n'), w: raw.w, h: raw.h, parts: raw.parts, tree: raw.tree, ground: raw.ground, radius: raw.radius }
 }
 
 module.exports = { source: `(${install.toString()})()`, install, whole, facesFor, inRange }

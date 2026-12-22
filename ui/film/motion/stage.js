@@ -276,7 +276,7 @@
     } else if (e.kind === 'dive' || e.kind === 'pull') {
       // one long zoom shared by both: in through a thing on the first, and on into the second
       const q = ease(e.ease || [0.72, 0, 0.18, 1])(p), into = e.kind === 'dive', far = Math.log(into ? 9 : 5)
-      const ka = Math.exp((into ? 1 : -1) * far * q), kb = Math.exp((into ? -1 : 1) * far * (1 - q) * 0.62), v = clamp((q - (into ? 0.28 : 0.06)) / 0.3)
+      const ka = Math.exp((into ? 1 : -1) * far * q), kb = into ? mix(1, 0.92, 1 - q) : mix(1, 2.4, 1 - q), v = clamp((q - (into ? 0.28 : 0.06)) / 0.3)
       A.willChange = 'transform'; A.transformOrigin = `${cx}px ${cy}px`; A.transform = `translate(${(W / 2 - cx) * clamp(q * 1.6)}px,${(H / 2 - cy) * clamp(q * 1.6)}px) scale(${ka})`; A.opacity = String(into ? 1 : 1 - clamp((q - 0.1) / 0.3)); A.filter = `blur(${(clamp(q * 1.8) * 9 / (into ? ka : 1)).toFixed(2)}px)`
       B.opacity = String(v); b.worldWrap.style.transform = b.over.style.transform = `scale(${kb})`; b.worldWrap.style.transformOrigin = b.over.style.transformOrigin = '50% 50%'; b.worldWrap.style.filter = q < 0.98 ? `blur(${((1 - q) * 14).toFixed(2)}px)` : 'none'
     } else if (e.kind === 'flare') {

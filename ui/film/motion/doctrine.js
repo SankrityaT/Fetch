@@ -60,7 +60,7 @@ Math.random, Date, timers and css animations are not allowed: the frame at t mus
 HTML
 - The stage is 1920 by 1080 (1080 by 1920 tall, 1080 square). Position with css, usually position:absolute. Css is scoped to its scene. Do not style class names starting fx-.
 - Every line on screen is a slot: html says <div class="line">{{line}}</div> and words says { "line": "Decide it *once*" }. The person edits words. *Stars* become <em>, which you style.
-- <piece name="week" scale="1.74"></piece> places a lifted part at that size: natural size times scale. Inside it, address what film_lift listed: [data-part="plan-the-week"], [data-set="set"] and [data-n="0"], [data-field], [data-check], [data-tick]. Restyle a part only to seat it in the light (box-shadow, or its ink on a dark ground), never to redesign it.
+- <piece name="week" scale="1.74"></piece> places a lifted part at that size: natural size times scale. Inside it, address what film_lift listed, or any element by its number (film_get with parts gives a part's whole tree: use [data-e="14"]): [data-part="plan-the-week"], [data-set="set"] and [data-n="0"], [data-field], [data-check], [data-tick]. Restyle a part only to seat it in the light (box-shadow, or its ink on a dark ground), never to redesign it.
 - An element with data-fixed is not moved by the camera: a line that stays while the product goes by.
 - Wrap a part that should turn in space in <div class="deep">.
 

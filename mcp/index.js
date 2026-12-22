@@ -1707,7 +1707,8 @@ export function build() {
     'film_get',
     {
       description: 'One film: its product, its settings, every scene with its line, steps and state (written, shot, changed, failed, yours), and what the last check found.',
-      inputSchema: z.object({ film: filmId, scenes: z.array(z.string()).optional().describe('In a launch film: the scenes to have back whole, with their html, css and js.') }),
+      inputSchema: z.object({ film: filmId, scenes: z.array(z.string()).optional().describe('In a launch film: the scenes to have back whole, with their html, css and js.'),
+        parts: z.array(z.string()).optional().describe('In a launch film: lifted parts to see inside of, every element with its number, place, size and words.') }),
     },
     async args => text(await drive('film.get', args)))
 

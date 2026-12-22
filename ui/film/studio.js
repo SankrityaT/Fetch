@@ -377,7 +377,7 @@
   function paintLive(el) {
     if (el.dataset.key !== 'stage') {
       el.dataset.key = 'stage'; Object.assign(live, { key: null, asked: null, plan: null, up: false, on: false })
-      el.innerHTML = '<iframe id="stageLiveFrame" class="stage-live" sandbox="allow-scripts" src="./film/motion/stage.html" tabindex="-1" title="The film"></iframe><div class="stage-tap"></div><p class="stage-none" id="stageWait"><span class="dots"></span></p>'
+      el.innerHTML = '<iframe id="stageLiveFrame" class="stage-live" sandbox="allow-scripts" src="./ui/film/motion/stage.html" tabindex="-1" title="The film"></iframe><div class="stage-tap"></div><p class="stage-none" id="stageWait"><span class="dots"></span></p>'
       live.el = $id('stageLiveFrame'); el.querySelector('.stage-tap').onclick = toggle
       new ResizeObserver(sizeLive).observe(el)
     }
