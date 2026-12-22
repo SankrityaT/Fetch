@@ -21,6 +21,20 @@
   const SHOTS = [['wide', 'Wide'], ['push', 'Move in'], ['close', 'Close'], ['proof', 'Lift out']]
   const LOOKS = [['studio', 'Studio'], ['product', 'Its colours'], ['paper', 'Paper'], ['clean', 'Clean'], ['film', 'Film'], ['bare', 'Bare']]
 
+  // What an agent says, with the little markdown it cannot help writing. Escaped first.
+  function md(t) {
+    const inline = x => esc(x).replace(/`([^`]+)`/g, '$1').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    return String(t || '').replace(/\s*\u2014\s*/g, ', ').trim().split(/\n\s*\n/).map(b => {
+      const out = []; let list = null
+      for (const l of b.split('\n')) {
+        const m = /^\s*(?:[-*\u2022]|(\d+)[.)])\s+(.*)$/.exec(l)
+        if (m) { if (!list) out.push(list = { tag: m[1] ? 'ol' : 'ul', items: [] }); list.items.push(m[2]) } else if (list && /^\s{2,}\S/.test(l)) list.items[list.items.length - 1] += ' ' + l.trim()
+        else if (l.trim()) { list = null; out.push({ tag: 'p', items: [l.replace(/^#+\s*/, '')] }) }
+      }
+      return out.map(o => (o.tag === 'p' ? `<p>${inline(o.items[0])}</p>` : `<${o.tag}>${o.items.map(i => `<li>${inline(i)}</li>`).join('')}</${o.tag}>`)).join('')
+    }).join('')
+  }
+
   /** Ask the service for something. Answers its value; a refusal is said out loud. */
   async function act(verb, ...args) {
     const r = await ipcRenderer.invoke('film-do', st.id, verb, ...args)
@@ -33,7 +47,7 @@
     st.list = await ipcRenderer.invoke('films-list')
     const el = $id('sideFilms')
     el.innerHTML = st.list.slice(0, 40).map(f => `<button class="side-row" data-film="${f.id}" aria-current="${f.id === st.id && view() === 'film'}">
-      <span class="side-mark" data-state="${f.busy ? 'busy' : f.next.do === 'export' ? 'done' : ''}"></span><span class="side-name">${esc(f.name)}</span></button>`).join('')
+      <span class="side-mark" data-state="${f.busy ? 'busy' : f.next.do === 'export' ? 'done' : ''}"></span><span class="side-name">${esc(f.name.replace(/, (square|tall)$/, ''))}</span>${f.aspect === '9:16' ? '<small>Tall</small>' : f.aspect === '1:1' ? '<small>Square</small>' : ''}</button>`).join('')
     $id('sideFilmsHead').hidden = !st.list.length
     paintRecent()
   }
@@ -242,7 +256,7 @@
     const steps = s.by === 'you' ? '' : `<div class="kv"><span>Steps</span><ol class="steps">${s.stepsSaid.map((x, n) => `<li data-n="${n}" data-is="${bad && bad.step === n ? 'bad' : b && b.stepAt != null ? (n < b.stepAt ? 'done' : n === b.stepAt ? 'now' : '') : ''}"><input data-f="step" data-n="${n}" value="${esc(x)}" spellcheck="false"></li>`).join('')}
       <li class="step-new"><input data-f="step" data-n="${s.steps.length}" placeholder="${s.steps.length ? 'Then' : 'Click Sign up, type a name into Name, scroll to Pricing'}" spellcheck="false"></li></ol></div>`
     const fail = bad ? `<div class="scene-fail"><p>${esc(bad.why)}</p>${bad.ask ? '<p class="soft">Fetch stops before anything that could pay, send or delete.</p>' : s.take.near && s.take.near.can_press ? `<p class="soft">On the page instead: ${esc(s.take.near.can_press.slice(0, 7).join(', '))}</p>` : ''}
-      <div class="acts">${bad.ask ? `<button class="btn btn-sm" data-do="allow">Yes, do it</button>` : ''}${st.crew && !bad.ask && bad.where !== 'before' ? `<button class="btn btn-sm" data-do="mend">Ask for another way</button>` : ''}<button class="btn btn-sm btn-ghost" data-do="shoot">Try again</button><button class="btn btn-sm btn-ghost" data-do="signin">Sign in on the set</button></div></div>` : ''
+      ${f.busy ? '' : `<div class="acts">${bad.ask ? `<button class="btn btn-sm" data-do="allow">Yes, do it</button>` : ''}${st.crew && !bad.ask && bad.where !== 'before' ? `<button class="btn btn-sm" data-do="mend">Ask for another way</button>` : ''}<button class="btn btn-sm btn-ghost" data-do="shoot">Try again</button><button class="btn btn-sm btn-ghost" data-do="signin">Sign in on the set</button></div>`}</div>` : ''
     return `${fail}
       <div class="kv"><span>Shows</span><input class="field-bare" data-f="show" value="${esc(s.show)}" placeholder="What must be on screen"></div>
       <div class="kv"><span>Filmed by</span><span class="pick-set" data-set="by"><button data-v="fetch" aria-pressed="${s.by === 'fetch'}">Fetch</button><button data-v="you" aria-pressed="${s.by === 'you'}">You</button></span></div>
@@ -394,7 +408,7 @@
     if (el.sig === sig) return
     el.sig = sig
     const worked = m => (m.work && m.work.length ? `<details><summary>Worked for ${Math.max(1, Math.round((m.ms || 0) / 1000))}s, ${m.work.length} step${m.work.length === 1 ? '' : 's'}</summary><ul>${m.work.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '')
-    el.innerHTML = `${st.talk.slice(-30).map(m => (m.who === 'you' ? `<p class="said-you">${esc(m.text)}</p>` : `<div class="said" ${m.bad ? 'data-bad' : ''}>${worked(m)}${m.text ? `<p>${esc(m.text).replace(/\n+/g, '<br>')}</p>` : ''}</div>`)).join('')}
+    el.innerHTML = `${st.talk.slice(-30).map(m => (m.who === 'you' ? `<p class="said-you">${esc(m.text)}</p>` : `<div class="said" ${m.bad ? 'data-bad' : ''}>${worked(m)}${md(m.text)}</div>`)).join('')}
       ${l ? `<div class="said now"><p><span class="dots"></span>${esc(l.line || l.said || 'Thinking')}</p></div>` : ''}
       ${notes.map(n => `<div class="said note"><p>${n.scene ? `<b>${esc((f.scenes.find(s => s.id === n.scene) || {}).title || n.scene)}.</b> ` : ''}${esc(n.say)}</p>${st.crew ? `<button class="btn btn-sm btn-ghost" data-fix="${esc(`${n.say} ${n.fix || 'Fix it.'}`)}" data-scene="${n.scene || ''}">Fix this</button>` : ''}</div>`).join('')}`
     // the start of the newest thing said, not the end of it
@@ -463,7 +477,8 @@
 
   async function settings(btn) {
     if ($id('filmPop')) return closePop()
-    st.voices = st.voices || await ipcRenderer.invoke('film-voices')
+    // the panel opens now; the voices on this Mac take a moment to ask for
+    if (!st.voices) { st.voices = { mac: [], eleven: { connected: false, voices: [] } }; ipcRenderer.invoke('film-voices').then(v => { st.voices = v; if (st.draw) st.draw() }, () => { st.voices = null }) }
     const draw = p => {
       const f = st.film, v = st.voices, val = `${f.voice.kind}:${f.voice.id || ''}`
       const opt = (k, l) => `<option value="${esc(k)}" ${k === val || (k.endsWith(':') && val.startsWith(k) && f.voice.kind !== 'mac') ? 'selected' : ''}>${esc(l)}</option>`
@@ -500,7 +515,7 @@
       <button class="pop-row" data-out="srt">${icon('closed-captioning')} Save the captions</button>
       <button class="pop-row" data-out="show">${icon('folder-open')} Show it in Finder</button>
       <hr>${others.map(([k, [w]]) => `<button class="pop-row" data-shape="${k}">${icon('sparkle')} Make a ${w.toLowerCase()} one too</button>`).join('')}
-      <button class="pop-row" data-out="again">${icon('arrow-clockwise')} The product changed: shoot it all again</button>`, 'pop-out')
+      <button class="pop-row" data-out="again">${icon('arrow-clockwise')} Shoot it all again</button>`, 'pop-out')
     p.onclick = async e => {
       const b = e.target.closest('button'); if (!b) return
       closePop()

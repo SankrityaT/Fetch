@@ -32,7 +32,7 @@ const IDLE_MS = 4 * 60 * 1000
 const VIEWS = {
   '16:9': { w: 1280, h: 720, sharp: 2 },
   '1:1': { w: 896, h: 864, sharp: 2 },
-  '9:16': { w: 432, h: 800, sharp: 3, phone: true },
+  '9:16': { w: 432, h: 768, sharp: 3, phone: true },
 }
 const PHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
 
@@ -414,7 +414,7 @@ function roll1(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
     // The thing the scene is about, where it ended up. Named by the script, or else the
     // last thing it touched or checked for.
     let focus = null
-    if (scene.focus) { const hit = await page(s, `thing(${q(scene.focus)})`).catch(() => null); if (hit && hit.view) focus = { box: hit.box, name: scene.focus, card: hit.card } }
+    if (scene.focus) { const hit = await page(s, `thing(${q(scene.focus)})`).catch(() => null); if (hit && hit.view) focus = { box: hit.box, name: scene.focus, card: hit.card, ...(hit.row ? { row: hit.row } : {}) } }
     const lastBox = log.events.filter(e => e.box).pop()
     if (!focus && lastBox) focus = { box: lastBox.box, name: lastBox.name || lastBox.seen || '' }
     await still(s, pic).catch(() => {})

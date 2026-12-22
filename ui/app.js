@@ -733,6 +733,7 @@ function paintBrake(s) {
   const s2 = brakeState, who = escHtml((s2.held && s2.held.by) || s2.by || 'Your agent')
   pill.hidden = false
   pill.dataset.held = String(!!s2.held)
+  pill.dataset.own = String(!s2.by || s2.by === 'Agent')     // the film's own crew, whose page has its own Stop
   pill.innerHTML = s2.held
     ? `<span class="agent-brake-mark">${ico('pause-fill', 'icon-sm')}</span>` +
       `<span class="agent-brake-line">Stopped ${who}. It can do nothing in Fetch until you say so.</span>` +

@@ -17,6 +17,7 @@ body { flex-direction:row; }
 .side-head { font:400 13px/1 var(--font-ui); letter-spacing:0; color:var(--text-2); padding:0 10px; margin:22px 0 8px; }
 .side-films { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:2px; margin:0 -4px; padding:0 4px; }
 .side-films::-webkit-scrollbar { width:0; }
+.side-row small { margin-left:auto; flex:none; font-size:12px; color:var(--text-2); }
 .side-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:20px; }
 .side-mark { width:6px; height:6px; border-radius:50%; flex:none; margin:0 5px; background:var(--ink-4); }
 .side-mark[data-state="done"] { background:var(--text-1); }
@@ -75,10 +76,10 @@ body { flex-direction:row; }
 .film-card small { font-size:13px; color:var(--text-2); }
 
 /* ── a film ──────────────────────────────────────────────────────────── */
-.film { height:100%; display:grid; grid-template-rows:56px minmax(0,1fr) auto; }
+.film { height:100%; display:grid; grid-template-rows:56px minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr); }
 .film-head { display:flex; align-items:center; gap:6px; padding:0 14px 0 26px; -webkit-app-region:drag; }
 .film-head > :not(.grow) { -webkit-app-region:no-drag; }
-.film-name { font:400 19px/1.2 var(--font-display); letter-spacing:-.01em; color:var(--text-0); padding:4px 8px; margin-left:-8px; border-radius:7px; field-sizing:content; min-width:60px; max-width:min(440px, 38vw); text-overflow:ellipsis; user-select:text; }
+.film-name { font:400 19px/1.2 var(--font-display); letter-spacing:-.01em; color:var(--text-0); padding:4px 8px; margin-left:-8px; border-radius:7px; field-sizing:content; min-width:60px; flex:0 1 auto; max-width:min(440px, 38vw); text-overflow:ellipsis; user-select:text; }
 .film-name:hover { background:var(--wash); } .film-name:focus { background:var(--wash-2); outline:none; }
 .film-len { color:var(--text-2); font-size:14px; font-variant-numeric:tabular-nums; margin-left:4px; }
 .film-len[data-over="true"] { color:var(--text-0); }
@@ -157,6 +158,7 @@ body { flex-direction:row; }
 .said { max-width:94%; color:var(--text-0); animation:come .28s var(--ease-in); }
 @keyframes come { from { opacity:0; transform:translateY(5px) } }
 .said[data-bad] p { color:var(--warn); }
+.said p + p, .said p + ul, .said p + ol, .said ul + p, .said ol + p { margin-top:8px; } .said > ul, .said > ol { padding-left:18px; } .said > ul li + li, .said > ol li + li { margin-top:4px; } .said > ul li::marker { color:var(--text-2); } .said strong { font-weight:500; }
 .said.now p { color:var(--text-1); }
 .said summary { list-style:none; font-size:13px; color:var(--text-2); cursor:pointer; margin-bottom:2px; } .said summary:hover { color:var(--text-1); }
 .said details ul { list-style:none; font-size:13px; color:var(--text-2); margin:2px 0 8px; padding-left:12px; border-left:1px solid var(--line-2); }
@@ -198,3 +200,10 @@ body { flex-direction:row; }
 .looks i[data-look="studio"] { background:radial-gradient(90% 130% at 10% 0, #A87E45, transparent 62%), #2C2621; } .looks i[data-look="paper"] { background:#EDE6DA; } .looks i[data-look="clean"] { background:linear-gradient(#26221E,#171412); } .looks i[data-look="film"] { background:linear-gradient(120deg,#25323A,#1A1714 60%,#3A2A20); } .looks i[data-look="bare"] { background:repeating-linear-gradient(45deg,transparent 0 5px,var(--line) 5px 6px); }
 .looks [aria-pressed="true"] { color:var(--text-0); } .looks [aria-pressed="true"] i { box-shadow:0 0 0 2px var(--raise), 0 0 0 3.5px var(--text-0); }
 .out-file { display:flex; align-items:center; gap:13px; padding:8px 8px 12px; } .out-file .film-pic { width:92px; margin:0; border-radius:8px; flex:none; } .out-file div { min-width:0; display:grid; gap:2px; } .out-file b { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .out-file small { color:var(--text-2); font-size:13px; }
+
+/* The film's button already says what the crew is doing and stops it */
+html[data-view="film"] .agent-brake[data-own="true"][data-held="false"] { display:none; }
+
+.film-len { white-space:nowrap; flex:none; }
+.scene input:not(:focus) { text-overflow:ellipsis; }
+.pop-set .input { border-radius:10px; }

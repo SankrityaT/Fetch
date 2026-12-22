@@ -89,6 +89,19 @@ function install() {
   const where = el => { const b = boxOf(el); return { px: b, box: frac(b), view: inView(b), name: nameOf(el).slice(0, 80), tag: el.tagName.toLowerCase(),
     href: (el.closest && el.closest('a[href]') || {}).href || null, type: el.type || null } }
 
+  // The line of things this one stands in, five cards across a page, as one box: a gentle
+  // zoom on the third of them should not cut the first and the fifth in half.
+  const rowOf = el => {
+    for (let n = el, i = 0; n && n.parentElement && n !== document.body && i < 5; i++, n = n.parentElement) {
+      const me = boxOf(n), mates = [...n.parentElement.children].filter(c => c !== n && seen(c)).map(boxOf)
+        .filter(r => Math.abs(r.y - me.y) < me.h * 0.25 && Math.abs(r.h - me.h) < me.h * 0.5 && (r.x >= me.x + me.w - 2 || r.x + r.w <= me.x + 2))
+      if (!mates.length) continue
+      const all = [me, ...mates], x = Math.min(...all.map(r => r.x)), y = Math.min(...all.map(r => r.y))
+      return frac({ x, y, w: Math.max(...all.map(r => r.x + r.w)) - x, h: Math.max(...all.map(r => r.y + r.h)) - y })
+    }
+    return null
+  }
+
   const scrollerOf = el => { let n = el && el.parentElement
     while (n) { const s = getComputedStyle(n); if (/(auto|scroll|overlay)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 8) return n; n = n.parentElement || (n.getRootNode && n.getRootNode().host) }
     return document.scrollingElement || document.documentElement }
@@ -120,9 +133,9 @@ function install() {
         const r = boxOf(n), s = getComputedStyle(n), area = r.w * r.h / (innerWidth * innerHeight)
         if (area > 0.42 || r.w > innerWidth * 0.94) break
         const edged = parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== 'none' || (parseFloat(s.borderTopLeftRadius) > 3 && !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(s.backgroundColor))
-        if (edged && r.w > 40 && r.h > 24) return { ...where(n), card: true }
+        if (edged && r.w > 40 && r.h > 24) return { ...where(n), card: true, row: rowOf(n) }
       }
-      return { ...where(el), card: false }
+      return { ...where(el), card: false, row: rowOf(el) }
     },
     async bring(want, mode, instant) {
       const el = find(want, mode)

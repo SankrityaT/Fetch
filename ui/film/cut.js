@@ -88,7 +88,12 @@ function framing(scene, clips, flows = false) {
     const cap = scene.shot === 'push' ? 1.32 : scene.shot === 'proof' ? 1.65 : 2.1
     // something that already fills the frame is its own close-up
     const z = Targets.boxZoom(focus)
-    if (z && b - start > 1.1 && fit(focus, cap) >= 1.12) zooms.push({ start: r3(start), end: r3(b), ...Targets.boxZoom(focus, { scale: Math.min(fit(focus, cap), z.scale) }) })
+    let scale = z ? Math.min(fit(focus, cap), z.scale) : 0, on = focus
+    // One of a row: a real close-up may leave the others behind, but a gentle one that
+    // would slice through them takes in the whole row, or does not move at all
+    const row = Targets.cleanBox(scene.take.focus.row)
+    if (row && scale < 1.7 && row.w * scale > 0.98) { scale = Math.min(scale, 0.95 / row.w); on = { ...focus, x: row.x, w: row.w } }
+    if (b - start > 1.1 && scale >= 1.12) zooms.push({ start: r3(start), end: r3(b), ...Targets.boxZoom(on, { scale }) })
   }
   // The next scene starts on this same page, so the frame is back out before the cut and
   // the two run together. Otherwise it stays in, and the cut is the way out.
