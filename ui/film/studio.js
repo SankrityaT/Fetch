@@ -65,7 +65,7 @@
     if (el.sig === sig) return
     el.sig = sig
     el.innerHTML = `<h2>Your films</h2><div class="home-grid">${st.list.slice(0, 9).map(f => `<button class="clip" data-film="${f.id}">
-      <span class="clip-shot" ${f.poster ? `style="background-image:url('${url(f.poster, f.updated)}')"` : ''}>${f.poster ? '' : `<img src="${dog('sit-film')}" alt="">`}</span>
+      <span class="clip-shot" ${f.poster ? `data-whole="${f.aspect !== '16:9'}" style="--pic:url('${url(f.poster, f.updated)}')"` : ''}>${f.poster ? '' : `<img src="${dog('sit-film')}" alt="">`}</span>
       <span class="clip-body" style="display:block"><span class="clip-name" style="display:block">${esc(f.name)}</span><span class="clip-meta" style="display:block">${f.scenes ? `${clock(f.seconds)} \u00b7 ` : ''}${esc(window.side.says(f).words)}</span></span></button>`).join('')}</div>`
   }
 
