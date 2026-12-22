@@ -1098,7 +1098,7 @@ function migrateSidecars(dir) {
 // Takes from before this sit loose on the Desktop and keep their -edit naming.
 const ORIGINAL = 'Original'
 const TAGGED = /-(edit|cut|audio|trim|captions|converted|gif)$/
-const DEFAULT_ROOT = path.join(os.homedir(), 'Movies', 'Fetch')
+const DEFAULT_ROOT = path.join(process.env.FETCH_PROFILE || os.homedir(), 'Movies', 'Fetch')
 let takesRoot = () => DEFAULT_ROOT
 // main owns the save folder preference, so it tells us where the root is
 function setTakesRoot(fn) { if (typeof fn === 'function') takesRoot = fn }

@@ -143,6 +143,15 @@ function install() {
       if (instant) { isRoot(s) ? scrollBy({ top: px, behavior: 'instant' }) : s.scrollBy({ top: px, behavior: 'instant' }); return px }
       return glide(s, now + px)
     },
+    // Did the words arrive? By their letters, since a field may put its own marks between
+    holds(text) {
+      let el = document.activeElement
+      while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement
+      if (!el || el === document.body) return false
+      if (el.type === 'password' || el.tagName === 'IFRAME') return true
+      const bare = s => low(s).replace(/[^\p{L}\p{N}]+/gu, ''), v = bare('value' in el ? el.value : el.innerText), t = bare(text)
+      return !t || v.includes(t.slice(0, 12))
+    },
     clear() { const el = document.activeElement; if (el && 'value' in el && el.value) { el.select && el.select() } return !!el },
     async settled() {
       try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]) } catch {}

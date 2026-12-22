@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Your line</title><link rel="stylesheet" href="../../assets/fonts.css">
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;background:transparent;user-select:none;-webkit-font-smoothing:antialiased}
+main{position:absolute;inset:0;border-radius:22px;background:#171412;color:#F5F0E8;padding:20px 28px 22px;display:flex;flex-direction:column;-webkit-app-region:drag;box-shadow:inset 0 0 0 1px rgba(245,240,232,.09)}
+header{display:flex;justify-content:space-between;font:400 13px/18px Geist,system-ui;color:#91887D}
+p{margin:auto 0;font:400 28px/1.3 'Hedvig Letters Serif',Georgia,serif;letter-spacing:-.01em;text-wrap:pretty}
+p.long{font-size:22px}
+footer{font:400 14px/20px Geist,system-ui;color:#BFB6AB}
+</style></head><body><main><header><span id="at"></span><span id="len"></span></header><p id="say"></p><footer id="show"></footer></main>
+<script>
+const { ipcRenderer } = require('electron'), $ = i => document.getElementById(i)
+ipcRenderer.on('line', (e, l) => { $('at').textContent = l.at; $('len').textContent = l.seconds ? `about ${l.seconds} seconds` : ''; $('say').textContent = l.say || l.show || 'Show it in your own time.'; $('say').className = l.say.length > 110 ? 'long' : ''; $('show').textContent = l.say ? l.show : '' })
+</script></body></html>

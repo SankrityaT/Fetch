@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 
 const BUNDLE_ID = 'com.sankritya.fetch'
-const SOCKET = path.join(os.homedir(), 'Library', 'Application Support', 'Fetch', 'agent.sock')
+const SOCKET = process.env.FETCH_SOCKET || path.join(os.homedir(), 'Library', 'Application Support', 'Fetch', 'agent.sock')
 
 const log = (...a) => process.stderr.write('[fetch-mcp] ' + a.join(' ') + '\n')
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="films">
 <head>
 <meta charset="utf-8">
 <!-- Where this window may load anything from. It runs with node in it, and since the
@@ -17,46 +17,44 @@
 <link rel="stylesheet" href="./ui/app.css">
 <link rel="stylesheet" href="./ui/editor.css">
 <link rel="stylesheet" href="./ui/settings.css">
+<link rel="stylesheet" href="./ui/film/studio.css">
 </head>
 <body>
 
-<!-- draggable titlebar: traffic lights live at 18px, so content starts at 92 -->
-<header id="titlebar">
-  <div class="tb-brand">
-    <img class="tb-mark" src="./assets/mascot/idle.png" alt="">
-    <span class="tb-name">Fetch</span>
-  </div>
-
-  <nav class="seg" id="nav" role="tablist">
-    <button role="tab" data-view="record" aria-selected="true">
-      <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-record-fill"/></svg> Record</button>
-    <button role="tab" data-view="library" aria-selected="false">
-      <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-film-strip"/></svg> Library</button>
-    <button role="tab" data-view="editor" aria-selected="false" disabled>
-      <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-scissors"/></svg> Edit</button>
-    <button role="tab" data-view="activity" aria-selected="false">
-      <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-clock"/></svg> Activity
-    </button>
+<!-- The sidebar holds the window: the traffic lights sit in its top corner, and every view
+     starts at the window's own top edge. -->
+<aside id="side">
+  <div class="side-top"></div>
+  <button class="side-row side-new" id="sideNew"><svg><use href="./assets/icons/sprite.svg#i-plus"/></svg><span class="side-label">New film</span></button>
+  <nav id="nav" role="tablist" aria-label="Fetch">
+    <button class="side-row" role="tab" data-view="films" aria-selected="true"><svg><use href="./assets/icons/sprite.svg#i-house"/></svg><span class="side-label">Home</span></button>
+    <button class="side-row" role="tab" data-view="record" aria-selected="false"><svg><use href="./assets/icons/sprite.svg#i-record-fill"/></svg><span class="side-label">Record</span></button>
+    <button class="side-row" role="tab" data-view="library" aria-selected="false"><svg><use href="./assets/icons/sprite.svg#i-film-strip"/></svg><span class="side-label">Recordings</span></button>
+    <button class="side-row" role="tab" data-view="editor" aria-selected="false" disabled><svg><use href="./assets/icons/sprite.svg#i-scissors"/></svg><span class="side-label">Edit</span></button>
+    <button class="side-row" role="tab" data-view="activity" aria-selected="false"><svg><use href="./assets/icons/sprite.svg#i-clock"/></svg><span class="side-label">Activity</span></button>
   </nav>
-
-  <div class="tb-right">
-    <button class="btn btn-ghost btn-icon btn-sm" id="importBtn" data-tip="Import a video">
-      <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-upload-simple"/></svg></button>
-    <button class="btn btn-ghost btn-icon btn-sm" id="folderBtn" data-tip="Open the Fetch folder">
-      <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-folder-open"/></svg></button>
-    <button class="btn btn-ghost btn-icon btn-sm" id="gearBtn" data-tip="Settings">
-      <svg class="icon-sm"><use href="./assets/icons/sprite.svg#i-gear"/></svg></button>
+  <h2 class="side-head" id="sideFilmsHead" hidden>Films</h2>
+  <div class="side-films" id="sideFilms"></div>
+  <div class="side-foot">
+    <button class="side-row" id="importBtn"><svg><use href="./assets/icons/sprite.svg#i-upload-simple"/></svg><span class="side-label">Import a video</span></button>
+    <button class="side-row" id="folderBtn"><svg><use href="./assets/icons/sprite.svg#i-folder-open"/></svg><span class="side-label">Open the folder</span></button>
+    <button class="side-row" id="gearBtn"><svg><use href="./assets/icons/sprite.svg#i-gear"/></svg><span class="side-label">Settings</span></button>
   </div>
-</header>
+</aside>
+<div id="dragbar"></div>
 
 <main id="stage">
 
+  <!-- where a film starts, and a film -->
+  <section class="view" data-view="films"><div id="homeMount" style="height:100%"></div></section>
+  <section class="view" data-view="film" hidden><div id="filmMount" style="height:100%"></div></section>
+
   <!-- ═══════════════ RECORD (hero) ═══════════════ -->
-  <section class="view" data-view="record">
+  <section class="view" data-view="record" hidden>
     <div class="hero">
       <img class="biscuit hero-dog" id="biscuit" src="./assets/mascot/idle.png" alt="">
 
-      <h1 class="hero-title">What are we recording <em class="accent">today</em>?</h1>
+      <h1 class="hero-title">What are we recording?</h1>
       <p class="hero-sub" id="biscuitLine">Screen, camera and mic. Set it up once and go.</p>
 
       <!-- The composer is the way in. Recording is what Fetch does, but "what are we
@@ -112,7 +110,7 @@
   <!-- ═══════════════ LIBRARY ═══════════════ -->
   <section class="view" data-view="library" hidden>
     <div class="lib-head">
-      <h2>Library</h2>
+      <h2>Recordings</h2>
       <span class="chip chip-static" id="libCount">0 clips</span>
       <div style="flex:1"></div>
       <button class="btn btn-sm" id="libName" hidden>
@@ -164,5 +162,6 @@
 <script src="./ui/tooltip.js"></script>
 <script src="./ui/model-picker.js"></script>
 <script src="./ui/chat.js"></script>
+<script src="./ui/film/studio.js"></script>
 </body>
 </html>

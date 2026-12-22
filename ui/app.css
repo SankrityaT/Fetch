@@ -17,7 +17,7 @@
 }
 #titlebar button, #titlebar .seg { -webkit-app-region:no-drag; }
 .tb-brand { display:flex; align-items:center; gap:var(--s-2); }
-.tb-name { font-family:var(--font-display); font-weight:800; font-size:var(--t-15); letter-spacing:-.03em; }
+.tb-name { font-family:var(--font-display); font-weight:400; font-size:var(--t-15); letter-spacing:-.012em; }
 /* Dead centre of the window, not centred in the leftover flex space, which
    would drift whenever the left or right group changed width. */
 #nav { position:absolute; left:50%; transform:translateX(-50%); }
@@ -72,7 +72,7 @@ body { display:flex; flex-direction:column; }
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--s-3);
   padding:var(--s-5); border-left:var(--edge); background:var(--ink-1);
 }
-.biscuit-line { font-family:var(--font-serif); font-style:italic; font-size:var(--t-18);
+.biscuit-line { font-family:var(--font-serif); font-size:var(--t-18);
   color:var(--text-1); text-align:center; line-height:1.35; }
 
 /* ── library ─────────────────────────────────────────────────────────── */
@@ -113,8 +113,7 @@ body { display:flex; flex-direction:column; }
   display:grid; place-items:center; }
 .clip-badges { position:absolute; left:8px; bottom:8px; display:flex; gap:5px; }
 .badge { height:19px; padding:0 7px; border-radius:var(--r-pill); background:rgba(11,10,9,.8);
-  backdrop-filter:blur(8px); font:600 var(--t-11)/19px var(--font-mono); letter-spacing:.02em;
-  text-transform:uppercase; color:var(--text-1); }
+  backdrop-filter:blur(8px); font:600 var(--t-11)/19px var(--font-mono); letter-spacing:.02em; color:var(--text-1); }
 .badge.gold { color:var(--fur-0); }
 .clip-body { padding:var(--s-3); }
 .clip-name { font-size:var(--t-12); line-height:18px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -153,13 +152,13 @@ body { display:flex; flex-direction:column; }
 #countdown { position:fixed; inset:0; z-index:90; display:grid; place-items:center;
   background:rgba(6,5,4,.55); backdrop-filter:blur(10px); }
 #countdown[hidden] { display:none; }
-#countNum { font-family:var(--font-display); font-weight:800; font-size:140px; letter-spacing:-.05em;
+#countNum { font-family:var(--font-display); font-weight:400; font-size:140px; letter-spacing:-.012em;
   color:var(--fur-1); animation:count 1s var(--ease-in); }
 @keyframes count { from{opacity:0; transform:scale(.6)} 60%{opacity:1} to{opacity:.85; transform:scale(1.06)} }
 
 /* ── source picker modal ─────────────────────────────────────────────── */
 .picker-tabs { display:flex; gap:var(--s-1); margin-bottom:var(--s-4); }
-.modal-title { font-family:var(--font-display); font-weight:800; font-size:var(--t-18); letter-spacing:-.03em; }
+.modal-title { font-family:var(--font-display); font-weight:400; font-size:var(--t-18); letter-spacing:-.012em; }
 
 /* ── hero ────────────────────────────────────────────────────────────── */
 .view[data-view="record"] { display:flex; align-items:center; justify-content:center; }
@@ -167,7 +166,7 @@ body { display:flex; flex-direction:column; }
   gap:var(--s-3); padding:var(--s-6); text-align:center; width:100%; max-width:600px;
   margin:auto; }
 .hero-dog { width:128px; height:128px; animation:bob 3.6s ease-in-out infinite; }
-.hero-title { font-size:var(--t-32); line-height:1.1; letter-spacing:-.035em;
+.hero-title { font-size:var(--t-32); line-height:1.1; letter-spacing:-.012em;
   text-wrap:balance; max-width:15ch; }
 .hero-sub { color:var(--text-1); font-size:var(--t-13); max-width:38ch; }
 .hero-cta { margin-top:var(--s-3); }
@@ -253,8 +252,8 @@ body { display:flex; flex-direction:column; }
 .wiz-head { display:flex; flex-direction:column; align-items:center; text-align:center;
   gap:var(--s-2); margin-bottom:var(--s-5); }
 .wiz-head .biscuit { width:56px; height:56px; animation:bob 3.6s ease-in-out infinite; }
-.wiz-head h3 { font-family:var(--font-display); font-weight:800; font-size:var(--t-24);
-  letter-spacing:-.03em; line-height:1.15; }
+.wiz-head h3 { font-family:var(--font-display); font-weight:400; font-size:var(--t-24);
+  letter-spacing:-.012em; line-height:1.15; }
 .wiz-head p { color:var(--text-1); font-size:var(--t-13); max-width:44ch; }
 
 /* two big choice cards, centred */
@@ -296,7 +295,7 @@ body { display:flex; flex-direction:column; }
 .shot-live { position:absolute; top:10px; left:10px; display:inline-flex; align-items:center; gap:6px;
   height:22px; padding:0 9px; border-radius:var(--r-pill);
   background:rgba(10,9,8,.78); backdrop-filter:blur(10px);
-  font:600 var(--t-11)/1 var(--font-ui); letter-spacing:.09em; text-transform:uppercase; color:var(--text-1); }
+  font:600 var(--t-11)/1 var(--font-ui);  color:var(--text-1); }
 .shot-live::before { content:''; width:5px; height:5px; border-radius:50%; background:var(--good);
   animation:pulse 1.6s infinite; }
 

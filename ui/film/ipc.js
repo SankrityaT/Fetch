@@ -1,0 +1,120 @@
+// The studio's line to the film service. One channel, one list of verbs, and every answer
+// is { ok, value } or { ok, error }, so a refusal reaches the page as a sentence.
+// Main-process module.
+
+const fs = require('fs')
+const path = require('path')
+const { ipcMain, dialog, shell, BrowserWindow, screen, clipboard } = require('electron')
+const Doc = require('./doc')
+const Store = require('./store')
+const Set_ = require('./set')
+const Service = require('./service')
+const Voice = require('./voice')
+const Crew = require('./crew')
+
+let prompter = null
+
+module.exports = ({ getWindow, getPrefs, saveRoot }) => {
+  const send = (ch, d) => { const w = getWindow(); if (w && !w.isDestroyed()) w.webContents.send(ch, d) }
+  Store.setRoot(saveRoot)
+  Service.setUp({ send, crew: Crew })
+  Crew.setUp({ send, pick: () => getPrefs().chatModel || null })
+  Store.onChange(() => send('films', null))
+
+  const edit = (id, fn, why) => Store.change(id, f => Doc.settle(fn(f)), { why })
+  const host = u => { try { return new URL(Set_.address(u)).host } catch { return null } }
+
+  const verbs = {
+    get: id => { Service.noticeHands(id); Crew.send(id); return Service.view(id) },
+    set(id, patch) {
+      let problems = []
+      edit(id, f => {
+        const p = { ...patch }
+        if (p.product && p.product.url) { p.product = { ...p.product, url: Set_.address(p.product.url) } }
+        const r = Doc.set(f, p); problems = r.problems
+        // an address the person typed is an address the set may open (ops.js mayOpen), and
+        // another product's colours and picture do not carry over to it
+        if (p.product && p.product.url) { const h = host(p.product.url); if (h !== r.film.brief.host) { r.film.product.colours = null; r.film.product.picture = null; r.film.product.font = null }; r.film.brief.host = h }
+        return r.film
+      }, 'set up')
+      if (problems.length) throw new Error(problems.join('. '))
+    },
+    // a step that cannot be read costs nothing: the script stays as it was
+    write(id, scenes, opts) {
+      const r = Doc.write(Store.get(id), scenes, opts)
+      if (r.problems.length) throw new Error(r.problems.map(p => p.replace(/^S\d+: /, '')).join('. '))
+      edit(id, () => r.film, 'wrote')
+      return r.changed
+    },
+    remove: (id, s) => { edit(id, f => Doc.remove(f, s), 'took a scene out') },
+    move: (id, s, to) => { edit(id, f => Doc.move(f, s, to), 'moved a scene') },
+    allow(id, s, n) { edit(id, f => { const x = f.scenes.find(y => y.id === s); if (x && x.steps[n]) x.steps[n].allowed = true; return f }, 'allowed a step') },
+    auto: (id, s) => { Store.change(id, f => { const x = f.scenes.find(y => y.id === s); if (x) x.hand = null; return f }) },
+    undo: id => { Store.back(id) }, redo: id => { Store.forward(id) },
+    go: id => Service.go(id), shoot: (id, s) => Service.shoot(id, s), cut: id => Service.cut(id), stop: id => Service.stop(id) || Crew.stop(id),
+    tour: id => Service.tour(id),
+    async make(id, ask, whole) {
+      await Crew.write(id, ask)
+      return whole && Store.get(id).scenes.length ? Service.go(id) : { stopped: 'written' }
+    },
+    ask: (id, text, o) => Crew.ask(id, text, o),
+    attach: (id, s, file) => Service.attach(id, s, file),
+    async pickFile(id, s) {
+      const r = await dialog.showOpenDialog(getWindow(), { title: 'Use a recording', properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mov', 'mp4', 'webm', 'mkv', 'm4v'] }] })
+      return r.canceled ? null : Service.attach(id, s, r.filePaths[0])
+    },
+    keepLine: (id, s, bytes) => Service.keepLine(id, s, bytes),
+    speak: async (id, s) => { const f = Store.get(id), x = f.scenes.find(y => y.id === s), v = await Voice.speak(f, x, Store.dirOf(id)); Store.change(id, g => { g.scenes.find(y => y.id === s).voice = v; return g }, { quiet: true }); return v },
+    useTake: (id, s, at) => Service.useTake(id, s, at),
+    byHand: (id, s) => Service.byHand(id, s),
+    reshape: (id, aspect) => Service.reshape(id, aspect),
+    signIn: id => Set_.signIn(Store.get(id)),
+    async export(id, what) {
+      const v = Service.view(id)
+      if (!v.cut || !fs.existsSync(v.cut.file)) throw new Error('Make the cut first.')
+      const ext = what === 'srt' ? 'srt' : 'mp4'
+      const r = await dialog.showSaveDialog(getWindow(), { title: 'Save the film', defaultPath: path.join(require('os').homedir(), 'Desktop', `${Store.safeName(v.name)}.${ext}`) })
+      if (r.canceled || !r.filePath) return null
+      if (ext === 'srt') fs.writeFileSync(r.filePath, Service.srt(id)); else fs.copyFileSync(v.cut.file, r.filePath)
+      return r.filePath
+    },
+    reveal: id => { const v = Service.view(id); shell.showItemInFolder(v.cut && fs.existsSync(v.cut.file) ? v.cut.file : path.join(v.dir, 'film.json')) },
+    async trash(id) { if (Service.busy(id)) throw new Error('Stop it first.'); const d = Store.dirOf(id); await shell.trashItem(d); Store.forget(id); send('films', null) },
+    copyScript: id => { const v = Service.view(id); clipboard.writeText(v.scenes.map(s => (s.kind === 'card' ? `[${s.card.headline}]${s.say ? `\n${s.say}` : ''}` : s.say)).filter(Boolean).join('\n\n')) },
+    // the words, over everything, while a person films their own scene
+    prompt(id, s) {
+      const v = Service.view(id), i = v.scenes.findIndex(x => x.id === s), x = v.scenes[i]
+      if (!prompter || prompter.isDestroyed()) {
+        const a = screen.getPrimaryDisplay().workArea, w = 620, h = 210
+        prompter = new BrowserWindow({ width: w, height: h, x: Math.round(a.x + (a.width - w) / 2), y: a.y + 10, frame: false, transparent: true, hasShadow: true, resizable: false, alwaysOnTop: true, focusable: false, skipTaskbar: true, show: false,
+          webPreferences: { nodeIntegration: true, contextIsolation: false } })
+        prompter.setAlwaysOnTop(true, 'screen-saver'); prompter.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+        prompter.setContentProtection(true)           // read it, never film it
+        prompter.loadFile(path.join(__dirname, 'prompter.html'))
+        prompter.webContents.once('did-finish-load', () => { prompter.webContents.send('line', card(v, i)); prompter.showInactive() })
+      } else prompter.webContents.send('line', card(v, i))
+      function card(f, n) { return { say: x.say, show: x.show, at: `Scene ${n + 1} of ${f.scenes.length}`, seconds: Math.round(Doc.speakTime(x.say)) } }
+    },
+    unprompt: () => { if (prompter && !prompter.isDestroyed()) prompter.destroy(); prompter = null },
+  }
+
+  ipcMain.handle('film-do', async (e, id, verb, ...args) => {
+    try {
+      if (!verbs[verb]) throw new Error(`Fetch does not know how to ${verb}.`)
+      const value = await verbs[verb](id, ...args)
+      return { ok: true, value: value === undefined ? null : value }
+    } catch (err) { return { ok: false, error: err.message, stopped: !!err.stopped } }
+  })
+  ipcMain.handle('films-list', () => { try { return Service.list() } catch (e) { console.error('[film]', e.message); return [] } })
+  ipcMain.handle('film-new', (e, o = {}) => {
+    try {
+      const url = o.url ? Set_.address(o.url) : null
+      const film = Store.create({ name: o.name || (url ? host(url).replace(/^www\./, '') : 'Untitled film'), ask: o.ask || '' })
+      Store.change(film.id, f => { const r = Doc.set(f, { seconds: o.seconds || 45, aspect: o.aspect || '16:9', ...(url ? { product: { url } } : {}) }).film; if (url) r.brief.host = host(url); return r }, { quiet: true })
+      return { ok: true, value: film.id }
+    } catch (err) { return { ok: false, error: err.message } }
+  })
+  ipcMain.handle('film-voices', () => Voice.list().catch(() => ({ mac: [], eleven: { connected: false, voices: [] } })))
+  ipcMain.handle('film-crew', async () => { await require('../agent-connect').primeWhich(); const p = Crew.pick(); return p ? { engine: p.engine } : null })
+  return { quit: () => { Set_.closeStage(); if (prompter && !prompter.isDestroyed()) prompter.destroy() } }
+}

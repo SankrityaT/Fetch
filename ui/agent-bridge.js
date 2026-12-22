@@ -149,6 +149,16 @@ const TITLES = {
   'edit.versions': 'Read the version history',
   'projects.list': 'Listed the projects',
   'projects.get': 'Looked up a project',
+  'film.list': 'Listed the films',
+  'film.get': 'Read a film',
+  'film.look': 'Looked at the product',
+  'film.write': 'Wrote a script',
+  'film.set': 'Set a film up',
+  'film.try': 'Tried some steps',
+  'film.shoot': 'Shot some scenes',
+  'film.cut': 'Made a cut',
+  'film.watch': 'Watched the cut',
+  'film.export': 'Finished a film',
 }
 
 // ── a shot is a take of one frame ────────────────────────────────────────
@@ -6280,6 +6290,10 @@ async function applySetup(win, args, heard) {
   })()`
   await win.webContents.executeJavaScript(js)
 }
+
+// ---------- films ----------
+// A film is written, shot and cut rather than recorded and trimmed (ui/film/)
+Object.assign(ops, require('./film/ops')({ askPerson: (...a) => askPerson(...a), prefs: () => (deps && deps.getPrefs ? deps.getPrefs() : {}) }))
 
 // ---------- wire ----------
 // Where renamed files went, old path to new. A take is renamed after it lands (from

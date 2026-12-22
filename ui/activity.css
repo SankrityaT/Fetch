@@ -11,7 +11,7 @@
 .act-list { padding:0 var(--s-6) var(--s-7); }
 
 .act-day {
-  font-size:var(--t-11); font-weight:600; letter-spacing:.09em; text-transform:uppercase;
+  font-size:var(--t-11); font-weight:600; 
   color:var(--text-2); padding:var(--s-5) 0 var(--s-2);
 }
 .act-day:first-child { padding-top:0; }

@@ -13,13 +13,22 @@ const FPS = 60
 const FRAME = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }
 const lum = h => { const c = h.match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16) / 255); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
 
+// The accent let down into the ground it comes from: a field of the product's colour that
+// the product can still stand on
+function wash(a, g) {
+  const p = h => h.match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)), x = p(a), y = p(g), k = lum(g) > 0.5 ? 0.24 : 0.3
+  return '#' + x.map((v, i) => Math.round(v * k + y[i] * (1 - k)).toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+
+
 // The same ground the scenes stand on, so a card is a quiet moment in the film and not a
 // slide from somewhere else
 function groundOf(film) {
   const c = film.product.colours
   if (film.look === 'paper') return { ground: '#EDE6DA', ink: '#2A241C' }
   if (film.look === 'clean' || film.look === 'film') return { ground: '#1A1714', ink: '#F6F1E9' }
-  if ((film.look === 'product' || film.look === 'bare') && c) return { ground: c.ground, ink: c.ink }
+  if (film.look === 'product' && c) { const g = wash(c.accent || c.ground, c.ground); return { ground: g, ink: Math.abs(lum(c.ink) - lum(g)) > 0.35 ? c.ink : lum(g) > 0.5 ? '#1A1714' : '#F8F3EA' } }
+  if (film.look === 'bare' && c) return { ground: c.ground, ink: c.ink }
   const pts = MESHES.studio
   return { ink: '#F8F3EA', ground: pts.slice(0, -1).map(([x, y, r, col]) => `radial-gradient(${r * 190}% ${r * 230}% at ${x * 100}% ${y * 100}%, ${col}, transparent)`).join(',') + `,${pts[pts.length - 1][3]}` }
 }
@@ -56,4 +65,4 @@ async function film_(film, scene, seconds, out) {
   } finally { try { win.destroy() } catch {} ; if (enc && enc.exitCode === null) enc.kill() }
 }
 
-module.exports = { film: (f, s, seconds, out) => Set_.alone(() => film_(f, s, seconds, out)), groundOf, FRAME, lum }
+module.exports = { film: (f, s, seconds, out) => Set_.alone(() => film_(f, s, seconds, out)), groundOf, wash, FRAME, lum }

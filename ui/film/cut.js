@@ -28,19 +28,13 @@ const r3 = n => Math.round(n * 1000) / 1000
 function lookOf(film) {
   const L = film.look, c = film.product.colours
   let patch = {}
-  if (L === 'product' && c) patch = { background: { kind: 'solid', color: wash(c.accent || c.ground, c.ground) }, frame: { padding: 0.07, radius: 16, shadow: 0.45 } }
+  if (L === 'product' && c) patch = { background: { kind: 'solid', color: Cards.wash(c.accent || c.ground, c.ground) }, frame: { padding: 0.07, radius: 16, shadow: 0.45 } }
   else if (L === 'bare') patch = { background: { kind: 'solid', color: c ? c.ground : '#1A1714' }, frame: { padding: 0.02, radius: 0, shadow: 0 } }
   else { const p = Look.findPreset(L === 'product' ? 'studio' : L); patch = p ? p.look : {} }
   const tall = film.aspect === '9:16'
   return Look.merge(Look.defaults(), { ...patch, frame: { ...(patch.frame || {}), padding: Math.min(0.05, (patch.frame || {}).padding || 0.05), aspect: film.aspect, ...(tall ? { radius: 40, padding: 0.06 } : {}) },
     motion: { reveal: 'none', fadeIn: 0, fadeOut: 0, zoomEase: 'smooth' },
     captions: { show: !!film.captions, highlight: 'none', scale: tall ? 0.9 : 1 }, focus: { dim: 0.26 }, cursor: { style: tall ? 'touch' : 'arrow', badge: false } }).look
-}
-// The accent let down into the ground it comes from: a field of the product's colour that
-// the product can still stand on
-function wash(a, g) {
-  const p = h => h.match(/[0-9a-f]{2}/gi).map(x => parseInt(x, 16)), x = p(a), y = p(g), k = Cards.lum(g) > 0.5 ? 0.24 : 0.3
-  return '#' + x.map((v, i) => Math.round(v * k + y[i] * (1 - k)).toString(16).padStart(2, '0')).join('').toUpperCase()
 }
 
 /** The take as clips: the part that is kept, with every wait hurried through. */
@@ -76,12 +70,12 @@ function framing(scene, clips, flows = false) {
   const a = clips[0].start, b = clips[clips.length - 1].end
   if (scene.shot === 'wide') return { zooms: [], marks: [] }
   // Close, and never so close that what the thing sits next to is sliced through
-  const fit = (box, most) => Math.max(1.12, Math.min(most, 0.66 / Math.max(box.w, 0.05), 0.72 / Math.max(box.h, 0.05)))
+  const fit = (box, most) => Math.max(1, Math.min(most, 0.66 / Math.max(box.w, 0.05), 0.72 / Math.max(box.h, 0.05)))
   const zooms = []
   // Typing is only worth watching from close enough to read
   if (scene.shot === 'close' || scene.shot === 'proof') for (const e of ev) {
     if (e.do !== 'type' || !e.box || e.t1 - e.t0 < 1.2) continue
-    const z = Targets.boxZoom(e.box); if (z) zooms.push({ start: r3(Math.max(a, e.t0 + 0.25)), end: r3(Math.min(b, e.t1 + 0.15)), ...Targets.boxZoom(e.box, { scale: fit(e.box, 1.9) }) })
+    if (fit(e.box, 1.9) >= 1.15) zooms.push({ start: r3(Math.max(a, e.t0 + 0.25)), end: r3(Math.min(b, e.t1 + 0.15)), ...Targets.boxZoom(e.box, { scale: fit(e.box, 1.9) }) })
   }
   if (focus) {
     // The page has to have stopped moving before the frame starts
@@ -94,7 +88,7 @@ function framing(scene, clips, flows = false) {
     const cap = scene.shot === 'push' ? 1.32 : scene.shot === 'proof' ? 1.65 : 2.1
     // something that already fills the frame is its own close-up
     const z = Targets.boxZoom(focus)
-    if (z && b - start > 1.1 && !(focus.w * focus.h > 0.5)) zooms.push({ start: r3(start), end: r3(b), ...Targets.boxZoom(focus, { scale: Math.max(1.18, Math.min(fit(focus, cap), z.scale)) }) })
+    if (z && b - start > 1.1 && fit(focus, cap) >= 1.12) zooms.push({ start: r3(start), end: r3(b), ...Targets.boxZoom(focus, { scale: Math.min(fit(focus, cap), z.scale) }) })
   }
   // The next scene starts on this same page, so the frame is back out before the cut and
   // the two run together. Otherwise it stays in, and the cut is the way out.
@@ -190,4 +184,4 @@ async function join(film, parts, out, { jobId, onProgress } = {}) {
   return { file: out, seconds: r3(total), spans }
 }
 
-module.exports = { lookOf, clipsOf, toSource, framing, editOf, part, partOf, join, LEAD, FPS }
+module.exports = { frame: film => Cards.FRAME[film.aspect], lookOf, clipsOf, toSource, framing, editOf, part, partOf, join, LEAD, FPS }

@@ -26,11 +26,13 @@ const IDLE_MS = 4 * 60 * 1000
 
 // The page's own size in CSS pixels for each shape of film, and how much sharper than
 // that it is filmed. A tall film is shot on a phone-sized page, so it is the product's
-// real small layout rather than a desktop page with its sides cut off.
+// real small layout rather than a desktop page with its sides cut off. Every side comes
+// out a multiple of 16: the Mac's own encoder turns other sizes away, and the software
+// one that takes them falls seconds behind the page.
 const VIEWS = {
   '16:9': { w: 1280, h: 720, sharp: 2 },
-  '1:1': { w: 900, h: 860, sharp: 2 },
-  '9:16': { w: 430, h: 800, sharp: 3, phone: true },
+  '1:1': { w: 896, h: 864, sharp: 2 },
+  '9:16': { w: 432, h: 800, sharp: 3, phone: true },
 }
 const PHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
 
@@ -148,7 +150,8 @@ async function go(s, url) {
 }
 
 // ── hands ──────────────────────────────────────────────────────────────────
-const mouse = (s, type, x, y, extra = {}) => s.wc.debugger.sendCommand('Input.dispatchMouseEvent', { type, x: x * s.k, y: y * s.k, ...extra })
+// in the page's own pixels: the debugger does the zoom itself
+const mouse = (s, type, x, y, extra = {}) => s.wc.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y, ...extra })
 const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 
 // The real pointer moves along the way, so hover states light up as they would under a
@@ -257,6 +260,8 @@ async function act(s, step, log, { quick = false, home }) {
           await wait(each * (0.7 + ((i * 7919) % 10) / 16) + (c === ' ' ? each * 0.4 : 0))
         }
       }
+      // Typing lands nowhere when nothing took the focus, and says nothing about it
+      if (step.into && !(await page(s, `holds(${q(step.text)})`).catch(() => true))) throw new Error(`"${step.into}" did not take the words.`)
       if (!quick) await wait(320)
       break
     }
@@ -340,7 +345,14 @@ function runUp(film, i) {
  * Shoot one scene. Resolves with a take whether or not it worked: a failed scene is a
  * fact about the script (which step, why, what was on the page instead), not an error.
  */
-function shoot(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
+async function shoot(film, id, o = {}) {
+  let take = await roll1(film, id, o)
+  // A Mac with everything it has going elsewhere can lose the end of a take, and the
+  // scene would then be framed on a page the footage never reached. Once more, then say so.
+  if (take.short) take = await roll1(film, id, o)
+  return take
+}
+function roll1(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
   return alone(async () => {
     stopping = false
     const i = film.scenes.findIndex(x => x.id === id), scene = film.scenes[i]
@@ -358,7 +370,7 @@ function shoot(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
       if (e.stopped) throw e
       await still(s, pic).catch(() => {})
       s.done = null
-      return { file: null, failed: { step, why: e.message, ...(e.ask ? { ask: true } : {}), ...(where ? { where } : {}) }, near: await nearby(s), still: fs.existsSync(pic) ? pic : null, at: Date.now(), key }
+      return { file: null, failed: { step, why: e.message, ...(e.ask ? { ask: true } : {}), ...(where ? { where } : {}) }, near: await nearby(s), still: fs.existsSync(pic) ? pic : null, at: Date.now(), key, aspect: film.aspect }
     }
 
     // to the mark: the page this scene begins on
@@ -383,7 +395,7 @@ function shoot(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
     const clock = () => Math.max(0, (Date.now() - roll.at) / 1000)
     const points = [], log = { clock, events: [], point: (p, click) => points.push({ t: +clock().toFixed(3), x: +(p.x / view.w).toFixed(4), y: +(p.y / view.h).toFixed(4), ...(click ? { click: true } : {}) }) }
     log.point(s.at, false)
-    let bad = null
+    let bad = null, ran = 0
     try {
       // room before the first move, more of it when the line is much longer than the work
       const work = steps.reduce((n, x) => n + ({ click: 1.5, type: 2.4, scroll: 1.3, see: 0.5, press: 0.6, hover: 1, open: 1, wait: x.seconds || 0 }[x.do] || 0), 0)
@@ -396,7 +408,7 @@ function shoot(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
         const slack = seconds - clock()
         await wait(1000 * Math.max(scene.hold || 0.8, slack))
       }
-    } finally { await roll.stop().catch(() => {}) }
+    } finally { ran = clock(); await roll.stop().catch(() => {}) }
     if (bad) { try { fs.unlinkSync(raw) } catch {} ; return fail(bad[0], bad[1]) }
 
     // The thing the scene is about, where it ended up. Named by the script, or else the
@@ -410,8 +422,8 @@ function shoot(film, id, { dir, seconds = 0, onStep = () => {} } = {}) {
     fs.writeFileSync(proc.sidecarOut(file, '.pointer.json'), JSON.stringify({ v: 1, points }))
     s.done = `${id}:${key}`
     restless()
-    return { file, seconds: +meta.duration.toFixed(2), width: meta.width, height: meta.height, at: Date.now(), key, still: fs.existsSync(pic) ? pic : null,
-      events: log.events.map(e => ({ ...e, t0: +e.t0.toFixed(2), t1: +e.t1.toFixed(2) })), focus, missed: scene.focus && (!focus || focus.name !== scene.focus) ? scene.focus : null, view: { w: view.w, h: view.h } }
+    return { file, seconds: +meta.duration.toFixed(2), width: meta.width, height: meta.height, at: Date.now(), key, aspect: film.aspect, still: fs.existsSync(pic) ? pic : null,
+      events: log.events.map(e => ({ ...e, t0: +e.t0.toFixed(2), t1: +e.t1.toFixed(2) })), focus, ...(ran - meta.duration > 0.45 ? { short: +(ran - meta.duration).toFixed(2) } : {}), missed: scene.focus && (!focus || focus.name !== scene.focus) ? scene.focus : null, view: { w: view.w, h: view.h } }
   })
 }
 
@@ -473,6 +485,15 @@ function signIn(film) {
 }
 const forgetSignIns = () => session.fromPartition(PARTITION).clearStorageData()
 
+// A small look at the page as it stands, for the studio. One at a time, and nothing at all
+// while the set is shut.
+let looking = false
+async function peek() {
+  if (!stage || looking || stage.win.isDestroyed()) return null
+  looking = true
+  try { const i = await stage.wc.capturePage(undefined, { stayHidden: true, stayAwake: true }); return i.isEmpty() ? null : 'data:image/jpeg;base64,' + i.resize({ width: 960, quality: 'good' }).toJPEG(70).toString('base64') } finally { looking = false }
+}
+
 const stop = () => { stopping = true }
 
-module.exports = { address, sameSite, risky, shoot, scout, rehearse, signIn, forgetSignIns, stop, closeStage, rolling, finish, alone, VIEWS, runUp }
+module.exports = { address, sameSite, risky, shoot, scout, rehearse, signIn, forgetSignIns, stop, peek, closeStage, rolling, finish, alone, VIEWS, runUp }

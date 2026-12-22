@@ -409,7 +409,7 @@ function saveRoot() {
       if (prefs && prefs.saveDir) return prefs.saveDir
     } catch {}
   }
-  return path.join(os.homedir(), 'Movies', 'Fetch')
+  return path.join(process.env.FETCH_PROFILE || os.homedir(), 'Movies', 'Fetch')
 }
 
 // Every file in the hidden folder that belongs to this stem, by name rather than by a

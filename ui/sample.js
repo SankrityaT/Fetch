@@ -35,7 +35,7 @@ const ASSETS = path.join(__dirname, '..', 'assets', 'sample')
 const MARK = '.fetch-sample'
 const SIDE_DIR = '.fetch'
 const ORIGINAL = 'Original'
-const DEFAULT_SAVE = path.join(os.homedir(), 'Movies', 'Fetch')
+const DEFAULT_SAVE = path.join(process.env.FETCH_PROFILE || os.homedir(), 'Movies', 'Fetch')
 
 // The scratch folder, per user and per machine. tmpdir on macOS is already the user's
 // own (/var/folders/...), and a sample left there by a crash is cleared the next time

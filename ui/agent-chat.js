@@ -102,6 +102,8 @@ const ALLOWED = [
   // Fetch's own takes of a made up product, to try every tool with nothing recorded
   'sample',
   'list_voices', 'voiceover',
+  // a film from a script: look at the product, write it, try it, shoot it, cut it, watch it
+  'film_list', 'film_get', 'film_look', 'film_write', 'film_set', 'film_try', 'film_shoot', 'film_cut', 'film_watch', 'film_export',
 ].map(t => `mcp__fetch__${t}`)
 
 let current = null          // the one running turn, if any
@@ -139,17 +141,24 @@ const turnEnded = why => { for (const fn of enders) { try { fn(why) } catch {} }
 const chatLog = require('./chat-log')
 const sessions = chatLog.loadSessions()
 const newConversation = () => { sessions.claude = null; sessions.codex = null; chatLog.rotate() }
+// A film has a thread of its own (ui/film/crew.js): its sessions, its tools and its
+// doctrine, for as long as its turn runs. { sessions, allowed, system, save }
+let thread = null
 const setSession = (engine, id) => {
+  if (thread) { if (id && thread.sessions[engine] !== id) { thread.sessions[engine] = id; thread.save() } return }
   if (!id || sessions[engine] === id) return
   sessions[engine] = id
   chatLog.saveSessions(sessions)
 }
 
+// Another profile (FETCH_PROFILE, for development) answers on its own socket, and the
+// agent it starts has to be told or it would drive the installed app instead
+const socketEnv = () => (process.env.FETCH_SOCKET ? { FETCH_SOCKET: process.env.FETCH_SOCKET } : null)
 function mcpConfigPath() {
-  const p = path.join(os.tmpdir(), 'fetch-mcp-chat.json')
+  const p = path.join(os.tmpdir(), socketEnv() ? `fetch-mcp-chat-${process.pid}.json` : 'fetch-mcp-chat.json')
   fs.writeFileSync(p, JSON.stringify({
     // --chat: this shim is the chat's, so a message here releases only this agent
-    mcpServers: { fetch: { command: connect.nodeBin(), args: [connect.shimPath(), '--chat'] } },
+    mcpServers: { fetch: { command: connect.nodeBin(), args: [connect.shimPath(), '--chat'], ...(socketEnv() ? { env: socketEnv() } : {}) } },
   }))
   return p
 }
@@ -199,21 +208,23 @@ function splitAttachments(list = []) {
 // config lists: without this the pane loaded their mail and calendar servers as well.
 // -c parses its value as TOML, and JSON.stringify writes a valid TOML basic string.
 const codexServers = () =>
-  `mcp_servers={fetch={command=${JSON.stringify(connect.nodeBin())},args=[${JSON.stringify(connect.shimPath())},"--chat"]}}`
+  `mcp_servers={fetch={command=${JSON.stringify(connect.nodeBin())},args=[${JSON.stringify(connect.shimPath())},"--chat"]${socketEnv() ? `,env={FETCH_SOCKET=${JSON.stringify(process.env.FETCH_SOCKET)}}` : ''}}}`
 
-function argsFor(engine, prompt, model, effort, images = [], take = null) {
+function argsFor(engine, prompt, model, effort, images = [], take = null, own = null) {
+  const kept = own ? own.sessions : sessions
+  const doctrine = fresh => (own ? own.system : Assist.systemPrompt({ memory: fresh ? memoryText(take) : '' }))
   if (engine === 'codex') {
     // Codex streams JSONL from `exec --json`.
     // Runs in Fetch's own folder (see send), which is not a git repo.
     const a = ['exec', '--skip-git-repo-check', '--json', '-s', 'read-only', '-c', codexServers()]
     // The doctrine opens a thread and the thread keeps it, so a follow-up does not
     // pay for it again.
-    const opening = !sessions.codex
-    if (sessions.codex) a.push('resume', sessions.codex)
+    const opening = !kept.codex
+    if (kept.codex) a.push('resume', kept.codex)
     if (model) a.push('--model', model)
     if (effort) a.push('-c', `model_reasoning_effort="${effort}"`)
     for (const im of images) a.push('-i', im.file)
-    a.push(opening ? `${Assist.systemPrompt({ memory: memoryText(take) })}\n\n${prompt}` : prompt)
+    a.push(opening ? `${doctrine(true)}\n\n${prompt}` : prompt)
     return a
   }
   // With images the message goes in on stdin as content blocks, so the prompt is not
@@ -223,14 +234,14 @@ function argsFor(engine, prompt, model, effort, images = [], take = null) {
     '--output-format', 'stream-json', '--verbose',
     '--mcp-config', mcpConfigPath(), '--strict-mcp-config',
     '--tools', '',
-    '--allowedTools', ALLOWED.join(','),
+    '--allowedTools', (own ? own.allowed : ALLOWED).join(','),
     // Appended, not replacing: Claude Code's own prompt is what makes its tool use
     // work, and the doctrine is a house rule on top of it.
-    '--append-system-prompt', Assist.systemPrompt({ memory: sessions.claude ? '' : memoryText(take) }),
+    '--append-system-prompt', doctrine(!kept.claude),
   )
   // Carry the thread. Without this each turn starts from nothing and a follow-up
   // like "now caption that one" refers to something the agent never saw.
-  if (sessions.claude) a.push('--resume', sessions.claude)
+  if (kept.claude) a.push('--resume', kept.claude)
   if (model) a.push('--model', model)
   if (effort) a.push('--effort', effort)
   return a
@@ -259,10 +270,11 @@ function checked(engine, model, effort) {
   return { model: m.id, effort: m.efforts.includes(effort) ? effort : null }
 }
 
-function send({ engine = 'claude', model = null, effort = null, prompt, attachments = [], take = null, retried = false }, onEvent) {
+function send({ engine = 'claude', model = null, effort = null, prompt, attachments = [], take = null, retried = false, thread: own = null }, onEvent) {
   if (current) throw new Error('already working on something')
-  const again = { engine, model, effort, prompt, attachments, take, retried: true }
-  const resumed = sessions[engine === 'codex' ? 'codex' : 'claude']
+  const again = { engine, model, effort, prompt, attachments, take, retried: true, thread: own }
+  const kept = own ? own.sessions : sessions
+  const resumed = kept[engine === 'codex' ? 'codex' : 'claude']
 
   const bin = connect.binFor(engine)
   if (!bin) throw new Error(`${engine === 'codex' ? 'Codex' : 'Claude Code'} is not installed`)
@@ -279,7 +291,7 @@ function send({ engine = 'claude', model = null, effort = null, prompt, attachme
   }
   const images = att.images.map(prepareImage)
   const viaStdin = engine !== 'codex' && images.length > 0
-  const child = spawn(bin, argsFor(engine, prompt, pick.model, pick.effort, images, take), {
+  const child = spawn(bin, argsFor(engine, prompt, pick.model, pick.effort, images, take, own), {
     stdio: [viaStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     // Claude Code files its sessions under the working directory, so a --resume from
     // wherever Fetch happened to be launched found nothing after a restart. One fixed
@@ -291,6 +303,7 @@ function send({ engine = 'claude', model = null, effort = null, prompt, attachme
     env: { ...process.env, PATH: `${path.dirname(connect.nodeBin())}:${process.env.PATH || ''}`, ENABLE_TOOL_SEARCH: 'false' },
   })
   current = child
+  thread = own
   sink = onEvent
   if (viaStdin) {
     const content = images.map(im => ({ type: 'image',
@@ -322,6 +335,7 @@ function send({ engine = 'claude', model = null, effort = null, prompt, attachme
     if (current !== child) return
     current = null
     sink = null
+    thread = null
     clearTimeout(child.stopTimer)
     // Anything still waiting on the person goes with the turn: the tool that asked has
     // long since been handed its do_next and moved on.
@@ -341,8 +355,8 @@ function send({ engine = 'claude', model = null, effort = null, prompt, attachme
     // fresh conversation.
     if (resumed && !retried && !child.cancelled && current === child &&
         /no conversation found|session not found|no rollout found|thread not found/i.test(stderr)) {
-      sessions[engine === 'codex' ? 'codex' : 'claude'] = null
-      chatLog.saveSessions(sessions)
+      kept[engine === 'codex' ? 'codex' : 'claude'] = null
+      if (own) own.save(); else chatLog.saveSessions(sessions)
       current = null
       try { send(again, onEvent) } catch (e) { onEvent({ kind: 'done', ms: Date.now() - t0, ok: false, error: e.message }) }
       return

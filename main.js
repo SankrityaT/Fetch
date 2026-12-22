@@ -7,6 +7,17 @@ const os = require('os')
 // own profile dir. The shared ~/Library/Application Support/Electron profile is
 // used by other dev Electron apps and its GPU/capture state can get poisoned
 app.setPath('userData', path.join(app.getPath('appData'), 'Fetch'))
+// Development only: a whole separate Fetch in a folder of its own (settings, socket and
+// recordings), so working on it never touches the one a person uses
+if (!app.isPackaged && process.env.FETCH_PROFILE) {
+  const own = path.resolve(process.env.FETCH_PROFILE)
+  fs.mkdirSync(path.join(own, 'Movies'), { recursive: true })
+  app.setPath('userData', own); app.setPath('videos', path.join(own, 'Movies'))
+  // and never asks for the installed app's key: that is a Keychain prompt on somebody's screen
+  app.setName('Fetch Dev'); app.commandLine.appendSwitch('use-mock-keychain')
+  process.env.FETCH_CHAT_DIR = own
+  process.env.FETCH_SOCKET = path.join(own, 'agent.sock')
+}
 
 // Window enumeration helper. Module scope on purpose: both the whenReady IPC handlers
 // and native-start (registered at module level) need it. Declaring it inside whenReady
@@ -46,6 +57,7 @@ const chatLog = require('./ui/chat-log')
 const agentChat = require('./ui/agent-chat')
 const voice = require('./ui/voice')
 const unsplash = require('./ui/unsplash')
+let films = null         // ui/film/: written, shot and cut
 
 // ---------- preferences ----------
 // Persisted to <userData>/prefs.json. Loaded lazily and cached in memory;
@@ -170,7 +182,7 @@ function createWindows() {
     show: !launchedBehind,
     webPreferences: { nodeIntegration: true, contextIsolation: false }
   })
-  if (launchedBehind) control.showInactive()
+  if (launchedBehind) { control.showInactive(); control.webContents.setAudioMuted(true) }
   control.loadFile('control.html')
   if (process.env.FETCH_FRONT === '1') { control.setAlwaysOnTop(true, 'screen-saver'); control.focus() }
   // dev: capture our own window so UI iteration doesn't depend on window focus
@@ -266,6 +278,7 @@ app.whenReady().then(() => {
 
   // The socket an MCP server talks to. Recording is driven through the renderer so
   // an agent-run take still shows the border, the HUD and the mascot.
+  films = require('./ui/film/ipc')({ getWindow: () => control, getPrefs: loadPrefs, saveRoot: resolvedSaveDir })
   agentBridge.start({
     getWindow: () => control,
     toRenderer,
@@ -2372,6 +2385,7 @@ app.on('before-quit', () => {
   // a dev server Fetch started to record a project is Fetch's to stop: one left running
   // is a port somebody has to go and hunt for after the app is gone
   if (agentBridge.stopStartedServers) try { agentBridge.stopStartedServers() } catch {}
+  if (films) films.quit()
   agentBridge.stop(); require('./ui/render-host').close()
 })
 // The editor opening a take is the moment an export becomes likely: start the hidden

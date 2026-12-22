@@ -46,6 +46,9 @@ function primeWhich() {
     const script = BINS.map(b => `command -v ${b} || echo`).join('\n')
     priming = new Promise(resolve => {
       execFile('/bin/zsh', ['-lc', script], { timeout: 15000 }, (err, stdout) => {
+        // A shell that did not answer in time says nothing about what is installed. Kept as
+        // a no, a busy Mac at launch meant no agent until Fetch was opened again.
+        if (err && !stdout) return resolve()
         const lines = String(stdout || '').split('\n')
         BINS.forEach((b, i) => {
           const p = (lines[i] || '').trim()

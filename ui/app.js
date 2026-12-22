@@ -83,6 +83,7 @@ function show(view) {
   if (view === 'library') refreshLibrary()
   if (view === 'activity' && window.refreshActivity) window.refreshActivity()
   if (view === 'record') paintHeroCta()      // the pref may have changed in Settings
+  if (window.films) window.films.onShow(view)
 }
 $('nav').addEventListener('click', e => {
   const b = e.target.closest('button[data-view]')
@@ -398,6 +399,11 @@ function restorePersonSetup() {
 }
 
 async function finishTake(file, mb, info = {}) {
+  if (window.__forScene && window.filmTake) {          // it was for a scene of a film, which has it from here
+    restorePersonSetup(); mood('done')
+    try { ipcRenderer.send('take-finished', { ...info, file, mb: +mb, named: true }) } catch {}
+    return window.filmTake(file)
+  }
   const given = window.__takeName || null
   file = await nameTake(file, given)
   restorePersonSetup()
@@ -625,6 +631,8 @@ async function startRecording() {
 }
 
 $('start').onclick = startRecording
+// A scene the person films: whatever they last chose to record, or the choice first
+window.takeForScene = () => { if ($('heroReady').hidden) openSetup(); else startRecording() }
 function stopRecording() {
   if (nativeTake) { stopNative(); return }
   if (rec && rec.state !== 'inactive') { rec.requestData(); rec.stop() }

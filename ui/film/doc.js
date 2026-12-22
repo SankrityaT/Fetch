@@ -104,7 +104,7 @@ const hash = o => crypto.createHash('sha1').update(JSON.stringify(o)).digest('he
 // What footage depends on. A new line does not make a take wrong, a new step does.
 const shootKey = (scene, film) => scene.kind === 'card'
   ? hash(['card', scene.card, film.aspect, film.product.colours, film.product.font, film.look])
-  : hash([scene.by, scene.steps, scene.focus])
+  : hash([scene.by, scene.steps, scene.focus, scene.by === 'fetch' ? film.aspect : 0])
 
 // Reading aloud runs at about two and a half words a second, with a breath at each end.
 const sayable = s => String(s || '').replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -246,6 +246,22 @@ function cleanColours(c) {
   return o.ground && o.ink ? o : null
 }
 
+/**
+ * Put back any take that fits the script as it now stands. Undoing a step, or going back
+ * to a shape already shot, finds the footage that was made for it rather than asking for
+ * it again.
+ */
+function settle(film) {
+  for (const s of film.scenes) {
+    if (s.kind !== 'screen' || s.by !== 'fetch') continue
+    const key = shootKey(s, film)
+    if (s.take && s.take.key === key) continue
+    const old = s.takes.filter(t => t.key === key && t.file).pop()
+    if (old) s.take = old
+  }
+  return film
+}
+
 /** Where one scene has got to. The only words the page uses for it. */
 function stateOf(scene, film) {
   const t = scene.take
@@ -291,4 +307,4 @@ const pictureKey = (s, f) => hash([s.kind, s.take && s.take.file, s.take && s.ta
 const cutKey = f => hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
 module.exports = { V, KINDS, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, move, set,
-  cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, stateOf, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }
+  cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }
