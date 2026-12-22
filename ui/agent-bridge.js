@@ -202,6 +202,8 @@ const ops = {
     if (ctx) ctx.client = String(args.client || '').slice(0, 40) || null
     // the in-app chat's own agent, so a message to the chat releases it and no other
     if (ctx) ctx.chat = args.chat === true
+    // that agent directing a film, which has a page and a Stop of its own
+    if (ctx) ctx.film = args.film === true
     return { ok: true }
   },
 

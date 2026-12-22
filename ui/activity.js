@@ -73,7 +73,7 @@
     const markFile = MARK[String(e.by || '').toLowerCase()]
     // A missing logo must not leave a hole, and a human row has no badge at all.
     const badge = e.by
-      ? `<span class="act-badge">${markFile
+      ? `<span class="act-badge">${e.by === 'Biscuit' ? '<img src="./assets/mascot/idle.png" alt="">' : markFile
           ? `<img src="./assets/agents/${markFile}.svg" alt="" onerror="this.remove()">`
           : ico('sparkle', 'icon-xs')}</span>`
       : ''
@@ -113,7 +113,7 @@
   // Library, so the view never looks like a different screen when it is empty.
   const HEAD = `<div class="act-head">
         <h2>Activity</h2>
-        <p class="dim">Everything Fetch has done on this Mac. A row with no logo was you.</p>
+        <p class="dim">Everything Fetch has done on this Mac. A row with no badge was you.</p>
       </div>`
 
   let drawn = null

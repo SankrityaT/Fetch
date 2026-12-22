@@ -97,6 +97,14 @@ export function build() {
     try { setClient(server.server.getClientVersion()?.name) } catch {}
     return call(op, args, opts)
   }
+  // Since the 2026-07-28 protocol there is no initialize: a client says who it is with
+  // every call instead, and the accessor above stays empty over stdio. So each tool reads
+  // the name off its own call first.
+  const register = server.registerTool.bind(server)
+  server.registerTool = (name, about, run) => register(name, about, (...a) => {
+    try { const e = a[a.length - 1].mcpReq.envelope; setClient(e && e['io.modelcontextprotocol/clientInfo']?.name) } catch {}
+    return run(...a)
+  })
 
   // A long call its client can take back. The app is handed a key for the work it
   // starts (args.job), and a cancel from the client, or this side giving up on the

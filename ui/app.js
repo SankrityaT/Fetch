@@ -727,6 +727,7 @@ ipcRenderer.on('shortcut', (e, what) => onShortcut(what))
 // listener here is the same key in this window for the whole time an agent is connected.
 const AGENT_MARK = { 'claude code': 'claude', claude: 'claude', codex: 'codex', cursor: 'cursor', windsurf: 'windsurf', zed: 'zed' }
 const agentMark = by => {
+  if (by === 'Biscuit') return '<img src="./assets/mascot/idle.png" alt="">'
   const f = AGENT_MARK[String(by || '').toLowerCase()]
   return f ? `<img src="./assets/agents/${f}.svg" alt="" onerror="this.remove()">` : ico('sparkle', 'icon-sm')
 }
@@ -745,10 +746,10 @@ function paintBrake(s) {
     })
     document.body.appendChild(pill)
   }
-  const s2 = brakeState, who = filmCrew() ? 'Biscuit' : escHtml((s2.held && s2.held.by) || s2.by || 'Your agent')
+  const s2 = brakeState, who = escHtml((s2.held && s2.held.by) || s2.by || 'Your agent')
   pill.hidden = false
   pill.dataset.held = String(!!s2.held)
-  pill.dataset.own = String(!s2.by || s2.by === 'Agent')     // the film's own crew, whose page has its own Stop
+  pill.dataset.own = String(filmCrew())     // the film's own crew, whose page has its own Stop
   pill.innerHTML = s2.held
     ? `<span class="agent-brake-mark">${ico('pause-fill', 'icon-sm')}</span>` +
       `<span class="agent-brake-line">Stopped ${who}. It can do nothing in Fetch until you say so.</span>` +
@@ -765,7 +766,7 @@ ipcRenderer.on('agent-brake', (e, s) => paintBrake(s))
 setTimeout(() => { try { paintBrake(ipcRenderer.sendSync('agent-brake-get')) } catch {} })
 // Biscuit at work on a film: out of sight, for many minutes, with a Stop of its own on the
 // film's page. Esc there closes what is open, as it does anywhere, and never throws that away.
-const filmCrew = () => !brakeState.held && (!brakeState.by || brakeState.by === 'Agent')
+const filmCrew = () => !brakeState.held && !!brakeState.film
 // Capture phase, ahead of every Escape handler in the window, and on purpose in a text
 // field too: with an agent at work, Esc means stop before it means anything else.
 window.addEventListener('keydown', e => {

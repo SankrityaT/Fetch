@@ -751,7 +751,7 @@ function brakeAgentOps() {
       if (brake.held && !free) throw new Error(heldSentence())
       if (free || name === 'record.pointer') return fn.call(this, args, ctx)
       brake.inflight++
-      if (ctx && ctx.client) brake.by = ctx.client
+      if (ctx && ctx.client) { brake.by = ctx.client; brake.film = ctx.film === true }
       if (ctx) brake.clients.set(ctx, { by: ctx.client || 'Agent', chat: ctx.chat === true, lastAt: Date.now() })
       driveChanged()
       try { return await fn.call(this, args, ctx) } finally {
@@ -825,7 +825,7 @@ function releaseAgent(onlyChat) {
 
 // driving is what the renderer shows the pill and takes Esc for, so it is the armed
 // stretch; esc says whether Esc is claimed system wide right now
-const brakeState = () => ({ driving: brake.armed, held: brake.held, by: brake.by, esc: brake.on && brake.global !== false })
+const brakeState = () => ({ driving: brake.armed, held: brake.held, by: brake.by, film: brake.film === true, esc: brake.on && brake.global !== false })
 function paintBrake() {
   const state = brakeState()
   if (control && !control.isDestroyed()) control.webContents.send('agent-brake', state)

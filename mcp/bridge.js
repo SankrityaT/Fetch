@@ -31,14 +31,15 @@ const PRETTY = {
   'claude-code': 'Claude Code', claude: 'Claude Code', codex: 'Codex',
   cursor: 'Cursor', windsurf: 'Windsurf', 'zed-industries': 'Zed', zed: 'Zed',
 }
-let CLIENT = 'Agent'
 // Fetch's own chat starts this shim with --chat, so the brake can tell its agent from a
-// terminal's of the same name: a message to the chat lets only its own agent go on
-const IN_CHAT = process.argv.includes('--chat')
+// terminal's: a message to the chat lets only its own agent go on. Whatever CLI runs it,
+// that agent is Biscuit to the person. --film says it is directing a film, out of sight.
+const IN_CHAT = process.argv.includes('--chat'), ON_FILM = process.argv.includes('--film')
+let CLIENT = IN_CHAT ? 'Biscuit' : 'Agent'
 
 export function setClient(name) {
   const key = String(name || '').toLowerCase().trim()
-  if (!key) return
+  if (!key || IN_CHAT) return
   CLIENT = PRETTY[key] || key.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
   announce()
 }
@@ -47,7 +48,7 @@ export function setClient(name) {
 // and everything still works, just attributed less precisely.
 function announce() {
   if (!sock) return
-  try { sock.write(JSON.stringify({ id: 'hello', op: 'hello', args: { client: CLIENT, ...(IN_CHAT ? { chat: true } : {}) } }) + '\n') } catch {}
+  try { sock.write(JSON.stringify({ id: 'hello', op: 'hello', args: { client: CLIENT, ...(IN_CHAT ? { chat: true } : {}), ...(ON_FILM ? { film: true } : {}) } }) + '\n') } catch {}
 }
 
 let sock = null

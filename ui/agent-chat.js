@@ -154,11 +154,13 @@ const setSession = (engine, id) => {
 // Another profile (FETCH_PROFILE, for development) answers on its own socket, and the
 // agent it starts has to be told or it would drive the installed app instead
 const socketEnv = () => (process.env.FETCH_SOCKET ? { FETCH_SOCKET: process.env.FETCH_SOCKET } : null)
-function mcpConfigPath() {
-  const p = path.join(os.tmpdir(), socketEnv() ? `fetch-mcp-chat-${process.pid}.json` : 'fetch-mcp-chat.json')
+// --chat: this shim is Fetch's own, so a message here releases only this agent. --film: it
+// is directing a film, out of sight, and that film's page has its own Stop.
+const shimArgs = film => [connect.shimPath(), '--chat', ...(film ? ['--film'] : [])]
+function mcpConfigPath(film) {
+  const p = path.join(os.tmpdir(), `fetch-mcp-${film ? 'film' : 'chat'}${socketEnv() ? `-${process.pid}` : ''}.json`)
   fs.writeFileSync(p, JSON.stringify({
-    // --chat: this shim is the chat's, so a message here releases only this agent
-    mcpServers: { fetch: { command: connect.nodeBin(), args: [connect.shimPath(), '--chat'], ...(socketEnv() ? { env: socketEnv() } : {}) } },
+    mcpServers: { fetch: { command: connect.nodeBin(), args: shimArgs(film), ...(socketEnv() ? { env: socketEnv() } : {}) } },
   }))
   return p
 }
@@ -207,8 +209,8 @@ function splitAttachments(list = []) {
 // One MCP server for Codex too, Fetch's own, in place of whatever the person's own
 // config lists: without this the pane loaded their mail and calendar servers as well.
 // -c parses its value as TOML, and JSON.stringify writes a valid TOML basic string.
-const codexServers = () =>
-  `mcp_servers={fetch={command=${JSON.stringify(connect.nodeBin())},args=[${JSON.stringify(connect.shimPath())},"--chat"]${socketEnv() ? `,env={FETCH_SOCKET=${JSON.stringify(process.env.FETCH_SOCKET)}}` : ''}}}`
+const codexServers = film =>
+  `mcp_servers={fetch={command=${JSON.stringify(connect.nodeBin())},args=${JSON.stringify(shimArgs(film))}${socketEnv() ? `,env={FETCH_SOCKET=${JSON.stringify(process.env.FETCH_SOCKET)}}` : ''}}}`
 
 function argsFor(engine, prompt, model, effort, images = [], take = null, own = null) {
   const kept = own ? own.sessions : sessions
@@ -216,7 +218,7 @@ function argsFor(engine, prompt, model, effort, images = [], take = null, own = 
   if (engine === 'codex') {
     // Codex streams JSONL from `exec --json`.
     // Runs in Fetch's own folder (see send), which is not a git repo.
-    const a = ['exec', '--skip-git-repo-check', '--json', '-s', 'read-only', '-c', codexServers()]
+    const a = ['exec', '--skip-git-repo-check', '--json', '-s', 'read-only', '-c', codexServers(!!own)]
     // The doctrine opens a thread and the thread keeps it, so a follow-up does not
     // pay for it again.
     const opening = !kept.codex
@@ -232,7 +234,7 @@ function argsFor(engine, prompt, model, effort, images = [], take = null, own = 
   const a = images.length ? ['-p', '--input-format', 'stream-json'] : ['-p', prompt]
   a.push(
     '--output-format', 'stream-json', '--verbose',
-    '--mcp-config', mcpConfigPath(), '--strict-mcp-config',
+    '--mcp-config', mcpConfigPath(!!own), '--strict-mcp-config',
     '--tools', '',
     '--allowedTools', (own ? own.allowed : ALLOWED).join(','),
     // Appended, not replacing: Claude Code's own prompt is what makes its tool use
