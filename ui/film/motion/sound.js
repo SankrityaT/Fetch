@@ -1,0 +1,42 @@
+// Writing a film's score and putting it under the picture. Main-process module.
+const fs = require('fs')
+const path = require('path')
+const { BrowserWindow } = require('electron')
+const proc = require('../../../processor')
+
+// How much is going on in each shot when the film does not say: a hook that holds back,
+// a build, everything from the moment the product turns up, a breath, and the end.
+function energies(shots) {
+  const n = shots.length, first = Math.max(1, shots.findIndex(s => s.pieces))
+  return shots.map((s, i) => (s.energy != null ? s.energy : i === n - 1 ? 1 : i < first ? (i ? 1 : 0.5) : i === first ? 1.6 : 3))
+}
+
+/** 48k stereo, exactly as long as the film, at the level the places people post it expect. */
+async function write({ plan, shots, bpm, mood = 'bright', seed = 0, voice = null }, out) {
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: false, backgroundThrottling: false } })
+  const raw = out.replace(/\.\w+$/, '.pcm')
+  try {
+    await win.loadFile(path.join(__dirname, 'score.html'))
+    const e = energies(shots), f = { seconds: plan.seconds, bpm, mood, seed, cues: plan.cues, shots: plan.shots.map((s, i) => ({ start: s.start, dur: s.dur, energy: e[i] })) }
+    fs.writeFileSync(raw, Buffer.from(await win.webContents.executeJavaScript(`score.compose(${JSON.stringify(f)})`), 'base64'))
+  } finally { try { win.destroy() } catch {} }
+  const pcm = ['-f', 's16le', '-ar', '48000', '-ac', '2', '-i', raw]
+  let heard = ''
+  await proc.run(proc.FFMPEG, ['-hide_banner', ...pcm, '-af', 'loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json', '-f', 'null', '-'], l => { heard += l + '\n' })
+  const m = /"input_i"\s*:\s*"(-?[\d.]+)"/.exec(heard), was = m ? +m[1] : -14
+  const gain = Math.min(14, -14 - was)
+  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', ...pcm, '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.86:attack=2:release=60:level=0`, '-c:a', 'pcm_s16le', out])
+  try { fs.unlinkSync(raw) } catch {}
+  return { file: out, was }
+}
+/** Picture and sound as one file, the size of thing a person can post. */
+async function join(files, wav, out, { seconds }) {
+  const list = out.replace(/\.\w+$/, '.txt'), tmp = out.replace(/\.mp4$/, '.part.mp4')
+  fs.writeFileSync(list, files.map(f => `file '${f.replace(/'/g, "'\\''")}'`).join('\n'))
+  try {
+    await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-maxrate', '28M', '-bufsize', '40M', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '256k', '-t', seconds.toFixed(3), '-movflags', '+faststart', tmp])
+    fs.renameSync(tmp, out)
+  } finally { try { fs.unlinkSync(list) } catch {} }
+  return out
+}
+module.exports = { join, write, energies }

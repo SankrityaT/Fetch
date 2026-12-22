@@ -49,7 +49,7 @@ void main(){
       if (!boot(W, H)) { host.style.background = g.colours[0]; return () => {} }
       const c = document.createElement('canvas'); c.width = W; c.height = H; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; host.append(c)
       const x = c.getContext('2d', { alpha: false }), pal = four(g.colours), kind = Math.max(0, KINDS.indexOf(g.kind)), at = g.at || [0.5, 0.5]
-      return t => { gl.uniform2f(U.R, W, H); gl.uniform1f(U.T, t * (g.speed ?? 1) + (g.start || 0)); gl.uniform1f(U.seed, g.seed || 0); gl.uniform1f(U.grain, g.grain ?? 0.045); gl.uniform1f(U.dim, g.dim ?? 1); gl.uniform1i(U.kind, kind); gl.uniform3fv(U.C, pal.flat()); gl.uniform2f(U.at, at[0], 1 - at[1])
+      return t => { gl.uniform2f(U.R, W, H); gl.uniform1f(U.T, t * (g.speed ?? 1) + (g.start || 0)); gl.uniform1f(U.seed, g.seed || 0); gl.uniform1f(U.grain, g.grain ?? 0.03); gl.uniform1f(U.dim, g.dim ?? 1); gl.uniform1i(U.kind, kind); gl.uniform3fv(U.C, pal.flat()); gl.uniform2f(U.at, at[0], 1 - at[1])
         gl.drawArrays(gl.TRIANGLES, 0, 3); x.drawImage(cv, 0, 0) }
     } }
 })()

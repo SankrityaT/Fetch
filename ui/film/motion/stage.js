@@ -48,7 +48,11 @@
   const isColour = v => typeof v === 'string' && /^(#|rgb|hsl|oklch|oklab|color|transparent$|[a-z]+$)/i.test(v.trim()) && CSS.supports('color', v.trim())
   function between(a, b, p) {
     if (typeof a === 'number' && typeof b === 'number') return mix(a, b, p)
-    if (p <= 0) return a; if (p >= 1) return b
+    // nothing is nothing in any unit: 115% to 0 is 115% to 0%
+    const unit = v => (typeof v === 'string' ? (/^-?[\d.]+(px|%|em|rem|vw|vh|deg)$/.exec(v.trim()) || [])[1] : null)
+    if (typeof b === 'number' && unit(a)) b += b ? 'px' : unit(a); else if (typeof a === 'number' && unit(b)) a += a ? 'px' : unit(b)
+    if (unit(a) && unit(b) && unit(a) !== unit(b)) return p <= 0 ? a : p >= 1 ? b : `calc(${a} * ${1 - p} + ${b} * ${p})`
+    if (p <= 0) return a; if (p >= 1 && a === b) return b
     if (isColour(a) && isColour(b)) return `color-mix(in oklab, ${b} ${(clamp(p) * 100).toFixed(2)}%, ${a})`
     // two strings of one shape: their numbers move and the rest stays
     const re = /-?\d*\.?\d+(?:e-?\d+)?/g, x = String(a).match(re), y = String(b).match(re)
@@ -259,19 +263,21 @@
       const q = ease(e.ease || 'move')(p), far = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy))
       B.clipPath = `circle(${mix(Math.min(box.w, box.h) / 2, far + 4, q)}px at ${cx}px ${cy}px)`; b.worldWrap.style.transform = `scale(${mix(0.9, 1, ease('arrive')(p))})`; b.worldWrap.style.transformOrigin = '50% 50%'
     } else if (e.kind === 'become') {
-      // the pressed thing grows until it is the ground of the next shot
-      const q = ease(e.ease || 'move')(clamp(p / 0.8)), k = Math.exp(Math.log(1.22) * q)
-      A.transformOrigin = `${cx}px ${cy}px`; A.transform = `scale(${k})`
-      { A.filter = q > 0.01 ? `blur(${q * 14}px)` : 'none' }
-      const g = { x: mix(box.x, -4, q), y: mix(box.y, -4, q), w: mix(box.w, W + 8, q), h: mix(box.h, H + 8, q) }
-      Object.assign(cover.style, { display: 'block', left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px', borderRadius: mix(src ? radius(src) : 10, 0, q) + 'px', background: `color-mix(in oklab, ${b.groundColour} ${(clamp((p - 0.1) / 0.6) * 100).toFixed(1)}%, ${src ? fillOf(src) : b.groundColour})`, opacity: String(clamp(p / 0.05)) })
-      const n = clamp((p - 0.62) / 0.38); B.opacity = String(clamp(n / 0.25)); b.worldWrap.style.transform = `scale(${mix(0.94, 1, ease('arrive')(n))})`; b.worldWrap.style.transformOrigin = '50% 50%'
-      if (p >= 0.98) cover.style.display = 'none'
+      // The thing pressed opens until it is the next place: its own colour first, then what
+      // is inside it, already lit and already moving.
+      const q = ease(e.ease || [0.76, 0, 0.16, 1])(p), r0 = src ? radius(src) : 10, round = Math.abs(box.w - box.h) < 3 && r0 > box.w * 0.4
+      A.transformOrigin = `${cx}px ${cy}px`; A.transform = `scale(${Math.exp(Math.log(1.7) * q)})`; A.filter = q > 0.02 ? `blur(${(q * 16).toFixed(2)}px)` : 'none'
+      let shape
+      if (round) shape = `circle(${mix(box.w / 2, Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) + 6, q)}px at ${cx}px ${cy}px)`
+      else { const l = mix(box.x, -6, q), t = mix(box.y, -6, q), r = mix(W - box.x - box.w, -6, q), m = mix(H - box.y - box.h, -6, q), big = Math.min(W - l - r, H - t - m), z = q < 0.5 ? mix(r0, Math.min(big * 0.16, 130), q * 2) : mix(Math.min(big * 0.16, 130), 0, (q - 0.5) * 2); shape = `inset(${t}px ${r}px ${m}px ${l}px round ${Math.max(0, z)}px)` }
+      B.clipPath = shape
+      Object.assign(cover.style, { display: 'block', left: 0, top: 0, width: W + 'px', height: H + 'px', borderRadius: 0, clipPath: shape, background: src ? fillOf(src) : b.groundColour, opacity: String(clamp(p / 0.04) * (1 - ease('move')(clamp((p - 0.16) / 0.5)))) }); B.opacity = String(clamp(p / 0.04))
+      const n = clamp((p - 0.4) / 0.6); b.worldWrap.style.transform = b.over.style.transform = `scale(${mix(0.86, 1, ease('arrive')(n))})`; b.worldWrap.style.transformOrigin = b.over.style.transformOrigin = '50% 50%'; b.worldWrap.style.opacity = b.over.style.opacity = String(clamp(n / 0.3))
     } else if (e.kind === 'dive' || e.kind === 'pull') {
       // one long zoom shared by both: in through a thing on the first, and on into the second
       const q = ease(e.ease || [0.72, 0, 0.18, 1])(p), into = e.kind === 'dive', far = Math.log(into ? 9 : 5)
       const ka = Math.exp((into ? 1 : -1) * far * q), kb = Math.exp((into ? -1 : 1) * far * (1 - q) * 0.62), v = clamp((q - (into ? 0.28 : 0.06)) / 0.3)
-      A.transformOrigin = `${mix(cx, W / 2, 0)}px ${cy}px`; A.transform = `translate(${(W / 2 - cx) * clamp(q * 1.6)}px,${(H / 2 - cy) * clamp(q * 1.6)}px) scale(${ka})`; A.opacity = String(into ? 1 : 1 - clamp((q - 0.1) / 0.3)); A.filter = `blur(${(clamp(q * 1.8) * 9 / (into ? ka : 1)).toFixed(2)}px)`
+      A.willChange = 'transform'; A.transformOrigin = `${cx}px ${cy}px`; A.transform = `translate(${(W / 2 - cx) * clamp(q * 1.6)}px,${(H / 2 - cy) * clamp(q * 1.6)}px) scale(${ka})`; A.opacity = String(into ? 1 : 1 - clamp((q - 0.1) / 0.3)); A.filter = `blur(${(clamp(q * 1.8) * 9 / (into ? ka : 1)).toFixed(2)}px)`
       B.opacity = String(v); b.worldWrap.style.transform = b.over.style.transform = `scale(${kb})`; b.worldWrap.style.transformOrigin = b.over.style.transformOrigin = '50% 50%'; b.worldWrap.style.filter = q < 0.98 ? `blur(${((1 - q) * 14).toFixed(2)}px)` : 'none'
     } else if (e.kind === 'flare') {
       // the lens catches the light, and it is somewhere else when it lets go
@@ -377,7 +383,7 @@
       const on = s === b || s === a
       s.el.style.display = on ? 'block' : 'none'
       if (!on) continue
-      Object.assign(s.el.style, { transform: 'none', clipPath: 'none', opacity: '1', filter: 'none', zIndex: s === b ? 2 : 1 })
+      Object.assign(s.el.style, { transform: 'none', clipPath: 'none', opacity: '1', filter: 'none', willChange: 'auto', zIndex: s === b ? 4 : 1 })
       Object.assign(s.worldWrap.style, { transform: 'none', opacity: '1', filter: 'none' }); Object.assign(s.over.style, { transform: 'none', opacity: '1', filter: 'none' }); s.groundWrap.style.opacity = '1'
       for (const n of s.el.querySelectorAll('[data-carry]')) { n.style.visibility = ''; if (n.__touched) { n.style.transform = n.__css || ''; n.style.opacity = n.__op || '' } if (n.__ghost) n.__ghost.style.display = 'none' }
       const l = t - s.start
@@ -401,7 +407,7 @@
     const bow = Math.sin(Math.PI * p) * Math.hypot(to.x - from.x, to.y - from.y) * 0.07, n = Math.atan2(to.y - from.y, to.x - from.x) + Math.PI / 2
     let k = 1; for (const q of s.clicks) { const d = l - q; if (d > -0.09 && d < 0.3) k = d < 0 ? mix(1, 0.8, (d + 0.09) / 0.09) : mix(0.8, 1, EASE.spring(d / 0.3)) }
     const size = Math.min(W, H) / 1080
-    Object.assign(c.style, { display: 'block', opacity: String(s.handOut ? 1 - clamp((l - s.handOut[0]) / s.handOut[1]) : 1), transform: `translate(${mix(from.x, to.x, p) + Math.cos(n) * bow - 11 * size}px,${mix(from.y, to.y, p) + Math.sin(n) * bow - 8 * size}px) scale(${k * size})` })
+    Object.assign(c.style, { display: 'block', opacity: String(s.handOut ? 1 - clamp((l - s.handOut[0]) / s.handOut[1]) : 1), transform: `translate(${mix(from.x, to.x, p) + Math.cos(n) * bow - 18 * size}px,${mix(from.y, to.y, p) + Math.sin(n) * bow - 13 * size}px) scale(${k * size})` })
   }
 
   // ── the shutter ──────────────────────────────────────────────────────────

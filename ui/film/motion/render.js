@@ -9,7 +9,7 @@ const { Worker } = require('worker_threads')
 const { BrowserWindow, screen, session, nativeImage } = require('electron')
 const proc = require('../../../processor')
 
-const FPS = 60, FOOT = 8, SHUTTER = 0.55, MOST = 14
+const FPS = 60, FOOT = 8, SHUTTER = 0.55, MOST = 8
 const FRAME = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }
 const HOME = pathToFileURL(path.join(__dirname, '../../..') + '/').href
 let lock = Promise.resolve()
@@ -75,7 +75,7 @@ const look = (film, times, { check = true, width = 640 } = {}) => alone(async ()
   } finally { s.close() }
 })
 
-const VIDEO = (W, H) => ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-g', '120', '-bf', '2', '-video_track_timescale', '60000', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']
+const VIDEO = (W, H) => ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'h264_videotoolbox', '-b:v', '70M', '-maxrate', '90M', '-profile:v', 'high', '-allow_sw', '1', '-g', '120', '-bf', '0', '-video_track_timescale', '60000', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']
 
 async function segment(s, from, to, out, on) {
   const { W, H } = s, a = Math.round(from * FPS), b = Math.round(to * FPS), tmp = out.replace(/\.mp4$/, '.part.mp4')
@@ -94,7 +94,7 @@ async function segment(s, from, to, out, on) {
       const t = f / FPS, far = await s.js(`stage.travel(${t},${SHUTTER / FPS})`)
       // a few pixels between one exposure and the next is as far apart as they can be
       // before the streak starts to look like a row of pictures
-      const n = far < 1.6 ? 1 : Math.min(MOST, Math.max(2, Math.ceil(far / 5)))
+      const n = far < 1.6 ? 1 : Math.min(MOST, Math.max(2, Math.ceil(far / 8)))
       for (let i = 0; i < n; i++) { await send({ px: part(await s.at(t + (n > 1 ? (i / n) * SHUTTER / FPS : 0))), of: n }); drawn++ }
       if (on) on(f - a + 1, b - a)
     }
