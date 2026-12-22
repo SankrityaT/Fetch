@@ -25,7 +25,9 @@ async function write({ plan, shots, bpm, mood = 'bright', score = null, seed = 0
   await proc.run(proc.FFMPEG, ['-hide_banner', ...pcm, '-af', 'loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json', '-f', 'null', '-'], l => { heard += l + '\n' })
   const m = /"input_i"\s*:\s*"(-?[\d.]+)"/.exec(heard), was = m ? +m[1] : -14
   const gain = Math.min(14, -14 - was)
-  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', ...pcm, '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.86:attack=2:release=60:level=0`, '-c:a', 'pcm_s16le', out])
+  // Held at four times the rate, where a peak between two samples can be seen, and with room
+  // for what the encoder adds: square waves came out of it a decibel hotter than they went in.
+  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', ...pcm, '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.75:attack=2:release=60:level=0,aresample=48000`, '-c:a', 'pcm_s16le', out])
   try { fs.unlinkSync(raw) } catch {}
   return { file: out, was }
 }
