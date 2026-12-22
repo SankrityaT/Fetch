@@ -33,8 +33,8 @@ const carry = (from, to) => { try { fs.copyFileSync(file(from), file(to)) } catc
 function lines(film) {
   return (film.scenes || []).filter(s => s.motion).flatMap(s => {
     const m = s.motion, shows = [...new Set([...String(m.html || '').matchAll(/<piece\b[^>]*?\bname\s*=\s*["']?([\w-]+)|data-piece\s*=\s*["']?([\w-]+)/g)].map(x => x[1] || x[2]))]
-    const said = [...Object.values(m.words || {}).map(w => tidy(String(w).replace(/\*/g, ''), 300)), words(String(m.html || '').replace(/\{\{[^}]*\}\}|<piece[\s\S]*?<\/piece>|<piece[^>]*>/g, ' ')).slice(0, 300)].filter(t => /\p{L}{2}/u.test(t))
-    return said.length ? [{ scene: s.id, line: [...new Set(said)].join(' ').slice(0, 400), shows }] : []
+    const said = [...(film.kind === 'demo' && s.say ? [tidy(s.say, 400)] : []), ...Object.values(m.words || {}).map(w => tidy(String(w).replace(/\*/g, ''), 300)), words(String(m.html || '').replace(/\{\{[^}]*\}\}|<piece[\s\S]*?<\/piece>|<piece[^>]*>/g, ' ')).slice(0, 300)].filter(t => /\p{L}{2}/u.test(t))
+    return said.length ? [{ scene: s.id, line: [...new Set(said)].join(' ').slice(0, film.kind === 'demo' ? 700 : 400), shows }] : []
   })
 }
 // Moves when a line does, or what it is said beside
@@ -94,7 +94,7 @@ function answer(film, text) {
 const open = film => (film.claims && film.claims.key === key(film) ? film.claims.open : [])
 
 /** Whether there are lines nobody has read yet as they now stand. */
-const unread = film => film.kind === 'launch' && lines(film).length > 0 && !(film.claims && film.claims.key === key(film))
+const unread = film => film.kind !== 'walk' && lines(film).length > 0 && !(film.claims && film.claims.key === key(film))
 
 // Words the person typed themselves are theirs. Doubt about one is said to them and never
 // handed to the director to rewrite. A slot counts while it still says what they typed.

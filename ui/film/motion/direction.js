@@ -45,6 +45,9 @@ function clean(d, had, say = () => {}) {
     if (d.craft.shutter != null) c.shutter = num(d.craft.shutter, 0, 1, 0.55)
     if (d.craft.lands != null) { if (EASES.includes(d.craft.lands)) c.lands = d.craft.lands; else say(`craft.lands is one of ${EASES.join(', ')}`) }
     if (d.craft.pointer != null) { if (['arrow', 'dot', 'square', 'none'].includes(d.craft.pointer)) c.pointer = d.craft.pointer; else say('craft.pointer is arrow, dot, square or none') }
+    if (d.craft.caption && typeof d.craft.caption === 'object') { const k = d.craft.caption, v = { ...(c.caption || {}) }
+      for (const [n, l] of [['at', ['low', 'high', 'left', 'right']], ['look', ['plain', 'plate', 'box']]]) if (k[n] != null) { if (l.includes(k[n])) v[n] = k[n]; else say(`craft.caption.${n} is one of ${l.join(', ')}`) }
+      if (k.size != null) v.size = num(k.size, 30, 72, 42); c.caption = v }
     o.craft = c
   }
   return o

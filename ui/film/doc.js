@@ -13,9 +13,13 @@ const Direction = require('./motion/direction')
 const V = 1
 const MAX_SCENES = 24
 const KINDS = ['screen', 'card', 'motion']
-// A launch film is composed: type, light and the product's own parts, moving. A
-// walkthrough is the product being used, filmed on the set.
-const FILMS = ['launch', 'walk']
+// A launch film is composed: type, light and the product's own parts, moving. A demo is
+// composed the same way out of the product at work, one chapter for each feature the person
+// chose, with a line that explains it. A walkthrough is the product being used, filmed on
+// the set scene by scene.
+const FILMS = ['launch', 'demo', 'walk']
+const composed = f => !!f && f.kind !== 'walk'
+const MAX_FEATURES = 12
 const MOODS = ['bright', 'warm', 'deep', 'epic']
 const GROUNDS = ['silk', 'mesh', 'beam', 'studio', 'dots', 'aura', 'waves', 'paper', 'ruled', 'planes', 'stripes', 'halftone', 'contour', 'sky', 'mosaic', 'own']
 const TURNS = ['cut', 'blur', 'carry', 'push', 'wipe', 'iris', 'become', 'dive', 'pull', 'flare', 'stack', 'flip', 'blinds', 'flash', 'dissolve', 'tiles', 'through', 'own']
@@ -161,6 +165,7 @@ function cleanScene(s, base, problems, at) {
   if ('kind' in s) o.kind = pick(s.kind, KINDS, o.kind)
   if ('title' in s) o.title = str(s.title, 60)
   if ('say' in s) o.say = str(s.say, 600)
+  if ('feature' in s) o.feature = s.feature ? str(s.feature, 8) : null
   if ('show' in s) o.show = str(s.show, 240)
   if ('by' in s) { if (BY.includes(s.by)) o.by = s.by; else say(`by is "fetch" or "you", not "${s.by}"`) }
   if ('shot' in s) { if (SHOTS.includes(s.shot)) o.shot = s.shot; else say(`shot is one of ${SHOTS.join(', ')}, not "${s.shot}"`) }
@@ -185,7 +190,7 @@ function cleanScene(s, base, problems, at) {
   return o
 }
 
-const blankScene = id => ({ id, kind: 'screen', title: '', say: '', show: '', by: 'fetch', steps: [], shot: 'wide', focus: null,
+const blankScene = id => ({ id, kind: 'screen', title: '', say: '', show: '', by: 'fetch', steps: [], shot: 'wide', focus: null, feature: null,
   hold: 0.8, join: 'cut', speed: 1, trim: null, card: null, motion: null, drawn: null, take: null, takes: [], voice: null })
 
 function blank(o = {}) {
@@ -195,7 +200,8 @@ function blank(o = {}) {
     brief: { ask: str(o.ask, 4000), audience: '', seconds: 45 },
     product: { name: '', url: '', about: '', colours: null, font: null },
     kind: pick(o.kind, FILMS, 'walk'), bpm: 118, mood: 'bright', pieces: [], direction: null,
-    look: 'studio', aspect: '16:9', captions: true, music: null, voice: { kind: 'mac', id: null },
+    look: 'studio', aspect: '16:9', captions: true, music: null, voice: { kind: o.kind === 'demo' ? 'none' : 'mac', id: null },
+    features: [], chosen: false,
     scenes: [], nextId: 1, rev: 1,
     cut: null,          // the last finished cut: { file, seconds, key, spans }
     notes: [],          // what the check found, newest pass only
@@ -244,6 +250,7 @@ function write(film, list, { replace = false, after = null } = {}) {
     if (s.id && !by.has(s.id)) { problems.push(`there is no scene ${s.id}`); return }
     const base = s.id ? by.get(s.id) : blankScene(`S${f.nextId++}`)
     const next = cleanScene(s, base, problems, i)
+    if (next.feature && !(f.features || []).some(x => x.id === next.feature)) { problems.push(`${next.id}: there is no feature ${next.feature}`); next.feature = null }
     by.set(next.id, next); made.push(next); changed.push(next.id)
   })
   if (replace) f.scenes = made
@@ -288,6 +295,8 @@ function set(film, p = {}) {
   if ('music' in p) { if (p.music == null || ['warm', 'bright', 'calm'].includes(p.music)) f.music = p.music || null; else problems.push('music is warm, bright, calm or null') }
   if ('seconds' in p) f.brief.seconds = Math.round(num(p.seconds, 5, 600, 45))
   if ('audience' in p) f.brief.audience = str(p.audience, 200)
+  if ('features' in p) f.features = cleanFeatures(p.features, film.features || [], m => problems.push(m))
+  if ('chosen' in p) f.chosen = !!p.chosen
   if ('ask' in p) f.brief.ask = str(p.ask, 4000)
   if (p.voice && typeof p.voice === 'object') {
     if (VOICES.includes(p.voice.kind)) f.voice = { kind: p.voice.kind, id: p.voice.id || null }
@@ -298,6 +307,30 @@ function set(film, p = {}) {
     if ('colours' in p.product) f.product.colours = cleanColours(p.product.colours)
   }
   return { film: f, problems }
+}
+
+/**
+ * What the product does, as things a demo could show, in the order it would show them. One
+ * that is sent with its id keeps whatever the person decided about it and was not sent.
+ */
+function cleanFeatures(list, had, say = () => {}) {
+  const by = new Map(had.map(x => [x.id, x])), took = new Set(had.map(x => x.id)); let n = had.reduce((m, x) => Math.max(m, +String(x.id).slice(1) || 0), 0)
+  const out = []
+  for (const x of (Array.isArray(list) ? list : []).slice(0, MAX_FEATURES)) {
+    if (!x || typeof x !== 'object') continue
+    const old = by.get(x.id) || null, name = str(x.name ?? (old && old.name), 60); if (!name) { say('each feature has a name'); continue }
+    if (out.some(y => y.id === x.id && old)) continue
+    const id = old ? old.id : `F${++n}`; took.add(id)
+    out.push({ id, name, what: str(x.what ?? (old && old.what), 200), how: str(x.how ?? (old && old.how), 400), on: x.on == null ? (old ? old.on : true) : !!x.on })
+  }
+  return out
+}
+const picked = f => (f.features || []).filter(x => x.on)
+/** The film in its chapters: runs of scenes about one feature, and what comes before, between and after. */
+function chapters(film) {
+  const out = [], name = id => ((film.features || []).find(x => x.id === id) || {}).name || null
+  for (const s of film.scenes) { const last = out[out.length - 1]; if (last && last.feature === (s.feature || null)) { last.scenes.push(s.id); last.seconds += secondsOf(s, film) } else out.push({ feature: s.feature || null, name: name(s.feature), scenes: [s.id], seconds: secondsOf(s, film) }) }
+  return out
 }
 
 function cleanColours(c) {
@@ -338,8 +371,12 @@ function stateOf(scene, film) {
 /** Whether somebody's words ask for another length. Null, when a film was never talked about here, leaves it open. */
 const asksLength = t => t == null || /\b\d+\s*-?\s*(s|secs?|seconds?|mins?|minutes?)\b|\b(shorter|longer|shorten|lengthen|length|too (long|short)|(half|twice|double) (as long|the length)|cut it down|trim it)\b/i.test(t)
 
+const LINE_IN = 0.3            // a scene is seen for a moment before its line begins
+const lineTime = s => (s.voice && s.voice.seconds && s.voice.words === sayable(s.say) ? s.voice.seconds : speakTime(s.say))
 function secondsOf(scene, film) {
-  if (scene.kind === 'motion') return Math.round((scene.motion ? scene.motion.beats : 4) * 60 / ((film && film.bpm) || 118) * 60) / 60
+  // a composed scene lasts its beats, and as long as the line said over it when there is one
+  if (scene.kind === 'motion') { const own = (scene.motion ? scene.motion.beats : 4) * 60 / ((film && film.bpm) || 118), line = film && film.kind === 'demo' ? lineTime(scene) : 0
+    return Math.round(Math.max(own, line ? line + LINE_IN + 0.45 : 0) * 60) / 60 }
   const spoken = scene.voice && scene.voice.seconds ? scene.voice.seconds : speakTime(scene.say)
   if (scene.kind === 'card') return r2(Math.max(2.6, spoken + 0.6))
   const shot = scene.take && scene.take.seconds && !scene.take.failed
@@ -350,8 +387,9 @@ const totalSeconds = film => r2(film.scenes.reduce((n, s) => n + secondsOf(s, fi
 
 /** The one next thing for the whole film, which is what the main button says and does. */
 function nextStep(film) {
+  if (!film.scenes.length && film.kind === 'demo') { const n = picked(film).length; return !(film.features || []).length ? { do: 'write', label: 'Find its features' } : { do: 'direct', label: n ? `Direct ${n === 1 ? 'this one' : `these ${n}`}` : 'Choose a feature' } }
   if (!film.scenes.length) return { do: 'write', label: film.kind === 'launch' ? 'Direct it' : 'Write the script' }
-  if (film.kind === 'launch') return !film.cut || film.cut.key !== cutKey(film) ? { do: 'cut', label: film.cut ? 'Update the film' : 'Make the film' } : { do: 'export', label: 'Export' }
+  if (composed(film)) return !film.cut || film.cut.key !== cutKey(film) ? { do: 'cut', label: film.cut ? 'Update the film' : 'Make the film' } : { do: 'export', label: 'Export' }
   const states = film.scenes.map(s => [s, stateOf(s, film)])
   const auto = states.filter(([s, st]) => s.by === 'fetch' && s.kind === 'screen' && ['written', 'changed', 'failed'].includes(st)).map(([s]) => s.id)
   if (auto.length) return { do: 'shoot', scenes: auto, label: auto.length === 1 ? 'Shoot 1 scene' : `Shoot ${auto.length} scenes` }
@@ -374,10 +412,10 @@ function flows(film, scene) {
 const partsIn = (m, f) => (f.pieces || []).filter(p => m && m.html && m.html.includes(`"${p.name}"`)).map(p => [p.name, p.at])
 const motionKey = (s, f) => { const i = f.scenes.findIndex(x => x.id === s.id), p = i > 0 && s.motion && s.motion.enter.kind !== 'cut' ? f.scenes[i - 1] : null
   const one = x => [x.id, x.motion && { ...x.motion, energy: 0, ...(x === s ? {} : { enter: 0 }) }, partsIn(x.motion, f)]
-  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0]) }
+  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0, ...(f.kind === 'demo' ? [secondsOf(s, f), f.captions ? sayable(s.say) : 0, lineTime(s), p && secondsOf(p, f)] : [])]) }
 const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
   s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
-const cutKey = f => f.kind === 'launch' ? hash([2, f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
+const cutKey = f => composed(f) ? hash([2, ...(f.kind === 'demo' ? [f.scenes.map(s => s.voice && s.voice.file), f.voice.kind, f.voice.id] : []), f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
-module.exports = { V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, twin, move, set,
+module.exports = { composed, chapters, picked, cleanFeatures, lineTime, LINE_IN, V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, twin, move, set,
   cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, asksLength, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

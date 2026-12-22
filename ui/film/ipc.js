@@ -88,12 +88,15 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     auto: (id, s) => { Store.change(id, f => { const x = f.scenes.find(y => y.id === s); if (x) x.hand = null; return f }) },
     undo: id => { Store.back(id) }, redo: id => { Store.forward(id) },
     go: id => Service.go(id), shoot: (id, s) => Service.shoot(id, s), cut: id => Service.cut(id), stop: id => Service.stop(id) || Crew.stop(id),
-    stage: id => Service.stage(id), relift: id => Service.relift(id),
+    stage: id => Service.stage(id), relift: id => Service.relift(id), refilm: (id, scenes) => Service.refilm(id, scenes),
+    chapter: (id, at) => Service.chapter(id, at),
+    async saveClip(id, at) { const r = await Service.chapter(id, at), to = await saveTo(getWindow(), `${Store.safeName(r.name || 'Clip')}.mp4`); if (!to) return null; fs.copyFileSync(r.file, to); return to },
     tour: id => Service.tour(id),
     async make(id, ask, whole, with_) {
       await Crew.write(id, ask, with_)
       return whole && Store.get(id).scenes.length ? Service.go(id) : { stopped: 'written' }
     },
+    direct: id => Crew.direct(id),
     check: id => Crew.check(id),
     ask: (id, text, o) => Crew.ask(id, text, o),
     attach: (id, s, file) => Service.attach(id, s, file),

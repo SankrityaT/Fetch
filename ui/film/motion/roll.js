@@ -40,6 +40,9 @@ const grey = (args, max = 1.5e9) => new Promise((done, no) => {
 })
 /** Numbers in a row, as [first, last]. */
 const runs = l => l.reduce((o, v) => { const e = o[o.length - 1]; if (e && v === e[1] + 1) e[1] = v; else o.push([v, v]); return o }, [])
+// "is it one of these", asked in halves: said as one long sum, a take with many changes was
+// deeper than the filter would read
+const among = l => (l.length === 1 ? (l[0][0] === l[0][1] ? `eq(n,${l[0][0]})` : `between(n,${l[0][0]},${l[0][1]})`) : `(${among(l.slice(0, l.length >> 1))}+${among(l.slice(l.length >> 1))})`)
 /** Stretches of at least `least` seconds where the picture hardly changes, for a shot to pass over quickly. */
 function lulls(marks, n, least = 0.9) {
   const out = []
@@ -66,7 +69,7 @@ async function keep({ file, dir, name, box, view, sharp, points, events, before,
   const small = await grey(['-v', 'error', '-i', file, '-vf', `${seen},scale=${sw}:${sh}:flags=area,format=gray`, '-f', 'rawvideo', '-']), n = Math.floor(small.length / (sw * sh)), marks = changes(small, sw * sh)
   if (n < FPS * 0.3) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error('Nothing was filmed. Try it again.') }
   // only the pictures that differ are worth writing out, each under the tick it first shows at
-  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', file, '-vf', `${seen},select='${runs(marks.map(m => m[1])).map(([a, b]) => (a === b ? `eq(n,${a})` : `between(n,${a},${b})`)).join('+')}'${most < 1 ? `,scale=${even(W * most)}:${even(H * most)}:flags=lanczos` : ''},scale=in_color_matrix=bt709:out_color_matrix=bt601:out_range=pc,format=yuvj${most < 1 ? 444 : 420}p`, '-fps_mode', 'passthrough', '-q:v', '2', '-start_number', '0', path.join(tmp, 'p%05d.jpg')])
+  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', file, '-vf', `${seen},select='${among(runs(marks.map(m => m[1])))}'${most < 1 ? `,scale=${even(W * most)}:${even(H * most)}:flags=lanczos` : ''},scale=in_color_matrix=bt709:out_color_matrix=bt601:out_range=pc,format=yuvj${most < 1 ? 444 : 420}p`, '-fps_mode', 'passthrough', '-q:v', '2', '-start_number', '0', path.join(tmp, 'p%05d.jpg')])
   const pics = fs.readdirSync(tmp).filter(x => x.endsWith('.jpg')).sort()
   if (pics.length !== marks.length) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error('The footage could not be laid out. Film it again.') }
   pics.forEach((x, i) => fs.renameSync(path.join(tmp, x), path.join(tmp, `${String(marks[i][1]).padStart(5, '0')}.jpg`)))
@@ -91,4 +94,4 @@ async function strip(it, dir, out) {
 }
 const moments = r => [0, 1, 2, 3, 4, 5].map(i => +(r.seconds * i / 5 - (i === 5 ? 0.02 : 0)).toFixed(2))
 
-module.exports = { keep, changes, runs, lulls, html, moments, pictureAt, FPS }
+module.exports = { keep, changes, runs, among, lulls, html, moments, pictureAt, FPS }

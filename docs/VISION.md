@@ -54,6 +54,25 @@ What this asks of the stage: backgrounds, transitions, frame rate, shutter and b
 film's to choose, and a film can write its own background and its own transition when none fits.
 A fixed list of looks, however long, ends with everybody's video looking the same.
 
+## A demo is as much a film as a launch
+
+A launch film says why a product matters. A demo teaches somebody to use it, so clarity comes
+before spectacle, and it is held to the same standard of making.
+
+- **The person says what is in it.** Fetch works out the product's real features by using them,
+  and shows the list. The person keeps, orders and drops them before anything is directed.
+- **Every feature is done properly.** What it is for, the real steps on the real product, and the
+  result, with the eye on the right control, at a size a phone can show, for long enough to
+  follow.
+- **It is made of chapters.** One for each feature, so one can be filmed again, taken out, or
+  saved as a clip of its own.
+- **It is filmed, not redrawn.** The footage is the product at work: by Fetch on its own set, or by
+  the person with Fetch directing.
+- **It can be heard or read.** The person's own voice, a voice on this Mac, or captions alone. A
+  paid voice is only ever the one they have already connected.
+- **The other rules hold.** No two products' demos look alike, and every line is checked against
+  what was filmed.
+
 ## Where the others stop
 
 From a survey of the category in December 2026:

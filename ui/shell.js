@@ -16,12 +16,12 @@
 
   // ── what a film is doing, in a few plain words ───────────────────────────
   const DOING = { shoot: 'Filming it', lift: 'Taking the real parts', mend: 'Finding another way', write: 'Writing it' }
-  const NEXT = { write: 'Nothing in it yet', shoot: 'Ready to film', record: 'One scene is yours to film', cut: 'Ready to make', export: 'Finished' }
+  const NEXT = { write: 'Nothing in it yet', direct: 'Choose what it shows', shoot: 'Ready to film', record: 'One scene is yours to film', cut: 'Ready to make', export: 'Finished' }
   const at = new Map()                       // film id -> { live, busy }
   function says(f) {
     const x = at.get(f.id) || {}, b = x.busy || (typeof f.busy === 'object' && f.busy) || null
     if (b) return { hot: true, p: b.of > 1 ? b.done / b.of : null, words: b.doing === 'cut' ? `Making it${b.of === 100 ? `, ${b.done}%` : ''}` : b.of > 1 && b.of < 100 ? `${DOING[b.doing] || 'Working on it'}, ${Math.min(b.of, b.done + 1)} of ${b.of}` : DOING[b.doing] || 'Working on it' }
-    if (x.live) return { hot: true, p: null, words: f.scenes && (f.scenes.length || f.scenes > 0) ? 'Changing it' : f.kind === 'launch' ? 'Directing it' : 'Writing it' }
+    if (x.live) return { hot: true, p: null, words: f.scenes && (f.scenes.length || f.scenes > 0) ? 'Changing it' : f.kind === 'demo' && f.next && f.next.do === 'write' ? 'Finding its features' : f.kind !== 'walk' ? 'Directing it' : 'Writing it' }
     return { hot: false, words: NEXT[f.next.do] || '' }
   }
 

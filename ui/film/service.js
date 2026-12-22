@@ -125,6 +125,29 @@ async function lift(id, parts) {
 
 /** The same parts off the product as it is today, so the film can be made again for it. */
 const relift = id => working(id, 'shoot', async () => { const f = Store.get(id); step(id, { doing: 'lift', say: 'Taking the parts again' }); const r = await lift(id, f.pieces.map(p => ({ name: p.name, what: p.what, steps: p.steps, run: p.run, hold: p.hold, view: p.view }))); if (r.problems.length) throw new Error(r.problems.join('. ')); return { parts: r.pieces.length } })
+/**
+ * Film again what these scenes show, off the product as it runs now, and nothing else. The
+ * scenes keep their lines, their framing and their place, and only they are drawn again.
+ */
+const refilm = (id, scenes) => working(id, 'shoot', async () => {
+  const f = Store.get(id), body = f.scenes.filter(s => s.motion && scenes.includes(s.id)).map(s => s.motion.html).join('\n'), used = f.pieces.filter(p => body.includes(`"${p.name}"`) || body.includes(`'${p.name}'`))
+  if (!used.length) throw new Error('Nothing in this one was filmed. It is type and layout.')
+  const was = used.map(p => [p, p.run && p.seconds]); step(id, { doing: 'lift', say: 'Filming it again' })
+  const r = await lift(id, used.map(p => ({ name: p.name, what: p.what, steps: p.steps, run: p.run, hold: p.hold, view: p.view })))
+  if (r.problems.length) throw new Error(r.problems.join('. '))
+  // footage that came out a different length was timed for the old one: said, for the director to retime
+  const now = Store.get(id), moved = was.filter(([p, s]) => s && Math.abs((now.pieces.find(x => x.name === p.name) || {}).seconds - s) > 1.2).map(([p]) => p.name)
+  return { parts: r.pieces.length, moved }
+})
+/** One chapter as a film of its own: its scenes, with music written to them, as a clip to post. */
+const chapter = (id, at) => working(id, 'cut', async job => {
+  await voices(id, job)
+  const f = Store.get(id), c = Doc.chapters(f)[at]; if (!c) throw new Error('There is no such chapter.')
+  const dir = Store.dirOf(id), out = path.join(dir, 'clips', `${Store.safeName(c.name || f.name)}.mp4`); fs.mkdirSync(path.dirname(out), { recursive: true })
+  step(id, { doing: 'cut', scene: null, stepAt: null, done: 0, of: 100, say: `Making ${c.name || 'the clip'}` })
+  const r = await Motion.make({ ...f, scenes: f.scenes.filter(s => c.scenes.includes(s.id)) }, dir, out, { alone: true, on: p => step(id, p.say ? { say: p.say, done: 97 } : { done: Math.round(p.done * 95) }) })
+  return { file: out, seconds: r.seconds, name: c.name }
+})
 /** The film for the live stage, once it is known to draw. */
 // The pictures of the scenes, and the one that stands for the film: said to the page only when they changed
 function pictured(id, got) {
@@ -133,7 +156,7 @@ function pictured(id, got) {
   Store.change(id, x => { for (const s of x.scenes) if (got[s.id]) s.still = got[s.id]; x.poster = first; return x }, { quiet: true, why: 'pictured' })
 }
 // A film opened after its pictures went out of date gets new ones
-const unpictured = f => f.kind === 'launch' && f.scenes.some(s => s.motion && !(s.still && fs.existsSync(s.still)))
+const unpictured = f => Doc.composed(f) && f.scenes.some(s => s.motion && !(s.still && fs.existsSync(s.still)))
 async function stage(id) { const f = Store.get(id); pictured(id, await Motion.stills(f, Store.dirOf(id))); return { film: Motion.build(f), key: Doc.cutKey(f) + f.pieces.map(p => p.at).join() } }
 
 // Stills for the page, made again a moment after the last change, one film at a time
@@ -143,22 +166,24 @@ function picture(id) {
   waiting.set(id, setTimeout(async () => {
     waiting.delete(id)
     try {
-      const f = Store.get(id); if (f.kind !== 'launch' || !f.scenes.length) return
+      const f = Store.get(id); if (!Doc.composed(f) || !f.scenes.length) return
       if (jobs.get(id)) return picture(id)
       pictured(id, await Motion.stills(f, Store.dirOf(id)))
     } catch (e) { console.error('[film] stills:', e.message) }
   }, 1200))
 }
-Store.onChange((f, why) => { if (f.kind === 'launch' && !['pictured', 'gathered parts', 'cut', 'read'].includes(why)) picture(f.id) })
+Store.onChange((f, why) => { if (Doc.composed(f) && !['pictured', 'gathered parts', 'cut', 'read'].includes(why)) picture(f.id) })
 // The length is the person's choice, so a film that has wandered from it says so first
 const offLength = f => { const n = Doc.totalSeconds(f), want = f.brief.seconds; return !want || Math.abs(n - want) <= Math.max(2, want * 0.12) ? [] : [{ level: 'error', say: `This runs ${Math.round(n)} seconds and the person asked for ${want}. ${n > want ? 'Take scenes out until what is left has the room it needs' : 'Give what is there more room, or tell more of it'}.` }] }
 const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o).then(r => { const j = likely(f); return { ...r, notes: [...offLength(f), ...j.notes, ...r.notes], near: j.near.slice(0, 3) } }) }
 const refreshPictures = id => { if (!waiting.has(id) && unpictured(Store.get(id))) picture(id) }
 // Held against the person's other launch films, newest first, and against the usual one
-const others = id => Store.list().filter(x => x.kind === 'launch' && x.id !== id && x.scenes).slice(0, 14).map(x => { try { return Store.get(x.id) } catch { return null } }).filter(Boolean)
+const others = id => Store.list().filter(x => x.kind !== 'walk' && x.id !== id && x.scenes).slice(0, 14).map(x => { try { return Store.get(x.id) } catch { return null } }).filter(Boolean)
 const likely = f => Direction.judge(f, others(f.id))
 
 async function drawInto(id, job) {
+  // a demo's lines are spoken first: how long each one takes is how long its scene stays
+  if (Store.get(id).kind === 'demo') { const bad = await voices(id, job); if (bad) throw new Error(bad) }
   const film = Store.get(id), dir = Store.dirOf(id), key = Doc.cutKey(film), out = path.join(dir, `${Store.safeName(film.name)}.mp4`)
   if (!film.scenes.length) throw new Error('There is nothing composed yet.')
   step(id, { doing: 'cut', scene: null, stepAt: null, done: 0, of: 100, say: 'Drawing the film' })
@@ -265,7 +290,7 @@ const shoot = (id, ids) => working(id, 'shoot', async job => {
 
 // ── the cut ────────────────────────────────────────────────────────────────
 async function cutInto(id, job) {
-  if (Store.get(id).kind === 'launch') return drawInto(id, job)
+  if (Doc.composed(Store.get(id))) return drawInto(id, job)
   noticeHands(id)
   step(id, { doing: 'cut', scene: null, stepAt: null, done: 0, of: Store.get(id).scenes.length + 1, say: 'Reading the lines' })
   const quiet = await voices(id, job)
@@ -297,7 +322,7 @@ const cut = id => working(id, 'cut', job => cutInto(id, job))
  */
 const go = (id, { mend = true } = {}) => working(id, 'shoot', async job => {
   if (!Store.get(id).scenes.length) return { stopped: 'write' }
-  if (Store.get(id).kind === 'launch') { if (Doc.nextStep(Store.get(id)).do === 'cut') await drawInto(id, job); return { stopped: 'done', cut: Store.get(id).cut } }
+  if (Doc.composed(Store.get(id))) { if (Doc.nextStep(Store.get(id)).do === 'cut') await drawInto(id, job); return { stopped: 'done', cut: Store.get(id).cut } }
   let failed = []
   for (let round = 0; round < 3; round++) {
     const f = Store.get(id), want = f.scenes.filter(s => canShoot(s, f)).map(s => s.id)
@@ -392,12 +417,12 @@ function reshape(id, aspect) {
  * new story; `unlike` is the same product and the same ask, taken somewhere else.
  */
 function another(id, { ask = null } = {}) {
-  const from = Store.get(id), base = (from.product.name || from.name).replace(/ · .*$/, ''), made = Store.create({ kind: 'launch', name: `${base} · another direction`, ask: from.brief.ask }), dir = path.join(Store.dirOf(made.id), 'pieces')
+  const from = Store.get(id), base = (from.product.name || from.name).replace(/ · .*$/, ''), made = Store.create({ kind: from.kind === 'demo' ? 'demo' : 'launch', name: `${base} · another direction`, ask: from.brief.ask }), dir = path.join(Store.dirOf(made.id), 'pieces')
   fs.mkdirSync(dir, { recursive: true })
   // the parts are the product's and hold good; each film keeps its own copy
   const pieces = from.pieces.map(p => { const o = { ...p }; for (const k of ['file', 'pic']) if (p[k] && fs.existsSync(p[k])) { o[k] = path.join(dir, path.basename(p[k])); fs.copyFileSync(p[k], o[k], fs.constants.COPYFILE_FICLONE) } for (const x of p.run ? fs.readdirSync(path.dirname(p.file)) : []) if (x.startsWith(`${p.name}-`) && /^[a-z0-9]+\.roll$/.test(x.slice(p.name.length + 1))) fs.cpSync(path.join(path.dirname(p.file), x), path.join(dir, x), { recursive: true, mode: fs.constants.COPYFILE_FICLONE }); return o })
   Facts.carry(Store.dirOf(id), Store.dirOf(made.id))
-  Store.change(made.id, f => ({ ...f, aspect: from.aspect, product: from.product, pieces, brief: { ...from.brief, ...(ask ? { ask } : {}), like: null, unlike: [from.id, ...(from.brief.unlike || [])].slice(0, 4) } }), { quiet: true })
+  Store.change(made.id, f => ({ ...f, aspect: from.aspect, product: from.product, pieces, features: from.features || [], chosen: !!from.chosen, voice: from.voice, captions: from.captions, brief: { ...from.brief, ...(ask ? { ask } : {}), like: null, unlike: [from.id, ...(from.brief.unlike || [])].slice(0, 4) } }), { quiet: true })
   return made.id
 }
 /** Give a new film the look of one there is: everything but its story. */
@@ -429,7 +454,7 @@ function srt(id) {
   const f = Store.get(id), t = s => { const ms = Math.round(s * 1000), p = (n, w = 2) => String(n).padStart(w, '0'); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}` }
   let n = 0
   return f.cut.spans.flatMap(sp => { const s = f.scenes.find(x => x.id === sp.id); if (!s || !Doc.sayable(s.say)) return []
-    return Voice.captions(s, s.voice ? s.voice.seconds : Doc.speakTime(s.say), Cut.LEAD).map(c => `${++n}\n${t(sp.start + c.start)} --> ${t(Math.min(sp.end, sp.start + c.end))}\n${c.text}\n`) }).join('\n')
+    return Voice.captions(s, s.voice ? s.voice.seconds : Doc.speakTime(s.say), f.kind === 'demo' ? Doc.LINE_IN : Cut.LEAD).map(c => `${++n}\n${t(sp.start + c.start)} --> ${t(Math.min(sp.end, sp.start + c.end))}\n${c.text}\n`) }).join('\n')
 }
 
-module.exports = { settle, refreshPictures, another, follow, others, likely, noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }
+module.exports = { settle, refreshPictures, another, follow, others, likely, noticeHands, srt, setUp, view, list, look, lift, relift, refilm, chapter, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }

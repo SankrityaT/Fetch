@@ -8,6 +8,7 @@ const proc = require('../../../processor')
 const Render = require('./render')
 const Sound = require('./sound')
 const Served = require('./served')
+const Voice = require('../voice')
 
 const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /** The words put where they go. *One word* in a line is the one that is set apart. */
@@ -20,6 +21,8 @@ function piece(p) {
   try { const it = JSON.parse(fs.readFileSync(p.file, 'utf8')); kept.set(p.file, { at: p.at, it }); if (kept.size > 60) kept.delete(kept.keys().next().value); return it } catch { return null }
 }
 
+// what can be read on a colour
+const over = h => { const n = parseInt(String(h).slice(1), 16); return ((n >> 16 & 255) * 0.299 + (n >> 8 & 255) * 0.587 + (n & 255) * 0.114) > 150 ? '#111111' : '#FFFFFF' }
 /** Everything the stage needs, with nothing in it that points anywhere. */
 function build(film) {
   const [w, h] = Render.FRAME[film.aspect], beat = 60 / film.bpm, c = film.product.colours || {}, fonts = new Set(), pieces = {}
@@ -29,8 +32,8 @@ function build(film) {
   for (const p of film.pieces) { const it = piece(p); if (it) for (const f of (it.fontCss || '').split('\n')) if (f && film.product.font && f.includes(`"${film.product.font}"`)) fonts.add(f) }
   const own = film.product.font && !/^(-apple-system|system-ui|blinkmacsystemfont|ui-|sans-serif|serif)/i.test(film.product.font) ? `'${film.product.font}',` : ''
   const craft = (film.direction && film.direction.craft) || {}
-  return { w, h, fps: Render.FPS, beat, ...(craft.frames === 24 ? { step: Render.FPS, rate: 24 } : { step: craft.frames || Render.FPS, rate: Render.FPS }), shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
-    shots: film.scenes.filter(s => s.motion).map(s => ({ id: s.id, seconds: Doc.secondsOf(s, film), ground: s.motion.ground, ink: s.motion.ink, html: fill(s.motion.html, s.motion.words), css: s.motion.css, js: s.motion.js, enter: s.motion.enter })) }
+  return { w, h, fps: Render.FPS, beat, ...(craft.frames === 24 ? { step: Render.FPS, rate: 24 } : { step: craft.frames || Render.FPS, rate: Render.FPS }), shutter: craft.shutter, ease: craft.lands, pointer: craft.pointer, caption: craft.caption, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', on: over(c.accent || c.ink || '#FFFFFF'), face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
+    shots: film.scenes.filter(s => s.motion).map(s => ({ id: s.id, seconds: Doc.secondsOf(s, film), ground: s.motion.ground, ink: s.motion.ink, html: fill(s.motion.html, s.motion.words), css: s.motion.css, js: s.motion.js, enter: s.motion.enter, ...(film.kind === 'demo' && film.captions && s.say ? { said: Voice.captions(s, Doc.lineTime(s), Doc.LINE_IN) } : {}) })) }
 }
 
 const grid = async (pics, cols, out, dir) => {
@@ -88,18 +91,21 @@ async function stills(film, dir) {
 const segment = (dir, s, film) => path.join(dir, 'motion', `${s.id}-${Doc.motionKey(s, film)}.mp4`)
 
 /** Draw what has changed, write the music to the result, and put the two together. */
-async function make(film, dir, out, { on = () => {} } = {}) {
+async function make(film, dir, out, { on = () => {}, alone = false } = {}) {
   const f = build(film), d = path.join(dir, 'motion'), list = film.scenes.filter(s => s.motion), keys = list.map(s => Doc.motionKey(s, film))
   const r = await Render.draw(f, d, keys, { on })
   const bad = [...new Map([...r.plan.notes, ...r.found].filter(n => n.level === 'error' || n.phone).map(n => [n.say, n])).values()]
   on({ say: 'Writing the music' })
   const wav = path.join(d, 'score.wav')
   await Sound.write({ plan: r.plan, bpm: film.bpm, mood: film.mood, score: (film.direction && film.direction.score) || null, seed: parseInt(film.id.slice(0, 4), 16) || 0, shots: list.map(s => ({ energy: s.motion.energy, pieces: /<piece|data-piece/.test(s.motion.html) })) }, wav)
+  // what is said goes over the music, and the music makes room for it
+  const lines = film.kind === 'demo' ? list.map((s, i) => (s.voice && s.voice.file && fs.existsSync(s.voice.file) && (film.voice.kind !== 'none' || s.voice.kind === 'you') && s.voice.words === Doc.sayable(s.say) ? { file: s.voice.file, at: r.plan.shots[i].start + Doc.LINE_IN } : null)).filter(Boolean) : []
+  if (lines.length) await Sound.over(wav, lines)
   on({ say: 'Putting it together' })
   await Sound.join(r.files, wav, out, { seconds: r.plan.seconds })
   // what no longer belongs to the film would only fill the disk
   const keep = new Set(r.files.map(x => path.basename(x)))
-  for (const x of fs.readdirSync(d)) if (/^S\d+-.*\.mp4$/.test(x) && !keep.has(x)) { try { fs.unlinkSync(path.join(d, x)) } catch {} }
+  if (!alone) for (const x of fs.readdirSync(d)) if (/^S\d+-.*\.mp4$/.test(x) && !keep.has(x)) { try { fs.unlinkSync(path.join(d, x)) } catch {} }
   return { file: out, seconds: r.plan.seconds, spans: r.plan.shots.map(s => ({ id: s.id, start: s.start, end: s.start + s.dur })), drew: r.drew, keys, notes: bad }
 }
 

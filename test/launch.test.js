@@ -75,11 +75,26 @@ ok('a drawing written into a stylesheet is lifted whole, addresses inside it and
   assert.equal(back, decodeURIComponent(svg)); assert.deepEqual(seen, ['http://a.example/b (1).png']); assert.ok(out.endsWith(', linear-gradient(red, blue)'))
   assert.equal(at('url("data:image/svg+xml,<a b=\\"c\\"/>")', to), 'url("data:image/svg+xml,<a b=%22c%22/>")')
 })
+ok('a demo is its features, chosen and ordered by the person, told in chapters', () => {
+  let f = Doc.blank({ kind: 'demo', now: 1 }); assert.equal(Doc.nextStep(f).do, 'write'); assert.equal(f.voice.kind, 'none')
+  f = Doc.set(f, { features: [{ name: 'Plan a week', what: 'Five dinners from one sentence.' }, { name: 'Swap a night' }, { name: 'One list' }] }).film
+  assert.deepEqual(f.features.map(x => x.id), ['F1', 'F2', 'F3']); assert.equal(Doc.nextStep(f).label, 'Direct these 3')
+  // sent back in another order, one dropped, one renamed, one of their own: ids stay with what they name
+  f = Doc.set(f, { features: [{ id: 'F3' }, { id: 'F1', name: 'Plan it' }, { id: 'F2', on: false }, { name: 'Print it' }] }).film
+  assert.deepEqual(f.features.map(x => `${x.id} ${x.name} ${x.on}`), ['F3 One list true', 'F1 Plan it true', 'F2 Swap a night false', 'F4 Print it true']); assert.equal(f.features[1].what, 'Five dinners from one sentence.')
+  const say = 'Tell it who is eating and what they will not touch, and it plans the week.', r = Doc.write(f, [{ kind: 'motion', html: '<p></p>', beats: 6 }, { kind: 'motion', html: '<p></p>', beats: 4, feature: 'F1', say }, { kind: 'motion', html: '<p></p>', beats: 4, feature: 'F1' }, { kind: 'motion', html: '<p></p>', feature: 'F9' }])
+  assert.equal(r.problems.length, 1); assert.deepEqual(Doc.chapters(r.film).map(c => [c.name, c.scenes.length]), [[null, 1], ['Plan it', 2], [null, 1]])
+  // a scene stays as long as its line takes, whoever reads it, and is drawn again when that moves
+  const s = r.film.scenes[1], was = Doc.secondsOf(s, r.film), key = Doc.motionKey(s, r.film); assert.ok(was > Doc.speakTime(say))
+  s.voice = { file: '/x.m4a', seconds: 9, words: say, kind: 'you' }; assert.ok(Doc.secondsOf(s, r.film) > 9); assert.notEqual(Doc.motionKey(s, r.film), key)
+  assert.equal(Facts.lines({ ...r.film, kind: 'demo' })[0].line, say)
+})
 ok('footage is a picture for each instant: what is showing, when it is still, what it says', () => {
   const Roll = require('../ui/film/motion/roll'), px = v => Buffer.alloc(4, v)
   // shimmer over a still page is not a change, a slow fade is, and it is measured from what was kept
   assert.deepEqual(Roll.changes(Buffer.concat([10, 12, 11, 13, 15, 17, 90, 90].map(px)), 4).map(m => m[0]), [0, 4, 6])
   assert.deepEqual(Roll.runs([0, 4, 5, 6, 9]), [[0, 0], [4, 6], [9, 9]])
+  { const many = Array.from({ length: 900 }, (x, i) => [i * 3, i * 3 + (i % 2)]), e = Roll.among(many); let d = 0, top = 0; for (const c of e) { if (c === '(') top = Math.max(top, ++d); if (c === ')') d-- } assert.ok(top < 14, `${top} deep`); assert.equal((e.match(/n,/g) || []).length, 900) }
   assert.deepEqual(Roll.lulls([[0, 0], [90, 90]], 100), [[0, 1.5]])
   const r = { n: 100, fps: 60, marks: [[0, 0], [30, 30], [90, 90]] }
   assert.deepEqual([0, 0.49, 0.5, 1.4, 1.5, 9].map(t => Roll.pictureAt(r, t)), [0, 0, 30, 30, 90, 90])

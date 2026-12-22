@@ -35,9 +35,9 @@ module.exports = ({ askPerson, prefs }) => {
   // The film in as few words as an agent needs, always the whole truth about its state
   const brief = (f, full) => {
     const v = Service.view(f.id)
-    if (v.kind === 'launch') return { film: v.id, kind: 'launch', name: v.name, folder: v.dir, product: { name: v.product.name, url: v.product.url, about: v.product.about, colours: v.product.colours, palette: v.product.palette, font: v.product.font, character: v.product.character }, direction: v.direction, aspect: v.aspect, bpm: v.bpm, mood: v.mood, seconds: v.seconds, meant_seconds: v.brief.seconds, next: v.next.do,
+    if (Doc.composed(v)) return { film: v.id, kind: v.kind, ...(v.kind === 'demo' ? { features: v.features, features_chosen_by_the_person: v.chosen, voice: v.voice.kind, captions: v.captions } : {}), name: v.name, folder: v.dir, product: { name: v.product.name, url: v.product.url, about: v.product.about, colours: v.product.colours, palette: v.product.palette, font: v.product.font, character: v.product.character }, direction: v.direction, aspect: v.aspect, bpm: v.bpm, mood: v.mood, seconds: v.seconds, meant_seconds: v.brief.seconds, next: v.next.do,
       pieces: v.pieces.map(p => ({ name: p.name, w: p.w, h: p.h })),
-      scenes: v.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, seconds: s.seconds, beats: s.motion.beats, enter: s.motion.enter, energy: s.motion.energy, words: s.motion.words, ...(full === true || (Array.isArray(full) && full.includes(s.id)) ? { ground: s.motion.ground, ink: s.motion.ink, html: s.motion.html, css: s.motion.css, js: s.motion.js } : {}) })),
+      scenes: v.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, ...(v.kind === 'demo' ? { feature: s.feature || undefined, say: s.say } : {}), seconds: s.seconds, beats: s.motion.beats, enter: s.motion.enter, energy: s.motion.energy, words: s.motion.words, ...(full === true || (Array.isArray(full) && full.includes(s.id)) ? { ground: s.motion.ground, ink: s.motion.ink, html: s.motion.html, css: s.motion.css, js: s.motion.js } : {}) })),
       ...(v.cut ? { cut: { path: v.cut.file, seconds: v.cut.seconds, up_to_date: v.fresh } } : {}), notes: v.notes }
     return { film: v.id, name: v.name, folder: v.dir, product: { name: v.product.name, url: v.product.url, about: v.product.about, colours: v.product.colours }, look: v.look, aspect: v.aspect, captions: v.captions, music: v.music, voice: v.voice.kind,
       seconds: v.seconds, meant_seconds: v.brief.seconds, next: v.next.do,
@@ -71,8 +71,9 @@ module.exports = ({ askPerson, prefs }) => {
       let f = args.film ? film(args) : Store.create({ name: args.name, kind })
       let problems = []
       // A launch film is directed before it is composed, or it comes out as everybody's
-      if (f.kind === 'launch' && (!f.scenes.length || args.replace)) { const l = Direction.lacks(f.direction); if (l.length) throw new Error(`This film has no direction yet, so its scenes would be anybody's. Look at the product, then say with film_set what this film is like and why. Still missing: ${l.join('; ')}.`) }
-      f = Store.change(f.id, x => { const r = Doc.write(x, unallowed(x, x.kind === 'launch' ? args.scenes.map(q => (q && typeof q === 'object' && !q.id ? { kind: 'motion', ...q } : q)) : args.scenes), { replace: !!args.replace, after: args.after || null }); problems = r.problems; return Doc.settle(r.film) }, { why: 'wrote' })
+      if (f.kind === 'demo' && !f.chosen) throw new Error('The person has not chosen the features yet. List them with film_set features, then stop: they pick, and you are asked again.')
+      if (Doc.composed(f) && (!f.scenes.length || args.replace)) { const l = Direction.lacks(f.direction); if (l.length) throw new Error(`This film has no direction yet, so its scenes would be anybody's. Look at the product, then say with film_set what this film is like and why. Still missing: ${l.join('; ')}.`) }
+      f = Store.change(f.id, x => { const r = Doc.write(x, unallowed(x, Doc.composed(x) ? args.scenes.map(q => (q && typeof q === 'object' && !q.id ? { kind: 'motion', ...q } : q)) : args.scenes), { replace: !!args.replace, after: args.after || null }); problems = r.problems; return Doc.settle(r.film) }, { why: 'wrote' })
       return { ...brief(f), ...(problems.length ? { problems } : {}) }
     },
     async 'film.set'(args = {}) {
@@ -83,6 +84,10 @@ module.exports = ({ askPerson, prefs }) => {
       // How long it runs is theirs too, once they have chosen: it moves when they ask for that
       const keep = args.film && args.seconds != null && +args.seconds !== f.brief.seconds && !Doc.asksLength(Crew.said(f.id))
       if (keep) delete args.seconds
+      // Which features are in, and in what order, is theirs once they have chosen
+      delete args.chosen
+      const settled = f.chosen && Array.isArray(args.features)
+      if (settled) args.features = [...f.features, ...args.features.filter(x => x && !x.id && !f.features.some(y => y.name.toLowerCase() === String(x.name || '').toLowerCase())).map(x => ({ ...x, on: false }))]
       f = Store.change(f.id, x => {
         const r = Doc.set(x, args); problems = r.problems
         if (keep) problems.push(`the person chose ${f.brief.seconds} seconds, and that stays until they ask for another length: fit the film to it`)
@@ -91,7 +96,7 @@ module.exports = ({ askPerson, prefs }) => {
         if (Array.isArray(args.order)) { const at = new Map(args.order.map((id, i) => [id, i])); y = { ...y, scenes: y.scenes.slice().sort((a, b) => (at.has(a.id) ? at.get(a.id) : 99) - (at.has(b.id) ? at.get(b.id) : 99)) } }
         return Doc.settle(y)
       }, { why: 'set up' })
-      const wants = args.direction && f.kind === 'launch' ? { direction_still_lacks: Direction.lacks(f.direction), keep_clear_of: Service.others(f.id).filter(x => x.id !== f.brief.like).slice(0, 6).map(Direction.brief) } : {}
+      const wants = args.direction && Doc.composed(f) ? { direction_still_lacks: Direction.lacks(f.direction), keep_clear_of: Service.others(f.id).filter(x => x.id !== f.brief.like).slice(0, 6).map(Direction.brief) } : {}
       return { ...brief(f), ...wants, ...(problems.length ? { problems } : {}) }
     },
     async 'film.try'(args = {}, ctx) {
@@ -114,7 +119,7 @@ module.exports = ({ askPerson, prefs }) => {
     // that is not in their library and was not named by them is not opened.
     async 'film.use'(args = {}) {
       const f = film(args), file = String(args.path || '')
-      if (f.kind === 'launch') throw new Error('A launch film is composed from the product. A recording can be a scene of a walkthrough.')
+      if (Doc.composed(f)) throw new Error('This film is composed from the product. A recording can be a scene of a walkthrough.')
       if (!/\.(mov|mp4|webm|mkv|m4v)$/i.test(file) || !fs.existsSync(file)) throw new Error('That is not a video on this Mac.')
       const root = path.dirname(path.dirname(Store.dirOf(f.id))), real = fs.realpathSync(file)
       if (!real.startsWith(fs.realpathSync(root) + path.sep) && !Crew.gave(f.id, file)) throw new Error('The person did not point at that file. Ask them to, with @ or by dropping it in.')
@@ -124,7 +129,7 @@ module.exports = ({ askPerson, prefs }) => {
     async 'film.cut'(args = {}) { const f = film(args), r = await Service.cut(f.id); return { path: r.file, seconds: r.seconds, notes: r.notes } },
     async 'film.watch'(args = {}) {
       const f = film(args), v = Service.view(f.id), dir = path.join(v.dir, 'parts')
-      if (v.kind === 'launch') { const r = await Service.see(f.id, { scenes: Array.isArray(args.scenes) ? args.scenes : null, joins: !!args.joins }); return { seconds: r.seconds, rows: r.rows, read: `one row for each scene, ${r.per_row} moments left to right${args.joins ? ', from just before it arrives to just after' : ''}`, notes: r.notes, likeness: (r.near || []).map(x => `${Math.round(x.score * 100)}% like ${x.film ? `"${x.name}"` : x.name}${x.same.length ? ` (${x.same.join(', ')})` : ''}`), image: r.image } }
+      if (Doc.composed(v)) { const r = await Service.see(f.id, { scenes: Array.isArray(args.scenes) ? args.scenes : null, joins: !!args.joins }); return { seconds: r.seconds, rows: r.rows, read: `one row for each scene, ${r.per_row} moments left to right${args.joins ? ', from just before it arrives to just after' : ''}`, notes: r.notes, likeness: (r.near || []).map(x => `${Math.round(x.score * 100)}% like ${x.film ? `"${x.name}"` : x.name}${x.same.length ? ` (${x.same.join(', ')})` : ''}`), image: r.image } }
       if (!v.cut || !fs.existsSync(v.cut.file)) throw new Error('There is no cut to watch yet. Make it with film_cut.')
       fs.mkdirSync(dir, { recursive: true })
       const out = path.join(dir, 'watch.jpg'), at = v.cut.spans.flatMap(s => [s.start + (s.end - s.start) * 0.3, s.end - Math.min(0.5, (s.end - s.start) / 4)])

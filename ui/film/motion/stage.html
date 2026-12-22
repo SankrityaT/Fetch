@@ -24,9 +24,11 @@ html,body { margin:0; height:100%; overflow:hidden; background:#000; }
 .fx-shine.drawn { opacity:.55; border-radius:0; overflow:visible; -webkit-mask-image:linear-gradient(105deg,transparent 0%,rgba(0,0,0,.25) 30%,#000 50%,rgba(0,0,0,.25) 70%,transparent 100%); mask-image:linear-gradient(105deg,transparent 0%,rgba(0,0,0,.25) 30%,#000 50%,rgba(0,0,0,.25) 70%,transparent 100%); mask-size:46% 100%; mask-repeat:no-repeat; }
 .fx-ring { position:absolute; left:0; top:0; pointer-events:none; }
 #flare { position:absolute; inset:0; display:none; z-index:5; mix-blend-mode:screen; }
+#said { position:absolute; z-index:7; display:none; pointer-events:none; }
+#said p { margin:0; display:inline-block; font-weight:560; line-height:1.28; letter-spacing:-.006em; text-wrap:balance; text-align:inherit; }
 #cover { position:absolute; display:none; z-index:5; }
 #cursor { z-index:6; position:absolute; left:0; top:0; width:128px; height:128px; display:none; transform-origin:14% 10%; filter:drop-shadow(0 8px 14px rgba(0,0,0,.28)); }
 </style></head><body>
-<i id="tick"></i><div id="film"><div id="shots"></div><div id="cover"></div><div id="flare"></div>
+<i id="tick"></i><div id="film"><div id="shots"></div><div id="cover"></div><div id="flare"></div><div id="said"><p></p></div>
 <svg id="cursor" viewBox="0 0 32 32"><path d="M5.2 3.6 L5.2 25.4 Q5.2 26.9 6.4 25.9 L11.5 21.2 L14.9 28.9 Q15.3 29.8 16.2 29.4 L18.9 28.2 Q19.8 27.8 19.4 26.9 L16.1 19.3 L23 18.9 Q24.6 18.8 23.5 17.7 L6.6 3 Q5.2 1.9 5.2 3.6 Z" fill="#111" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg></div>
 <script src="grounds.js"></script><script src="stage.js"></script></body></html>

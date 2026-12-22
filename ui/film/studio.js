@@ -19,13 +19,14 @@
   const scene = () => st.film && st.film.scenes.find(s => s.id === st.at)
   const SHAPES = { '16:9': ['Wide', 16 / 9], '1:1': ['Square', 1], '9:16': ['Tall', 9 / 16] }
   const SHOTS = [['wide', 'Wide'], ['push', 'Move in'], ['close', 'Close'], ['proof', 'Lift out']]
-  const KINDS = [['launch', 'Launch film', 'Real parts of the product, in motion, with music.', 'sparkle'], ['walk', 'Walkthrough', 'The product being used, with a voice.', 'cursor']]
+  const KINDS = [['launch', 'Launch film', 'What it is and why it matters, in motion, with music.', 'slides'], ['demo', 'Product demo', 'Each feature shown properly, a chapter at a time.', 'read'], ['walk', 'Walkthrough', 'One path through it, filmed scene by scene, with a voice.', 'see']]
   const dog = pose => `./assets/mascot/${pose}.png`
-  const LENGTHS = { launch: [15, 25, 35, 50], walk: [30, 45, 60, 90] }
+  const LENGTHS = { launch: [15, 25, 35, 50], demo: [45, 60, 90, 150], walk: [30, 45, 60, 90] }
   const GROUNDS = [['silk', 'Silk'], ['waves', 'Waves'], ['beam', 'Light'], ['aura', 'Glow'], ['mesh', 'Haze'], ['studio', 'Studio'], ['dots', 'Dots'], ['paper', 'Paper'], ['ruled', 'Grid'], ['planes', 'Shapes'], ['stripes', 'Stripes'], ['halftone', 'Halftone'], ['contour', 'Map'], ['sky', 'Sky'], ['mosaic', 'Pixels'], ['own', 'Made for it']]
   const SAID = [['structure', 'Story'], ['pace', 'Pace'], ['camera', 'Camera'], ['turns', 'Changes'], ['type', 'Type'], ['colour', 'Colour'], ['place', 'Places'], ['sound', 'Sound'], ['sign', 'Its own move'], ['never', 'Never']]
   const MOODS = [['bright', 'Bright'], ['warm', 'Warm'], ['deep', 'Deep'], ['epic', 'Epic']]
-  const launch = f => (f || st.film || {}).kind === 'launch'
+  const launch = f => { const k = (f || st.film || {}).kind; return !!k && k !== 'walk' }        // composed, not filmed scene by scene
+  const demo = f => (f || st.film || {}).kind === 'demo'
   const LOOKS = [['studio', 'Studio'], ['product', 'Its colours'], ['paper', 'Paper'], ['clean', 'Clean'], ['film', 'Film'], ['bare', 'Bare']]
 
   // What an agent says, with the little markdown it cannot help writing. Escaped first.
@@ -103,10 +104,10 @@
     const set = (k, v) => { start[k] = v; if (k === 'kind') { start.seconds = LENGTHS[v][1]; start.like = null } paintPicks() }
     const place = (k, icon, options, cur) => ({ icon, name: (options.find(o => o.id === String(cur)) || options[0]).name, options, onPick: v => set(k, k === 'seconds' ? +v : v || null) })
     home.set({ places: [
-      place('kind', start.kind === 'launch' ? 'slides' : 'see', KINDS.map(([id, name, note]) => ({ id, name, note, icon: id === 'launch' ? 'slides' : 'see' })), start.kind),
+      place('kind', KINDS.find(k => k[0] === start.kind)[3], KINDS.map(([id, name, note, icon]) => ({ id, name, note, icon })), start.kind),
       place('seconds', 'clock', LENGTHS[start.kind].map(n => ({ id: String(n), name: `${n} seconds` })), start.seconds),
       place('aspect', 'large', Object.entries(SHAPES).map(([id, [name]]) => ({ id, name, note: { '16:9': 'For a site or YouTube', '1:1': 'For a feed', '9:16': 'For a phone' }[id] })), start.aspect),
-      ...(start.kind === 'launch' && st.list.some(f => f.direction) ? [place('like', 'tune', [{ id: '', name: 'Its own look', note: 'Worked out from this product. No two alike.' }, ...st.list.filter(f => f.direction).slice(0, 6).map(f => ({ id: f.id, name: `Like ${f.name}`, note: f.direction }))], start.like || '')] : []),
+      ...(start.kind !== 'walk' && st.list.some(f => f.direction) ? [place('like', 'tune', [{ id: '', name: 'Its own look', note: 'Worked out from this product. No two alike.' }, ...st.list.filter(f => f.direction).slice(0, 6).map(f => ({ id: f.id, name: `Like ${f.name}`, note: f.direction }))], start.like || '')] : []),
     ] })
   }
   function paintCrewLine() {
@@ -210,15 +211,16 @@
     const on = f.busy || w
     b.className = `btn film-next ${on ? 'is-busy' : 'btn-primary'}`
     const face = f.busy ? `<span class="turning" style="--p:${f.busy.of ? f.busy.done / f.busy.of : 0.1}"></span>${busyWord(f.busy)}${f.busy.of === 100 ? ` ${f.busy.done}%` : f.busy.of > 1 ? ` ${Math.min(f.busy.of, f.busy.done + 1)} of ${f.busy.of}` : ''}<em>Stop</em>`
-      : w ? `<span class="turning spin" style="--p:.25"></span>${f.scenes.length ? 'Changing it' : launch() ? 'Directing' : 'Writing'}<em>Stop</em>` : esc(f.next.label)
+      : w ? `<span class="turning spin" style="--p:.25"></span>${f.scenes.length ? 'Changing it' : demo() && f.next.do === 'write' ? 'Looking for them' : launch() ? 'Directing' : 'Writing'}<em>Stop</em>` : esc(f.next.label)
     if (b.sig !== face) { b.sig = face; b.innerHTML = face }
-    b.hidden = !on && f.next.do === 'write' && !st.crew
+    b.hidden = !on && /^(write|direct)$/.test(f.next.do) && !st.crew; b.disabled = !on && f.next.do === 'direct' && !f.features.some(x => x.on)
   }
   async function next() {
     const f = st.film
     if (f.busy || st.live) return act('stop')
     if (f.next.do === 'export') return exportSheet()
     if (f.next.do === 'write') { if (f.brief.ask) return after(await act('make', f.brief.ask, false)); return talkBox.focus() }
+    if (f.next.do === 'direct') return after(await act('direct'))
     if (f.next.do === 'record') { pick(f.next.scenes[0]); return record(f.next.scenes[0]) }
     after(await act('go'))
   }
@@ -251,6 +253,7 @@
   function paintScript() {
     const el = $id('script'), f = st.film
     el.dataset.kind = f.kind
+    if (!f.scenes.length && demo(f) && f.features.length) return paintFeatures(el, f)
     if (!f.scenes.length) {
       const works = st.live || (f.busy && f.busy.doing === 'write'), line = works ? (st.live && (st.live.line || st.live.said)) || (f.busy && f.busy.say) || 'Thinking' : ''
       // his picture is kept while the words under it change, so it never starts over
@@ -262,25 +265,77 @@
     }
     // Rows are kept between paints, so a line being typed is never taken away by news
     const keep = new Map([...el.querySelectorAll('.scene')].map(n => [n.dataset.id, n]))
-    if (el.querySelector('.script-wait')) el.innerHTML = ''
+    if (el.querySelector('.script-wait,.features')) el.innerHTML = ''
     paintDirection(el, f)
-    let t = 0
+    const heads = new Map([...el.querySelectorAll('.chapter')].map(n => [n.dataset.key, n])), seenAt = {}
+    let t = 0, at = el.querySelector('.direction') ? 1 : 0, last
+    const seat = n => { if (el.children[at] !== n) el.insertBefore(n, el.children[at] || null); at++ }
     f.scenes.forEach((s, i) => {
+      if (demo(f) && (s.feature || null) !== last) { last = s.feature || null; if (last || i) { const h = chapterHead(f, last, s.id, t, heads, seenAt); if (h) seat(h) } }
       let row = keep.get(s.id)
       if (!row) { row = document.createElement('article'); row.className = 'scene'; row.dataset.id = s.id }
       keep.delete(s.id)
       const sig = JSON.stringify([s, s.id === st.at, f.busy && f.busy.scene === s.id && [f.busy.stepAt, f.busy.doing], !!f.busy, Math.round(t), f.voice.kind, i, f.look])
       if (row.sig !== sig && !(field(document.activeElement) && row.contains(document.activeElement))) { row.sig = sig; drawScene(row, s, t, i) }
-      const at = i + (el.querySelector('.direction') ? 1 : 0)
-      if (el.children[at] !== row) el.insertBefore(row, el.children[at] || null)
+      seat(row)
       t += s.seconds
     })
     for (const n of keep.values()) n.remove()
+    for (const n of heads.values()) n.remove()
     let add = el.querySelector('.scene-add')
     if (!add) { add = document.createElement('button'); add.className = 'scene-add'; add.dataset.do = 'add'; add.innerHTML = `${icon('plus')} Add a scene` }
     add.hidden = launch(f)
     el.append(add)
   }
+  // What the product does, before any of it is a film: which of it goes in, and in what order
+  function paintFeatures(el, f) {
+    const works = !!(st.live || f.busy), sig = JSON.stringify([f.features, works, st.live && st.live.line]); if (el.sig === sig && el.querySelector('.features')) return
+    if (field(document.activeElement) && el.contains(document.activeElement) && el.querySelector('.features')) return
+    el.sig = sig; const n = f.features.filter(x => x.on).length
+    el.innerHTML = `<div class="features"><header><h2>What should it <em>show</em>?</h2><p class="soft">${works ? `<span class="dots"></span>${esc((st.live && (st.live.line || st.live.said)) || (f.busy && f.busy.say) || 'Working')}` : `Biscuit found ${f.features.length === 1 ? 'this' : `these ${f.features.length}`}. Each one you keep becomes a chapter.`}</p></header>
+      <ol>${f.features.map((x, i) => `<li class="feature" data-id="${x.id}" data-on="${x.on}" draggable="${!works}"><button class="feature-on" role="checkbox" aria-checked="${x.on}" aria-label="Show ${esc(x.name)}" data-do="keep" ${works ? 'disabled' : ''}>${x.on ? `<b>${f.features.slice(0, i + 1).filter(y => y.on).length}</b>` : ''}</button>
+        <div><input class="feature-name" value="${esc(x.name)}" data-f="name" aria-label="Its name" spellcheck="false" ${works ? 'disabled' : ''}><p>${esc(x.what)}</p></div>
+        <span class="feature-move"><button class="btn btn-sm btn-ghost btn-icon" data-do="earlier" data-tip="Earlier" ${i && !works ? '' : 'disabled'}>${icon('caret-down', 'icon-sm flip')}</button><button class="btn btn-sm btn-ghost btn-icon" data-do="later" data-tip="Later" ${i < f.features.length - 1 && !works ? '' : 'disabled'}>${icon('caret-down')}</button></span></li>`).join('')}</ol>
+      ${works ? '' : `<div class="feature-new">${icon('plus')}<input placeholder="Something it does that is not here" aria-label="Add a feature" spellcheck="false"></div>`}
+      ${n ? '' : '<p class="soft">Keep at least one.</p>'}</div>`
+    const box = el.querySelector('.features'), put = list => act('set', { features: list }), all = () => st.film.features.map(x => ({ ...x }))
+    box.onclick = e => { const li = e.target.closest('.feature'), d = e.target.closest('[data-do]'); if (!li || !d) return
+      const l = all(), i = l.findIndex(x => x.id === li.dataset.id), k = d.dataset.do
+      if (k === 'keep') l[i].on = !l[i].on; else { const [x] = l.splice(i, 1); l.splice(k === 'earlier' ? i - 1 : i + 1, 0, x) }
+      put(l) }
+    box.onchange = e => { const i = e.target, v = i.value.trim(); if (i.closest('.feature-new')) { i.blur(); return v && put([...all(), { name: v, what: '', on: true }]) }
+      const l = all(), x = l.find(y => y.id === i.closest('.feature').dataset.id); i.blur(); if (v && v !== x.name) { x.name = v; put(l) } else i.value = x.name }
+    box.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.dispatchEvent(new Event('change', { bubbles: true })) } if (e.key === 'Escape' && e.target.tagName === 'INPUT') { e.target.value = e.target.defaultValue; e.target.blur() } }
+    let from = null
+    box.ondragstart = e => { const li = e.target.closest('.feature'); if (!li) return; from = li.dataset.id; e.dataTransfer.effectAllowed = 'move'; li.classList.add('lifted') }
+    box.ondragend = () => { from = null; box.querySelectorAll('.lifted,.into').forEach(n => n.classList.remove('lifted', 'into')) }
+    box.ondragover = e => { const li = e.target.closest('.feature'); if (!from || !li) return; e.preventDefault(); box.querySelectorAll('.into').forEach(n => n.classList.remove('into')); if (li.dataset.id !== from) li.classList.add('into') }
+    box.ondrop = e => { const li = e.target.closest('.feature'); if (!from || !li || li.dataset.id === from) return; e.preventDefault(); const l = all(), a = l.findIndex(x => x.id === from), b = l.findIndex(x => x.id === li.dataset.id), [x] = l.splice(a, 1); l.splice(b, 0, x); put(l) }
+  }
+  // A demo is read by its chapters, and each can be filmed again, saved by itself or taken out
+  function chapterHead(f, feature, first, t, heads, seenAt) {
+    const n = seenAt[feature] = (seenAt[feature] || 0) + 1, key = `${feature}:${n}`, name = feature ? (f.features.find(x => x.id === feature) || {}).name || feature : 'The close'
+    const mine = chapterOf(f, first), secs = mine.reduce((a, s) => a + s.seconds, 0), off = !!(f.busy || st.live), sig = JSON.stringify([name, first, Math.round(secs), off])
+    let h = heads.get(key); heads.delete(key)
+    if (!h) { h = document.createElement('header'); h.className = 'chapter'; h.dataset.key = key }
+    if (h.sig !== sig) { h.sig = sig; h.innerHTML = `<b>${esc(name)}</b><span class="mono">${clock(secs)}</span><span class="grow"></span>${feature ? `<button class="btn btn-sm btn-ghost btn-icon" data-tip="This chapter" aria-label="What to do with ${esc(name)}" ${off ? 'disabled' : ''}>${icon('dots-three')}</button>` : ''}`
+      const b = h.querySelector('button'); if (b) b.onclick = e => { e.stopPropagation(); const r = b.getBoundingClientRect(); chapterMenu(first, name, r.left, r.bottom + 4) }
+      h.oncontextmenu = e => { if (feature && !off) { e.preventDefault(); chapterMenu(first, name, e.clientX, e.clientY) } } }
+    return h
+  }
+  const chapterOf = (f, first) => { const i = f.scenes.findIndex(s => s.id === first), out = []; for (let j = i; j < f.scenes.length && (f.scenes[j].feature || null) === (f.scenes[i].feature || null); j++) out.push(f.scenes[j]); return out }
+  function chapterMenu(first, name, x, y) {
+    const f = st.film, mine = chapterOf(f, first), ids = mine.map(s => s.id)
+    let at = -1; { let last; f.scenes.forEach(s => { if ((s.feature || null) !== last || at < 0) { at++; last = s.feature || null } if (s.id === first) at = -1e6 + at }); at += 1e6 }
+    window.Bussin.menu(x, y, name, [
+      { items: [{ id: 'film', name: 'Film it again', icon: 'video', go: () => refilm(ids, name) }, { id: 'clip', name: 'Save it as a clip', icon: 'download', go: async () => { const to = await act('saveClip', at); if (to) say(`${name} is saved as its own clip.`, 'ok') } },
+        ...(st.crew ? [{ id: 'ask', name: 'Ask about this chapter', icon: 'chat', go: () => about(first) }] : [])] },
+      { items: [{ id: 'out', name: 'Take it out', icon: 'trash', go: async () => { for (const id of ids) await act('remove', id); say(`${name} is out.`, null, 6000, { undo: async () => { for (let i = 0; i < ids.length; i++) await act('undo') } }) } }] }])
+  }
+  // The footage these scenes show, taken afresh. When it runs a different length the director fits the scenes to it.
+  async function refilm(ids, name) { const r = await act('refilm', ids); if (!r) return
+    if (r.moved.length && st.crew) return ask(`The footage in ${ids.join(', ')} was filmed again and runs a different length now: ${r.moved.join(', ')}. Retime ${ids.length > 1 ? 'those scenes' : 'that scene'} to it and change nothing else.`)
+    say(`${name || 'The scene'} is filmed again.`, 'ok') }
   const stillOf = s => s.still || (s.take && s.take.still)
   const thumb = (s, t, busy) => `<button class="scene-at" data-do="pick" tabindex="-1" aria-label="Show it" ${stillOf(s) ? `style="background-image:url('${url(stillOf(s))}')"` : ''}>${busy ? '<span class="turning spin" style="--p:.3"></span>' : stillOf(s) ? '' : icon(s.kind === 'card' ? 'text-t' : s.by === 'you' ? 'video-camera' : 'monitor')}<small>${clock(t)}</small></button>`
   // A composed scene: every line on it, how long it stays, and what it stands on
@@ -290,9 +345,10 @@
     row.innerHTML = `${thumb(s, t, busy)}<div class="scene-main">
       ${on ? '' : lines.length > 1 ? `<p class="scene-say">${slant(lines[0][1])}</p><p class="scene-word">${lines.slice(1).map(([, v]) => slant(v)).join(' ')}</p>` : lines.length ? `<p class="scene-say">${slant(lines[0][1])}</p><p class="scene-does">${esc(s.title || '')}</p>` : `<p class="scene-say soft">${esc(s.title || 'No words')}</p>`}
       ${on ? lines.map(([k, v], n) => (on ? `<div class="${n ? 'scene-word' : 'scene-say'}" data-f="word" data-k="${esc(k)}" contenteditable="true" role="textbox" aria-label="Words" spellcheck="false" data-ph="No words">${slant(v)}</div>` : `<p class="${n ? 'scene-word' : 'scene-say'}">${slant(v)}</p>`)).join('') || `<p class="scene-say soft">${esc(s.title || 'No words')}</p>` : ''}
+      ${demo(f) ? (on ? `<textarea class="scene-under" data-f="say" rows="1" placeholder="What is said here, or nothing">${esc(s.say)}</textarea>` : s.say && !lines.length ? '' : s.say ? `<p class="scene-does">${esc(s.say)}</p>` : '') : ''}
       ${on ? `<div class="kv"><span>Lasts</span><span class="stepper"><button class="btn btn-sm btn-ghost btn-icon" data-do="less" aria-label="Shorter" ${m.beats <= 2 ? 'disabled' : ''}><span aria-hidden="true">\u2212</span></button><b>${s.seconds.toFixed(1)}s</b><button class="btn btn-sm btn-ghost btn-icon" data-do="more" aria-label="Longer">${icon('plus')}</button></span></div>
       ${kind ? `<div class="kv"><span>Stands on</span><span class="pick-set" data-set="ground">${GROUNDS.filter(([k]) => (st.wide === s.id ? k !== 'own' || kind === k : f.scenes.some(x => x.motion && x.motion.ground && x.motion.ground.kind === k))).map(([k, w]) => `<button data-v="${k}" aria-pressed="${kind === k}" ${k === 'own' && kind !== k ? 'disabled' : ''}>${w}</button>`).join('')}${st.wide === s.id ? '' : '<button data-do="wide">Others</button>'}</span></div>` : ''}
-      <div class="scene-tail">${st.crew ? '<button class="btn btn-sm btn-ghost" data-do="about">Ask about this scene</button>' : ''}<span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
+      <div class="scene-tail">${demo(f) && s.say ? `<button class="btn btn-sm btn-ghost" data-do="line" data-tip="Read this line in your own voice">${icon('microphone')} ${s.voice && s.voice.kind === 'you' ? 'Read again' : 'Read it'}</button>${f.voice.kind === 'none' && !(s.voice && s.voice.kind === 'you') ? '' : `<button class="btn btn-sm btn-ghost btn-icon" data-do="hear" data-tip="Hear the line">${icon('speaker-high')}</button>`}` : ''}${st.crew ? `<button class="btn btn-sm btn-ghost${demo(f) ? ' btn-icon' : ''}" data-do="about" data-tip="Ask Biscuit about this scene">${demo(f) ? icon('paw-print') : 'Ask about this scene'}</button>` : ''}${/<piece|data-piece/.test(m.html) ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="film" data-tip="Film what it shows again">${icon('arrow-clockwise')}</button>` : ''}<span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
     row.querySelectorAll('[contenteditable]').forEach(wordField)
   }
   // Words are edited the way they are set: a slanted word is slanted here too, and Command I
@@ -351,7 +407,7 @@
     if (id !== st.at) { const words = e.target.matches('textarea'), pos = words ? e.target.selectionStart : 0; pick(id); if (words) { const t = $id('script').querySelector(`[data-id="${id}"] textarea.scene-say`); if (t) { t.focus(); t.setSelectionRange(pos, pos) } } return }
     if (!d) return
     const i = st.film.scenes.findIndex(s => s.id === id), s = st.film.scenes[i]
-    ;({ about: () => about(id), less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => takeOut(id), shoot: () => shoot(id), signin: signIn, again: () => record(id), 't-words': () => act('settle', id, 'words'), 't-voice': () => act('settle', id, 'voice'), 't-keep': () => act('settle', id, 'keep'),
+    ;({ about: () => about(id), film: () => refilm([id], s.title), less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => takeOut(id), shoot: () => shoot(id), signin: signIn, again: () => record(id), 't-words': () => act('settle', id, 'words'), 't-voice': () => act('settle', id, 'voice'), 't-keep': () => act('settle', id, 'keep'),
       hear: () => hear(id), line: () => readLine(id), allow: async () => { await act('allow', id, s.take.failed.step); shoot(id) },
       mend: () => ask(`Scene ${id} could not be filmed: ${s.take.failed.why} Find another way.`, id) })[d.dataset.do]?.()
   }
@@ -547,7 +603,7 @@
   }
   let talkBox = null
   const COMMANDS = [['make', 'Film what is missing and cut it', 'run'], ['direction', 'A second film of this product, unlike this one', 'compare'], ['tall', 'Laid out again for a phone', 'phone'], ['square', 'Laid out again for a feed', 'tiles'], ['save', 'Save the film as an MP4', 'download'], ['undo', 'Take back the last change', 'undo']].map(([id, note, icon]) => ({ id, name: id, note, icon }))
-  const ASKS = { launch: ['Make the opening stronger', 'Let the product fill more of the frame', 'Cut the weakest scene'], walk: ['Tighten every line', 'Move in closer on what matters', 'End on the result'] }
+  const ASKS = { launch: ['Make the opening stronger', 'Let the product fill more of the frame', 'Cut the weakest scene'], demo: ['Go slower where something is pressed', 'Go closer on the controls', 'Say it in fewer words'], walk: ['Tighten every line', 'Move in closer on what matters', 'End on the result'] }
   // The box knows what the film is doing: it says it, offers Stop, and holds the next message in line
   function paintBox() {
     if (!talkBox) return
@@ -556,7 +612,7 @@
     talkBox.set({ busy: on, // what Biscuit is thinking is said right above the box already
       doing: f.busy && !l ? { icon: 'video', says: busyWord(f.busy), what: f.busy.of > 1 && f.busy.of !== 100 ? `${Math.min(f.busy.of, f.busy.done + 1)} of ${f.busy.of}` : undefined } : undefined,
       commands: COMMANDS.filter(c => (c.id === 'make' ? f.scenes.length && f.next.do !== 'export' : c.id === 'direction' ? launch(f) && f.direction && f.direction.idea : c.id === 'tall' ? f.scenes.length && f.aspect !== '9:16' : c.id === 'square' ? f.scenes.length && f.aspect !== '1:1' : c.id === 'save' ? f.fresh : f.undo.undo)),
-      asks: could ? ASKS[launch(f) ? 'launch' : 'walk'].map(says => ({ says })) : undefined })
+      asks: could ? ASKS[f.kind].map(says => ({ says })) : undefined })
   }
   function about(id) {
     const i = st.film.scenes.findIndex(s => s.id === id), s = st.film.scenes[i]
@@ -647,11 +703,12 @@
       const set = (k, list, cur) => `<span class="pick-set" data-k="${k}">${list.map(([x, w]) => `<button data-v="${x == null ? '' : x}" aria-pressed="${x === cur}">${w}</button>`).join('')}</span>`
       p.innerHTML = `<label class="set-row"><span>Product</span><input class="input" id="setUrl" value="${esc(f.product.url)}" placeholder="An address, or localhost:3000" spellcheck="false"></label>
         ${launch(f) ? `${f.direction && f.direction.score ? '' : `<div class="set-row"><span>Music</span>${set('mood', MOODS, f.mood)}</div>`}
-        <div class="set-row"><span>Tempo</span>${set('bpm', [[Math.max(70, Math.round(f.bpm * 0.9)), 'Slower'], [f.bpm, `${f.bpm}`], [Math.min(170, Math.round(f.bpm * 1.1)), 'Faster']], f.bpm)}</div>` : `<div class="set-row tall"><span>Look</span><div class="looks" data-k="look">${LOOKS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${f.look === k}" ${k === 'product' && !f.product.colours ? 'disabled' : ''}><i data-look="${k}" ${k === 'product' && f.product.colours ? `style="background:${f.product.colours.accent || f.product.colours.ground}"` : ''}></i>${w}</button>`).join('')}</div></div>
-        <label class="set-row"><span>Voice</span><select class="input" id="setVoice"><optgroup label="On this Mac">${macs}</optgroup>${v.eleven.connected ? `<optgroup label="ElevenLabs">${v.eleven.voices.map(x => opt(`eleven:${x.id}`, x.name)).join('')}</optgroup>` : ''}<optgroup label="Or">${opt('you:', 'You, line by line')}${opt('none:', 'No voice, captions only')}</optgroup></select></label>
-        <div class="set-row"><span>Music</span>${set('music', [[null, 'None'], ['warm', 'Warm'], ['bright', 'Bright'], ['calm', 'Calm']], f.music)}</div>
-        <div class="set-row"><span>Captions</span>${set('captions', [[true, 'On'], [false, 'Off']], f.captions)}</div>
-        <div class="set-row"><span>Shape</span>${set('aspect', Object.entries(SHAPES).map(([k, [w]]) => [k, w]), f.aspect)}</div>`}
+        <div class="set-row"><span>Tempo</span>${set('bpm', [[Math.max(70, Math.round(f.bpm * 0.9)), 'Slower'], [f.bpm, `${f.bpm}`], [Math.min(170, Math.round(f.bpm * 1.1)), 'Faster']], f.bpm)}</div>` : ''}
+        ${launch(f) ? '' : `<div class="set-row tall"><span>Look</span><div class="looks" data-k="look">${LOOKS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${f.look === k}" ${k === 'product' && !f.product.colours ? 'disabled' : ''}><i data-look="${k}" ${k === 'product' && f.product.colours ? `style="background:${f.product.colours.accent || f.product.colours.ground}"` : ''}></i>${w}</button>`).join('')}</div></div>`}
+        ${launch(f) && !demo(f) ? '' : `<label class="set-row"><span>Voice</span><select class="input" id="setVoice"><optgroup label="On this Mac">${macs}</optgroup>${v.eleven.connected ? `<optgroup label="ElevenLabs">${v.eleven.voices.map(x => opt(`eleven:${x.id}`, x.name)).join('')}</optgroup>` : ''}<optgroup label="Or">${opt('you:', 'You, line by line')}${opt('none:', 'No voice, captions only')}</optgroup></select></label>`}
+        ${launch(f) ? '' : `<div class="set-row"><span>Music</span>${set('music', [[null, 'None'], ['warm', 'Warm'], ['bright', 'Bright'], ['calm', 'Calm']], f.music)}</div>`}
+        ${launch(f) && !demo(f) ? '' : `<div class="set-row"><span>Captions</span>${set('captions', [[true, 'On'], [false, 'Off']], f.captions)}</div>`}
+        ${launch(f) ? '' : `<div class="set-row"><span>Shape</span>${set('aspect', Object.entries(SHAPES).map(([k, [w]]) => [k, w]), f.aspect)}</div>`}
         <div class="set-row"><span>Aim for</span>${set('seconds', LENGTHS[f.kind].map(n => [n, `${n}s`]), f.brief.seconds)}</div>
         <div class="set-row acts"><button class="btn btn-sm btn-ghost" data-go="signIn" ${f.product.url ? '' : 'disabled'}>Sign in on the set</button><button class="btn btn-sm btn-ghost" data-go="copy" ${launch(f) ? 'hidden' : ''}>Copy the script</button>${launch(f) && f.scenes.length ? `<button class="btn btn-sm btn-ghost" data-go="relift" data-tip="Bring in the product's parts as they are today">Take the parts again</button>` : ''}<span class="grow"></span><button class="btn btn-sm btn-ghost" data-go="trash">Move to Trash</button></div>`
       $id('setUrl').onchange = e => act('set', { product: { url: e.target.value } })
@@ -684,7 +741,7 @@
     const p = pop($id('filmNext'), `<div class="out-file" draggable="true"><i style="background-image:url('${url(f.poster || (f.scenes.find(s => s.take && s.take.still) || { take: {} }).take.still)}')"></i><div><b>${esc(f.name)}</b><small>${clock(c.seconds)}, ${c.width} by ${c.height}, MP4</small></div></div>
       ${warned(f).map(w => `<div class="out-warn">${icon('warning-circle')}<span>${esc(w.say)}</span>${st.crew ? `<button class="btn btn-sm btn-ghost" data-warn="${esc(w.ask)}">${w.go}</button>` : ''}</div>`).join('')}
       <button class="pop-row" data-out="mp4">${icon('download-simple')} Save the film</button>
-      <button class="pop-row" data-out="srt" ${launch(f) ? 'hidden' : ''}>${icon('closed-captioning')} Save the captions</button>
+      <button class="pop-row" data-out="srt" ${launch(f) && !demo(f) ? 'hidden' : ''}>${icon('closed-captioning')} Save the captions</button>
       <button class="pop-row" data-out="show">${icon('folder-open')} Show it in Finder</button>
       <hr>${others.map(([k, [w]]) => `<button class="pop-row" data-shape="${k}">${icon('sparkle')} Make a ${w.toLowerCase()} one too</button>`).join('')}
       <button class="pop-row" data-out="again">${icon('arrow-clockwise')} ${launch(f) ? 'Take the product\'s parts again' : 'Shoot it all again'}</button>`, 'pop-out')

@@ -43,6 +43,14 @@ async function write({ plan, shots, bpm, mood = 'bright', score = null, seed = 0
   } finally { for (const f of [enc, low]) try { fs.unlinkSync(f) } catch {} }
   return { file: out, was }
 }
+/** Lines spoken over the score, which drops under each of them and comes back after. In place. */
+async function over(wav, lines) {
+  const tmp = wav.replace(/\.\w+$/, '.said.wav'), n = lines.length
+  const at = lines.map((l, i) => `[${i + 1}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(l.at * 1000)}:all=1,apad[v${i}]`).join(';')
+  await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', wav, ...lines.flatMap(l => ['-i', l.file]), '-filter_complex',
+    `${at};${lines.map((l, i) => `[v${i}]`).join('')}amix=inputs=${n}:normalize=0:duration=longest,volume=2.5dB,asplit[said][key];[0:a]volume=-5dB[bed];[bed][key]sidechaincompress=threshold=0.015:ratio=7:attack=60:release=650:makeup=1[low];[low][said]amix=inputs=2:normalize=0:duration=first,aresample=192000,alimiter=limit=0.75:attack=2:release=60:level=0,aresample=48000[out]`, '-map', '[out]', '-c:a', 'pcm_s16le', tmp])
+  fs.renameSync(tmp, wav)
+}
 // Two of the encoder's tools invent noise where a band is quiet, and on a mix this full that
 // came out as peaks five decibels over the limit it was given
 const AAC = ['-c:a', 'aac', '-aac_pns', '0', '-aac_tns', '0']
@@ -56,4 +64,4 @@ async function join(files, wav, out, { seconds }) {
   } finally { try { fs.unlinkSync(list) } catch {} }
   return out
 }
-module.exports = { AAC, join, write, energies }
+module.exports = { AAC, join, over, write, energies }

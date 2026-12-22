@@ -513,7 +513,7 @@
       css += `\n@scope (#shot-${d.id}) { ${(d.css || '').replace(/@import[^;]+;/g, '')} }`
       const kind = d.enter && TURN[d.enter.kind] != null ? d.enter.kind : 'cut'
       shots.push({ id: d.id, el, world, worldWrap, groundWrap, start: t, dur: Math.round(d.seconds * FPS) / FPS, js: d.js || '', enter: { ...(d.enter || {}), kind, dur: kind === 'cut' ? 0 : Math.min(d.enter.dur || TURN[kind], d.seconds * 0.8) },
-        tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], after: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over, reels: placed })
+        tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], after: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over, reels: placed, said: d.said || null, inked: d.ink || f.brand.ink, over_ink: f.brand.on || '#fff' })
       if (lit) { try { shots[shots.length - 1].paint = Grounds.make(groundWrap, lit, W, H) } catch (e) { notes.push({ shot: d.id, level: 'error', say: `Its ground could not be drawn: ${String(e.message || e).slice(0, 240)}` }) } }
       t = Math.round((t + d.seconds) * FPS) / FPS
     }
@@ -578,6 +578,7 @@
       s.world.style.transform = `translate(${W / 2}px,${H / 2}px) ${s.deep ? `perspective(${s.deep}px) ` : ''}scale(${c.s}) rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotate(${c.r}deg) translate(${-c.x}px,${-c.y}px)`
     }
     if (a) { for (const n of b.el.querySelectorAll('[data-carry]')) if (!n.__touched) { n.__touched = true; n.__css = n.__move ? '' : n.style.transform; n.__op = n.style.opacity } turn(a, b, t) }
+    caption(b, t - b.start)
     hand(a && t < b.start + b.enter.dur * 0.35 && !b.hand.length ? a : b, t)
     return true
   }
@@ -610,6 +611,19 @@
       const size = Math.min(W, H) / 1080
       Object.assign(c.style, { display: 'block', opacity: String(show), transform: `translate(${r.x - 18 * size}px,${r.y - 13 * size}px) scale(${z * size})` }); return
     }
+  }
+
+  // ── what is said ─────────────────────────────────────────────────────────
+  // A demo's line, a phrase at a time while it is spoken, where this film keeps its captions
+  // and in its own type. It belongs to the frame, so nothing the camera does moves it.
+  function caption(s, l) {
+    const el = $('said'), p = el.firstChild, k = (s.said || []).find(c => l >= c.start - 0.04 && l < c.end + 0.03); if (!k) { el.style.display = 'none'; return }
+    const c = film.caption || {}, at = c.at || 'low', look = c.look || 'plain', u = Math.min(W, H) / 1080, z = (c.size || 42) * u * (H > W ? 1.12 : 1), side = at === 'left' || at === 'right', ink = look === 'box' ? s.over_ink : look === 'plate' ? film.brand.ink : s.inked, edge = Math.round(Math.min(W, H) * (H > W ? 0.13 : 0.055))
+    Object.assign(el.style, { display: 'block', left: side ? (at === 'left' ? edge + 'px' : 'auto') : '0', right: side ? (at === 'right' ? edge + 'px' : 'auto') : '0', top: at === 'high' ? edge + 'px' : side ? '50%' : 'auto', bottom: at === 'low' ? edge + 'px' : 'auto', transform: side ? 'translateY(-50%)' : 'none', width: side ? W * 0.24 + 'px' : 'auto', padding: side ? '0' : `0 ${W * 0.09}px`, textAlign: side ? 'left' : 'center', fontFamily: film.brand.face, fontSize: z + 'px', color: ink })
+    Object.assign(p.style, look === 'plain' ? { background: 'none', padding: '0', borderRadius: '0', textShadow: `0 0 ${z * 0.5}px ${film.brand.ground}, 0 1px ${z * 0.12}px ${film.brand.ground}` }
+      : { background: look === 'box' ? film.brand.accent : `color-mix(in srgb, ${film.brand.ground} 88%, transparent)`, padding: `${z * 0.3}px ${z * 0.62}px ${z * 0.34}px`, borderRadius: look === 'box' ? `${z * 0.14}px` : `${z * 0.5}px`, textShadow: 'none' })
+    if (p.textContent !== k.text) p.textContent = k.text
+    p.style.opacity = String(Math.min(clamp((l - k.start + 0.04) / 0.1), clamp((k.end + 0.03 - l) / 0.08)))
   }
 
   // ── the shutter ──────────────────────────────────────────────────────────

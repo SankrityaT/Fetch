@@ -13,6 +13,7 @@ const Store = require('./store')
 const chat = require('../agent-chat')
 const connect = require('../agent-connect')
 const LAUNCH = require('./motion/doctrine')
+const DEMO = require('./motion/demo')
 const Direction = require('./motion/direction')
 const Facts = require('./facts')
 const Take = require('./take')
@@ -98,17 +99,17 @@ function pointed(id, { refs = [], words = [] } = {}) {
   const out = [], f = Store.get(id)
   for (const r of refs) {
     if (r.kind === 'scene') { const s = f.scenes.find(x => x.id === r.id); if (s) out.push(`Scene ${s.id}, "${s.title || s.say || 'untitled'}", in this film.`) } else if (r.kind === 'film') {
-      try { const o = Store.get(r.id); out.push(`Their film "${o.name}" (${o.kind === 'launch' ? 'a launch film' : 'a walkthrough'}${o.product.url ? ` of ${o.product.url}` : ''}). Read all of it with film_get, film "${o.id}". ${o.direction ? `Its direction: ${JSON.stringify(Direction.brief(o))}. ` : ''}Its lines: ${o.scenes.map(s => (s.motion ? Object.values(s.motion.words).join(' ') : s.say)).filter(Boolean).join(' / ').slice(0, 1200)}`) } catch {}
+      try { const o = Store.get(r.id); out.push(`Their film "${o.name}" (${{ launch: 'a launch film', demo: 'a product demo' }[o.kind] || 'a walkthrough'}${o.product.url ? ` of ${o.product.url}` : ''}). Read all of it with film_get, film "${o.id}". ${o.direction ? `Its direction: ${JSON.stringify(Direction.brief(o))}. ` : ''}Its lines: ${o.scenes.map(s => (s.motion ? Object.values(s.motion.words).join(' ') : s.say)).filter(Boolean).join(' / ').slice(0, 1200)}`) } catch {}
     } else if (r.kind === 'project') out.push(`Their project "${r.name}", in ${r.path}${r.branch ? `, on branch ${r.branch}` : ''}.${f.product.source && f.product.source.path === r.path ? ' It is the product this film is about.' : ''}`)
-    else if (r.path) out.push(`Their recording "${path.basename(r.path)}": ${r.path}. ${f.kind === 'walk' ? 'film_use puts it in a scene as its footage, when that is what they want.' : 'A launch film is composed, so take from it what it shows and says.'}`)
+    else if (r.path) out.push(`Their recording "${path.basename(r.path)}": ${r.path}. ${f.kind === 'walk' ? 'film_use puts it in a scene as its footage, when that is what they want.' : 'This film is composed, so take from it what it shows and says.'}`)
   }
   for (const w of words) out.push(`Text they pasted:\n${String(w).slice(0, 12000)}`)
   return out.length ? `\n\nThey pointed at:\n${out.map(x => `- ${x}`).join('\n')}` : ''
 }
 function state(id) {
   const f = Store.get(id)
-  if (f.kind === 'launch') return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, copy: copyOf(f.product), about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font, character: f.product.character || undefined }, audience: f.brief.audience || undefined, direction: f.direction || 'none yet', meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
-    parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}${p.run ? ` footage ${p.seconds}s` : ''}`), may_press: (f.brief.yes || []).length ? f.brief.yes : undefined, scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes, not_exactly_true: Facts.open(f), typed_by_the_person: Facts.theirs(f) })
+  if (Doc.composed(f)) return JSON.stringify({ film: f.id, kind: f.kind, ...(f.kind === 'demo' ? { features: !f.features.length ? 'none listed yet' : f.chosen ? Doc.picked(f).map(({ on, ...x }) => x) : f.features, left_out: f.chosen ? f.features.filter(x => !x.on).map(x => x.name) : undefined, voice: f.voice.kind, captions: f.captions } : {}), name: f.name, product: { name: f.product.name, url: f.product.url, copy: copyOf(f.product), about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font, character: f.product.character || undefined }, audience: f.brief.audience || undefined, direction: f.direction || 'none yet', meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
+    parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}${p.run ? ` footage ${p.seconds}s` : ''}`), may_press: (f.brief.yes || []).length ? f.brief.yes : undefined, scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, ...(f.kind === 'demo' ? { feature: s.feature || undefined, say: s.say, seconds: Doc.secondsOf(s, f) } : {}), beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes, not_exactly_true: Facts.open(f), typed_by_the_person: Facts.theirs(f) })
   return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, copy: copyOf(f.product), about: f.product.about }, meant_seconds: f.brief.seconds, audience: f.brief.audience || undefined, aspect: f.aspect, voice: f.voice.kind,
     seconds_now: Doc.totalSeconds(f), scenes: f.scenes.map(s => ({ id: s.id, kind: s.kind, title: s.title, say: s.say, state: Doc.stateOf(s, f), ...(s.take && s.take.failed ? { failed: s.take.failed } : {}), ...(s.take && s.take.check && s.take.check.notes.length ? { their_take: s.take.check.notes.map(n => n.say) } : {}) })), notes: f.notes })
 }
@@ -126,7 +127,7 @@ async function run(id, prompt, { quiet = false, attachments = [] } = {}) {
   if (!p) return Promise.reject(new Error('No agent is on this Mac yet. Install Claude Code or Codex, or write the script yourself.'))
   if (turn || chat.busy()) return Promise.reject(new Error('The agent is busy with something else. Wait for it, or stop it.'))
   const f = file(id, 'thread.json'), sessions = read(f, { claude: null, codex: null })
-  const thread = { sessions, allowed: TOOLS, system: Store.get(id).kind === 'launch' ? LAUNCH : DOCTRINE, save: () => { try { fs.writeFileSync(f, JSON.stringify(sessions)) } catch {} } }
+  const thread = { sessions, allowed: TOOLS, system: { launch: LAUNCH, demo: DEMO }[Store.get(id).kind] || DOCTRINE, save: () => { try { fs.writeFileSync(f, JSON.stringify(sessions)) } catch {} } }
   turn = { id, at: Date.now(), said: '', line: 'Thinking', work: [], quiet }
   send(id)
   return new Promise((ok, no) => {
@@ -198,7 +199,7 @@ async function eye(id, sceneId, tries = 0) {
 async function claims(id) {
   for (let again = 0; again < 2; again++) {
     const f = Store.get(id), key = Facts.key(f)
-    if (f.kind !== 'launch' || !Facts.lines(f).length || (f.claims && f.claims.key === key)) return
+    if (!Doc.composed(f) || !Facts.lines(f).length || (f.claims && f.claims.key === key)) return
     const open = await readCold(id, f); if (!open) return
     Store.change(id, x => ({ ...x, claims: { key, open, at: Date.now() } }), { quiet: true, why: 'read' })
     // a line the person typed is theirs to change: it is shown to them, not rewritten behind them
@@ -248,10 +249,16 @@ function own(f) {
 }
 const write = (id, ask, w = {}) => { w = w || {}; const files = w.files || []; give(id, w); note(id, { who: 'you', text: ask, ...along(w) })
   const extra = `${pointed(id, w)}\n\n${own(Store.get(id))}`
+  if (Store.get(id).kind === 'demo') return run(id, `Find this product's features for a demo of it. What the person asked for:\n${ask}${extra}${Store.get(id).product.url ? 'Look at the product first, all of it that matters.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, say that a demo needs the product running somewhere Fetch can open, and stop.'} Name the film with film_set, set its features, then stop.`, { attachments: files })
   if (Store.get(id).kind === 'launch') return held(id, run(id, `Direct this launch film. What the person asked for:\n${ask}${extra}${looks(Store.get(id))}${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, make the film from type, light and colour alone, and say that an address would let the real product be in it.'} Give every scene a short title. Watch it, fix it and watch it again before you stop.`, { attachments: files }))
   return run(id, `Write this film. What the person asked for:\n${ask}${extra}${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, write the scenes for the person to film themselves (by "you"), and say that an address would let Fetch film it.'} Name the film with film_set, a few words a person would recognise it by. Write the script, then stop.`, { attachments: files }) }
 const ask = (id, text, { scene = null, attachments = [], refs = [], words = [], names = [] } = {}) => { give(id, { files: attachments, refs }); note(id, { who: 'you', text, scene, ...along({ files: attachments, words, names }) }); return held(id, run(id, `${scene ? `About scene ${scene}. ` : ''}${text}${pointed(id, { refs, words })}`, { attachments })) }
+// The features they settled on, made into the film
+const direct = id => { const f = Store.get(id), l = Doc.picked(f); if (!l.length) throw new Error('Choose at least one feature first.')
+  Store.change(id, x => ({ ...x, chosen: true }), { why: 'chose the features' })
+  note(id, { who: 'you', text: `Show ${l.length > 1 ? `${l.slice(0, -1).map(x => x.name).join(', ')} and ${l[l.length - 1].name}` : l[0].name}, in that order.` })
+  return held(id, run(id, `Direct this demo. The person chose these features, in this order: ${l.map(x => `${x.id} ${x.name}`).join('; ')}. What they asked for:\n${f.brief.ask}\n\n${own(f)}${looks(f)}Give every scene a short title and the feature it belongs to. Watch it, fix it and watch it again before you stop.`)) }
 const mend = (id, failed) => run(id, `The set could not do these steps. Mend the script so it can, changing as little as possible, then stop. Fetch shoots again by itself.\n${JSON.stringify(failed)}`, { quiet: true })
 function stop(id) { if (turn && (!id || turn.id === id)) { turn.stopped = true; chat.cancel(); return true } return false }
 
-module.exports = { gave, pointed, check, soon, eye, setUp, ready, pick, write, ask, mend, stop, talk, said, state, busy: id => !!turn && (!id || turn.id === id), send, TOOLS, DOCTRINE }
+module.exports = { direct, gave, pointed, check, soon, eye, setUp, ready, pick, write, ask, mend, stop, talk, said, state, busy: id => !!turn && (!id || turn.id === id), send, TOOLS, DOCTRINE }

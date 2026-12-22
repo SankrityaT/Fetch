@@ -65,7 +65,7 @@ function list() {
 const words = () => { scan(); return [...live.values()].map(({ film }) => ({ id: film.id, ask: film.brief.ask || '', scenes: film.scenes.map((s, i) => ({ id: s.id, at: i, title: s.title || '', still: s.still || (s.take && s.take.still) || null,
   say: s.motion ? Object.values(s.motion.words || {}).join(' ').replace(/\*/g, '') : [s.card && s.card.headline, s.say].filter(Boolean).join('. '), show: s.show || '' })) })) }
 function posterOf(dir, film) {
-  const m = film.kind === 'launch' && film.poster; if (m && fs.existsSync(m)) return m
+  const m = film.kind !== 'walk' && film.poster; if (m && fs.existsSync(m)) return m
   const s = film.scenes.find(x => x.take && x.take.still && fs.existsSync(x.take.still))
   if (s) return s.take.still
   const p = film.product && film.product.picture; return p && fs.existsSync(p) ? p : null
