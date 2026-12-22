@@ -473,7 +473,7 @@ t('autosave records hand, agent and undo, and a restore writes a new version', (
   window.fetchUndo = { undo: async () => { current = { ...current, zooms: [] }; return true }, mark: () => {} }
   window.openInEditor = async s => { ed.src = s; ed.docReady = true }
   const sandbox = {
-    window, ed, document: { querySelector: () => null }, console, Date: FakeDate,
+    window, ed, process: { env: {} }, document: { querySelector: () => null }, console, Date: FakeDate,
     setInterval: fn => { timers.push(fn); return timers.length }, setTimeout: () => 0,
     require: name => name === 'os' ? { ...os, homedir: () => tmp }
       : name.startsWith('./ui/') ? require(path.join(root, name)) : require(name),
