@@ -758,6 +758,8 @@
   function warned(f) {
     const name = id => (f.scenes.find(s => s.id === id) || {}).title || id, small = f.notes.filter(n => n.phone), open = doubts(f), out = []
     const list = l => (l.length < 3 ? l.join(' and ') : `${l.slice(0, 2).join(', ')} and ${l.length - 2} more`)
+    const off = f.notes.filter(n => !n.phone), where = [...new Set(off.map(n => n.scene).filter(Boolean))]
+    if (off.length) out.push({ say: off.length === 1 ? off[0].say : where.length ? `Something looks wrong in ${list(where.map(name))}.` : `${off.length} things look wrong in this film.`, go: 'Fix it', ask: `Put these right and change nothing else. ${off.map(n => `${n.scene ? `${n.scene}: ` : ''}${n.say}${n.fix ? ` ${n.fix}` : ''}`).join(' ')} Keep the story, the lines and the length.` })
     if (small.length) out.push({ say: `Small words will be hard to read on a phone: ${list(small.map(n => name(n.scene)))}.`, go: 'Go closer', ask: `Some of the product's words are too small for a phone. ${small.map(n => `${n.scene}: ${n.say} ${n.fix}`).join(' ')} Keep the story, the lines and the length.` })
     if (open.length) out.push({ say: open.length === 1 ? open[0].say : `${open.length} lines may not be exactly true.`, go: 'Put it right', ask: open.map(d => `${d.scene}: ${d.say} ${d.fix}`).join(' ') })
     return out
