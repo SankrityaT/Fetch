@@ -1,0 +1,83 @@
+# Fetch 3: a film you can run again
+
+## The idea
+
+A product video has always been a finished object. You plan it in one tool, record it in
+another, cut it in a third, and it is out of date the next time you ship.
+
+Fetch makes it a **script that runs**. Each scene holds the line to say, what must be seen,
+and the steps that get there. The script is written before anything is recorded, and it never
+stops being the thing you edit. Footage is what comes out of running it.
+
+- Change a line, and only that scene is made again.
+- One bad shot is one retake.
+- Ship a new version of your product, and shoot the film again.
+
+## One surface
+
+**The script is the timeline.** There is no Record tab and no Edit tab. A film is a list of
+scenes, and each scene moves along on its own: written, shot, cut. One button always names the
+next step for the whole film.
+
+1. **Direct.** Say what you want to show. Your own agent opens the product, looks, and writes
+   scenes. You read it like a page and change what you like. Nothing runs until you say so.
+2. **Record.** Anything on the web, localhost included, Fetch films by itself in a window
+   nobody sees, with no screen permission. Anything else, you film, one scene at a time, with
+   the line and the steps in front of you.
+3. **Edit.** The cut is made from intent. Fetch knows where each click landed and what the
+   scene is there to prove, so it frames that instead of guessing.
+4. **Finish.** Wide, square and vertical from one script.
+
+## Where the others stop
+
+From a survey of the category in December 2026:
+
+- An agent and an MCP server are now common. They are not a reason to choose Fetch.
+- Some tools plan before recording, then hand over the plan as notes. None we found shoots
+  against the plan, checks the take against it, and cuts from it.
+- The shared complaints: one bad shot costs the whole video, steps done in the wrong order undo
+  each other, and credits are spent on failures. A film made of separate scenes, on your own
+  Mac and your own plan, answers all three.
+
+Skipped on purpose: avatars, hosted links, click-through demos, dubbing, enterprise controls.
+
+## What the user's newer work taught this one
+
+- **One accent, one meaning.** Gold is for the one thing that moves the film forward and for
+  "this needs you". Red is only for recording. Main buttons are cream on ink.
+- **A quiet serif for titles, one sans for everything else.** Nothing under 13px, no capitals
+  for style, no mono outside code and timecode.
+- **Navigate by the thing, not by the mode.** A sidebar of films, not a row of tabs.
+- **Say what happened, not which tool ran.** One live line while working, then a folded summary.
+- **Every state is designed**, including failed: what happened, what is safe, the next step.
+- **Motion says where something came from.** Otherwise it does not ship.
+
+## Architecture
+
+The recorder, compositor, transcriber, document model and MCP server stay. They are good and
+tested, and each scene's take is an ordinary Fetch take that opens in the full editor.
+
+| Piece | File | Job |
+|---|---|---|
+| Film | `ui/film/doc.js`, `store.js` | The script: pure document, then disk |
+| Set | `ui/film/set.js` | A hidden browser that performs a scene's steps and films itself |
+| Voice | `ui/film/voice.js` | Your voice, a Mac voice, or your own ElevenLabs account |
+| Cut | `ui/film/cut.js` | Scene to picture through the compositor, cached per scene, then joined |
+| Crew | `ui/film/crew.js` | The agent turns, on the person's own Claude Code or Codex |
+| Studio | `ui/film/studio.js` | The surface |
+
+Films live in `<save folder>/Films/<name>/`. Existing takes, edits and folders are untouched,
+and an older Fetch simply does not see films.
+
+## Build order
+
+1. Thin chain: script, set, cut, export, driven from a test.
+2. The studio surface on top of it.
+3. The agent writing the script, fixing its own failed steps and checking the result.
+4. Filming by hand, with the prompter.
+5. Voice, captions, cards, music.
+6. Wide, square, vertical. Shoot again.
+7. The shell and the older screens brought to the same design.
+8. The site.
+
+Next after this: editing by deleting words, automatic redaction, simulator scenes shot by Fetch.
