@@ -40,7 +40,7 @@ if (!headless) {
 }
 
 // ── storage ────────────────────────────────────────────────────────────────
-const DIR = path.join(os.homedir(), 'Library', 'Application Support', 'Fetch')
+const DIR = process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library', 'Application Support', 'Fetch')
 const FILE = path.join(DIR, 'collections.json')
 
 const empty = () => ({ folders: [], sources: {} })

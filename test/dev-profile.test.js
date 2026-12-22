@@ -25,6 +25,17 @@ const fake = packaged => {
     assert.strictEqual(env.FETCH_PROFILE, own); assert.strictEqual(env.FETCH_SOCKET, path.join(own, 'agent.sock'))
     assert.strictEqual(app.paths.videos, path.join(own, 'Movies'))
   })
+  // The page's modules build the installed app's paths themselves. One that forgets to ask
+  // writes a test run's work over the person's own.
+  await t('no module reaches the installed app\'s folder, or the real save folder, on a run from source', () => {
+    const root = path.join(__dirname, '..'), bad = []
+    const files = ['main.js', ...fs.readdirSync(path.join(root, 'ui')).filter(f => f.endsWith('.js')).map(f => 'ui/' + f)]
+    for (const f of files) fs.readFileSync(path.join(root, f), 'utf8').split('\n').forEach((l, i) => {
+      if (/^\s*(\/\/|\*)/.test(l) || /FETCH_PROFILE/.test(l)) return
+      if (/Application Support\/Fetch|'Application Support', 'Fetch'|homedir\(\), ('Movies', 'Fetch'|'\.cambubble)/.test(l)) bad.push(`${f}:${i + 1}`)
+    })
+    assert.deepStrictEqual(bad, [])
+  })
   await t('FETCH_PROFILE names the folder', () => {
     const app = fake(false)
     assert.strictEqual(devProfile(app, { FETCH_PROFILE: path.join(tmp, 'mine') }), path.join(tmp, 'mine'))

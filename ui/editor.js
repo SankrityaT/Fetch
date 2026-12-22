@@ -2311,7 +2311,7 @@ function renderLayerList() {
 // docFromEd.
 const LookLib = require('./ui/look')
 const InspectorLib = require('./ui/inspector')
-const LOOK_DIR = path.join(os.homedir(), 'Library/Application Support/Fetch/looks')
+const LOOK_DIR = path.join(process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch'), 'looks')
 let lookUI = null
 let lookBackdropList = []
 const loadLookBackdrops = () => ipcRenderer.invoke('backdrops')
@@ -2442,7 +2442,7 @@ function pickBackdropImage(done) {
     URL.revokeObjectURL(url)
     if (!dims) return toast('That image could not be read', 'bad')
 
-    const dir = path.join(os.homedir(), 'Library/Application Support/Fetch/backdrops')
+    const dir = path.join(process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch'), 'backdrops')
     try { fs.mkdirSync(dir, { recursive: true }) } catch {}
     let dest = path.join(dir, path.basename(srcPath))
     let n = 1

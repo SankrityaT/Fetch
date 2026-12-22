@@ -1005,7 +1005,7 @@ function stopBubble() {
 // ---------- camera take ----------
 // The bubble is kept out of the screen capture and recorded to its own file, so the
 // editor can move and resize it instead of it being burned into the pixels.
-const bubbleStatePath = () => path.join(os.homedir(), '.cambubble.json')
+const bubbleStatePath = () => path.join(process.env.FETCH_PROFILE || os.homedir(), '.cambubble.json')
 function patchBubbleState(patch) {
   let j = {}
   try { j = JSON.parse(fs.readFileSync(bubbleStatePath(), 'utf8')) } catch {}

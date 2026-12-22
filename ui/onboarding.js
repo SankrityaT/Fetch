@@ -35,7 +35,7 @@
 
   // Hard-coded per spec: the Settings page reads and writes this same file,
   // so every write here is a shallow merge, never a wholesale overwrite.
-  var PREFS_DIR = path.join(os.homedir(), 'Library/Application Support/Fetch')
+  var PREFS_DIR = process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch')
   var PREFS_PATH = path.join(PREFS_DIR, 'prefs.json')
 
   function readPrefs() {

@@ -573,7 +573,7 @@ const pushBubble = () => {
   try {
     // Merge, never replace: main writes record/out into the same file during a take,
     // and overwriting it here would drop them mid-recording.
-    const f = path.join(os.homedir(), '.cambubble.json')
+    const f = path.join(process.env.FETCH_PROFILE || os.homedir(), '.cambubble.json')
     let j = {}
     try { j = JSON.parse(fs.readFileSync(f, 'utf8')) } catch {}
     Object.assign(j, { size: setup.camSize, zoom: setup.camZoom, anchor: setup.camAnchor, camera: setup.camId })

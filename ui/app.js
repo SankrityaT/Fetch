@@ -1251,7 +1251,7 @@ function showNamed(done, asked) {
 // this file, so window.startOnboarding does not exist yet at this point.
 window.addEventListener('load', () => {
   try {
-    const p = path.join(os.homedir(), 'Library/Application Support/Fetch/prefs.json')
+    const p = path.join(process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library/Application Support/Fetch'), 'prefs.json')
     const saved = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {}
     if (!saved.onboarded && typeof window.startOnboarding === 'function') {
       setTimeout(() => window.startOnboarding(), 300)

@@ -240,7 +240,7 @@ function theirFolders() {
   } catch {}
   return [...new Set(out)]
 }
-const APP_SUPPORT = path.join(os.homedir(), 'Library', 'Application Support', 'Fetch')
+const APP_SUPPORT = process.env.FETCH_PROFILE || path.join(os.homedir(), 'Library', 'Application Support', 'Fetch')
 // the Library's folders and provenance, its import index, the person's settings, what
 // Fetch remembers about them and their products, and the activity log (whose sample rows
 // main.js drops before this is read on the way out). The chat's own transcript is not
