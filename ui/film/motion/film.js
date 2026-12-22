@@ -1,0 +1,90 @@
+// A launch film, from its document to something that can be drawn, and from that to a file.
+// Main-process module.
+
+const fs = require('fs')
+const path = require('path')
+const Doc = require('../doc')
+const proc = require('../../../processor')
+const Render = require('./render')
+const Sound = require('./sound')
+
+const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+/** The words put where they go. *One word* in a line is the one that is set apart. */
+const fill = (html, words) => html.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (m, k) => esc(words && words[k]).replace(/\*([^*]+)\*/g, '<em>$1</em>'))
+
+const kept = new Map()
+function piece(p) {
+  const had = kept.get(p.file)
+  if (had && had.at === p.at) return had.it
+  try { const it = JSON.parse(fs.readFileSync(p.file, 'utf8')); kept.set(p.file, { at: p.at, it }); if (kept.size > 60) kept.delete(kept.keys().next().value); return it } catch { return null }
+}
+
+/** Everything the stage needs, with nothing in it that points anywhere. */
+function build(film) {
+  const [w, h] = Render.FRAME[film.aspect], beat = 60 / film.bpm, c = film.product.colours || {}, fonts = new Set(), pieces = {}
+  const body = film.scenes.map(s => (s.motion && s.motion.html) || '').join('\n')
+  for (const p of film.pieces) { if (!body.includes(p.name)) continue; const it = piece(p); if (!it) continue; pieces[p.name] = { html: it.html, w: it.w, h: it.h }; for (const f of (it.fontCss || '').split('\n')) if (f) fonts.add(f) }
+  // the product's own typeface, whether or not a part of it is set in it
+  for (const p of film.pieces) { const it = piece(p); if (it) for (const f of (it.fontCss || '').split('\n')) if (f && film.product.font && f.includes(`"${film.product.font}"`)) fonts.add(f) }
+  const own = film.product.font && !/^(-apple-system|system-ui|blinkmacsystemfont|ui-|sans-serif|serif)/i.test(film.product.font) ? `'${film.product.font}',` : ''
+  return { w, h, fps: Render.FPS, beat, brand: { ground: c.ground || '#111111', ink: c.ink || '#FFFFFF', accent: c.accent || c.ink || '#FFFFFF', face: `${own}'Inter Tight',-apple-system,sans-serif` }, fontCss: [...fonts].join('\n'), pieces,
+    shots: film.scenes.filter(s => s.motion).map(s => ({ id: s.id, seconds: Doc.secondsOf(s, film), ground: s.motion.ground, ink: s.motion.ink, html: fill(s.motion.html, s.motion.words), css: s.motion.css, js: s.motion.js, enter: s.motion.enter })) }
+}
+
+const grid = async (pics, cols, out, dir) => {
+  const tmp = fs.mkdtempSync(path.join(dir, '.sheet-'))
+  try {
+    pics.forEach((p, i) => fs.writeFileSync(path.join(tmp, `${String(i).padStart(3, '0')}.jpg`), p.img.toJPEG(88)))
+    await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', path.join(tmp, '%03d.jpg'), '-vf', `tile=${cols}x${Math.ceil(pics.length / cols)}:padding=6:color=0x808080`, '-frames:v', '1', '-q:v', '3', out])
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
+  return out
+}
+
+/**
+ * See it without making it: a sheet of moments, and what measuring found. `scenes` narrows
+ * it to a few and then shows them closely; `joins` shows the way into each instead.
+ */
+async function sheet(film, dir, { scenes = null, joins = false } = {}) {
+  const f = build(film), tall = film.aspect === '9:16', out = path.join(dir, 'motion', `sheet-${Date.now().toString(36)}.jpg`)
+  fs.mkdirSync(path.dirname(out), { recursive: true })
+  const want = p => (scenes && scenes.length ? p.shots.filter(s => scenes.includes(s.id)) : p.shots), per = joins ? 8 : scenes && scenes.length && scenes.length <= 2 ? 8 : tall ? 5 : 4
+  let shown = []
+  const times = p => { shown = want(p); return shown.flatMap(s => Array.from({ length: per }, (x, i) => (joins ? s.start - 0.06 + i * Math.max(0.09, (s.turn + 0.25) / per) : s.start + s.dur * (per === 8 ? 0.05 + i * 0.128 : [0.1, 0.36, 0.62, 0.92, 0.98][i])))) }
+  const r = await Render.look(f, times, { width: tall ? 250 : 480 })
+  await grid(r.pics, per, out, path.dirname(out))
+  for (const x of fs.readdirSync(path.dirname(out))) if (/^sheet-.*\.jpg$/.test(x) && x !== path.basename(out) && Date.now() - fs.statSync(path.join(path.dirname(out), x)).mtimeMs > 600000) { try { fs.unlinkSync(path.join(path.dirname(out), x)) } catch {} }
+  return { image: out, seconds: r.plan.seconds, rows: shown.map(s => ({ scene: s.id, starts: +s.start.toFixed(2), seconds: +s.dur.toFixed(2), enter: s.enter })), per_row: per, notes: r.notes }
+}
+
+/** One still for each scene, at the moment it is most itself, for the page to show. */
+async function stills(film, dir) {
+  const d = path.join(dir, 'motion'); fs.mkdirSync(d, { recursive: true })
+  const todo = film.scenes.filter(s => s.motion), file = s => path.join(d, `still-${s.id}-${Doc.motionKey(s, film)}.jpg`)
+  if (todo.some(s => !fs.existsSync(file(s)))) {
+    const r = await Render.look(build(film), p => p.shots.map(s => s.start + s.dur * 0.72), { width: film.aspect === '9:16' ? 360 : 640, check: false })
+    todo.forEach((s, i) => { if (r.pics[i]) fs.writeFileSync(file(s), r.pics[i].img.toJPEG(86)) })
+  }
+  const keep = new Set(todo.map(s => path.basename(file(s))))
+  for (const x of fs.readdirSync(d)) if (/^still-/.test(x) && !keep.has(x)) { try { fs.unlinkSync(path.join(d, x)) } catch {} }
+  return Object.fromEntries(todo.map(s => [s.id, file(s)]))
+}
+
+const segment = (dir, s, film) => path.join(dir, 'motion', `${s.id}-${Doc.motionKey(s, film)}.mp4`)
+
+/** Draw what has changed, write the music to the result, and put the two together. */
+async function make(film, dir, out, { on = () => {} } = {}) {
+  const f = build(film), d = path.join(dir, 'motion'), list = film.scenes.filter(s => s.motion), keys = list.map(s => Doc.motionKey(s, film))
+  const r = await Render.draw(f, d, keys, { on })
+  const bad = r.plan.notes.filter(n => n.level === 'error')
+  on({ say: 'Writing the music' })
+  const wav = path.join(d, 'score.wav')
+  await Sound.write({ plan: r.plan, bpm: film.bpm, mood: film.mood, seed: parseInt(film.id.slice(0, 4), 16) || 0, shots: list.map(s => ({ energy: s.motion.energy, pieces: /<piece|data-piece/.test(s.motion.html) })) }, wav)
+  on({ say: 'Putting it together' })
+  await Sound.join(r.files, wav, out, { seconds: r.plan.seconds })
+  // what no longer belongs to the film would only fill the disk
+  const keep = new Set(r.files.map(x => path.basename(x)))
+  for (const x of fs.readdirSync(d)) if (/^S\d+-.*\.mp4$/.test(x) && !keep.has(x)) { try { fs.unlinkSync(path.join(d, x)) } catch {} }
+  return { file: out, seconds: r.plan.seconds, spans: r.plan.shots.map(s => ({ id: s.id, start: s.start, end: s.start + s.dur })), drew: r.drew, keys, notes: bad }
+}
+
+module.exports = { build, sheet, stills, make, segment, fill, stop: Render.stop }

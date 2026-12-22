@@ -11,7 +11,13 @@ const crypto = require('crypto')
 
 const V = 1
 const MAX_SCENES = 24
-const KINDS = ['screen', 'card']
+const KINDS = ['screen', 'card', 'motion']
+// A launch film is composed: type, light and the product's own parts, moving. A
+// walkthrough is the product being used, filmed on the set.
+const FILMS = ['launch', 'walk']
+const MOODS = ['bright', 'warm', 'deep', 'epic']
+const GROUNDS = ['silk', 'mesh', 'beam', 'studio', 'dots', 'aura', 'waves']
+const TURNS = ['cut', 'blur', 'carry', 'push', 'wipe', 'iris', 'become', 'dive', 'pull', 'flare']
 const BY = ['fetch', 'you']
 const SHOTS = ['wide', 'push', 'close', 'proof']
 const JOINS = ['cut', 'dissolve']
@@ -110,6 +116,43 @@ const shootKey = (scene, film) => scene.kind === 'card'
 const sayable = s => String(s || '').replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim()
 const speakTime = s => { const n = sayable(s).split(' ').filter(Boolean).length; return n ? n / 2.55 + 0.35 : 0 }
 
+// Code and markup keep their line breaks; words on screen are said separately, as slots,
+// so a person can change a line without reading any of it.
+const raw = (v, max) => (typeof v === 'string' ? v : '').replace(/\r/g, '').slice(0, max)
+const colour = v => (typeof v === 'string' && v.length < 80 && !/[;{}<]|url/i.test(v) ? v.trim() : null)
+function cleanGround(g, say) {
+  if (typeof g === 'string') { const t = g.trim(); if (t.length < 400 && !/[;{}<]|url\(/i.test(t)) return t; say('ground is a colour, a gradient, or { kind, colours }'); return null }
+  if (!g || typeof g !== 'object') return null
+  if (!GROUNDS.includes(g.kind)) { say(`ground.kind is one of ${GROUNDS.join(', ')}`); return null }
+  const colours = (Array.isArray(g.colours) ? g.colours : []).map(colour).filter(Boolean).slice(0, 4)
+  if (!colours.length) { say('ground.colours is one to four colours, dark to light'); return null }
+  return { kind: g.kind, colours, ...(Array.isArray(g.at) ? { at: [num(g.at[0], -1, 2, 0.5), num(g.at[1], -1, 2, 0.5)] } : {}), speed: num(g.speed, 0, 6, 1), seed: num(g.seed, 0, 99, 0), dim: num(g.dim, 0.1, 1.4, 1), grain: num(g.grain, 0, 0.12, 0.03) }
+}
+function cleanEnter(e, say) {
+  const x = typeof e === 'string' ? { kind: e } : e
+  if (!x || typeof x !== 'object') return { kind: 'cut' }
+  if (!TURNS.includes(x.kind)) { say(`enter.kind is one of ${TURNS.join(', ')}`); return { kind: 'cut' } }
+  return { kind: x.kind, ...(x.from ? { from: str(x.from, 160) } : {}), ...(x.dur ? { dur: num(x.dur, 0.15, 2, 0.7) } : {}), ...(['left', 'right', 'up', 'down'].includes(x.dir) ? { dir: x.dir } : {}), ...(colour(x.colour) ? { colour: colour(x.colour) } : {}) }
+}
+const words = w => Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).slice(0, 24).map(([k, v]) => [String(k).replace(/[^\w-]/g, '').slice(0, 30), str(v, 240)]).filter(([k]) => k))
+function cleanMotion(s, o, say) {
+  const m = { beats: 6, ground: null, ink: null, enter: { kind: 'cut' }, energy: null, html: '', css: '', js: '', ...(o || {}) }
+  if ('beats' in s) m.beats = Math.round(num(s.beats, 1, 64, 6) * 2) / 2
+  if ('ground' in s) m.ground = cleanGround(s.ground, say)
+  if ('ink' in s) m.ink = colour(s.ink)
+  if ('enter' in s) m.enter = cleanEnter(s.enter, say)
+  if ('energy' in s) m.energy = s.energy == null ? null : num(s.energy, 0, 3, 2)
+  if ('html' in s) m.html = raw(s.html, 24000)
+  if ('css' in s) m.css = raw(s.css, 16000)
+  if ('js' in s) m.js = raw(s.js, 16000)
+  if ('words' in s) m.words = { ...(s.html ? {} : m.words), ...words(s.words) }
+  m.words = m.words || {}
+  const used = [...m.html.matchAll(/\{\{\s*([\w-]+)\s*\}\}/g)].map(x => x[1])
+  for (const k of used) if (!(k in m.words)) say(`html uses {{${k}}} and words has no "${k}"`)
+  if (/<\s*(script|iframe|object|embed|link)\b/i.test(m.html)) say('html is only markup. What moves goes in js.')
+  return m
+}
+
 function cleanScene(s, base, problems, at) {
   const o = { ...base }
   const say = m => problems.push(`${o.id || `scene ${at + 1}`}: ${m}`)
@@ -135,12 +178,13 @@ function cleanScene(s, base, problems, at) {
       if (c.error) say(c.error); else o.steps.push(c.step)
     }
   }
+  if (o.kind === 'motion') { o.by = 'fetch'; o.steps = []; o.motion = cleanMotion(s, o.motion, say) }
   if (o.kind === 'card' && !o.card) o.card = { headline: o.title || o.say || '', sub: '' }
   return o
 }
 
 const blankScene = id => ({ id, kind: 'screen', title: '', say: '', show: '', by: 'fetch', steps: [], shot: 'wide', focus: null,
-  hold: 0.8, join: 'cut', speed: 1, trim: null, card: null, take: null, takes: [], voice: null })
+  hold: 0.8, join: 'cut', speed: 1, trim: null, card: null, motion: null, drawn: null, take: null, takes: [], voice: null })
 
 function blank(o = {}) {
   return {
@@ -148,6 +192,7 @@ function blank(o = {}) {
     created: o.now || 0, updated: o.now || 0,
     brief: { ask: str(o.ask, 4000), audience: '', seconds: 45 },
     product: { name: '', url: '', about: '', colours: null, font: null },
+    kind: pick(o.kind, FILMS, 'walk'), bpm: 118, mood: 'bright', pieces: [],
     look: 'studio', aspect: '16:9', captions: true, music: null, voice: { kind: 'mac', id: null },
     scenes: [], nextId: 1, rev: 1,
     cut: null,          // the last finished cut: { file, seconds, key, spans }
@@ -163,6 +208,8 @@ function normalize(f, now = 0) {
     voice: { ...b.voice, ...(f.voice || {}) } }
   out.aspect = pick(out.aspect, ASPECTS, '16:9')
   out.look = pick(out.look, LOOKS, 'studio')
+  // every film from before there were two kinds is a walkthrough
+  out.kind = pick(f.kind, FILMS, 'walk'); out.mood = pick(out.mood, MOODS, 'bright'); out.bpm = Math.round(num(out.bpm, 70, 170, 118)); out.pieces = (Array.isArray(f.pieces) ? f.pieces : []).filter(p => p && p.name && p.file)
   out.voice.kind = pick(out.voice.kind, VOICES, 'mac')
   let top = 0
   out.scenes = (Array.isArray(f.scenes) ? f.scenes : []).filter(s => s && typeof s === 'object').map(s => {
@@ -222,7 +269,8 @@ function set(film, p = {}) {
   const f = { ...film, brief: { ...film.brief }, product: { ...film.product }, voice: { ...film.voice } }, problems = []
   const one = (k, list) => { if (k in p) { if (list.includes(p[k])) f[k] = p[k]; else problems.push(`${k} is one of ${list.join(', ')}`) } }
   if ('name' in p && str(p.name, 80)) f.name = str(p.name, 80)
-  one('look', LOOKS); one('aspect', ASPECTS)
+  one('look', LOOKS); one('aspect', ASPECTS); one('kind', FILMS); one('mood', MOODS)
+  if ('bpm' in p) f.bpm = Math.round(num(p.bpm, 70, 170, 118))
   if ('captions' in p) f.captions = !!p.captions
   if ('music' in p) { if (p.music == null || ['warm', 'bright', 'calm'].includes(p.music)) f.music = p.music || null; else problems.push('music is warm, bright, calm or null') }
   if ('seconds' in p) f.brief.seconds = Math.round(num(p.seconds, 5, 600, 45))
@@ -265,6 +313,7 @@ function settle(film) {
 /** Where one scene has got to. The only words the page uses for it. */
 function stateOf(scene, film) {
   const t = scene.take
+  if (scene.kind === 'motion') return scene.drawn && scene.drawn.key === motionKey(scene, film) ? 'drawn' : 'composed'
   if (scene.kind === 'card') return 'ready'
   if (t && t.failed) return 'failed'
   if (t && t.key && t.key !== shootKey(scene, film)) return 'changed'
@@ -273,18 +322,20 @@ function stateOf(scene, film) {
 }
 
 /** How long a scene will run: what it has to say, or what it has to show. */
-function secondsOf(scene) {
+function secondsOf(scene, film) {
+  if (scene.kind === 'motion') return Math.round((scene.motion ? scene.motion.beats : 4) * 60 / ((film && film.bpm) || 118) * 60) / 60
   const spoken = scene.voice && scene.voice.seconds ? scene.voice.seconds : speakTime(scene.say)
   if (scene.kind === 'card') return r2(Math.max(2.6, spoken + 0.6))
   const shot = scene.take && scene.take.seconds && !scene.take.failed
     ? (scene.trim ? scene.trim.end - scene.trim.start : scene.take.seconds) / (scene.speed || 1) : 0
   return r2(Math.max(spoken ? spoken + 0.5 : 0, shot || 0, shot || spoken ? 0 : 3))
 }
-const totalSeconds = film => r2(film.scenes.reduce((n, s) => n + secondsOf(s), 0))
+const totalSeconds = film => r2(film.scenes.reduce((n, s) => n + secondsOf(s, film), 0))
 
 /** The one next thing for the whole film, which is what the main button says and does. */
 function nextStep(film) {
-  if (!film.scenes.length) return { do: 'write', label: 'Write the script' }
+  if (!film.scenes.length) return { do: 'write', label: film.kind === 'launch' ? 'Direct it' : 'Write the script' }
+  if (film.kind === 'launch') return !film.cut || film.cut.key !== cutKey(film) ? { do: 'cut', label: film.cut ? 'Update the film' : 'Make the film' } : { do: 'export', label: 'Export' }
   const states = film.scenes.map(s => [s, stateOf(s, film)])
   const auto = states.filter(([s, st]) => s.by === 'fetch' && s.kind === 'screen' && ['written', 'changed', 'failed'].includes(st)).map(([s]) => s.id)
   if (auto.length) return { do: 'shoot', scenes: auto, label: auto.length === 1 ? 'Shoot 1 scene' : `Shoot ${auto.length} scenes` }
@@ -302,9 +353,15 @@ function flows(film, scene) {
 
 // What one scene's finished picture depends on, and what the whole cut does. Anything
 // not in here can change without a single frame being drawn again.
-const pictureKey = (s, f) => hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
-  s.hand || null, flows(f, s), secondsOf(s), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
-const cutKey = f => hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
+// A composed shot depends on itself, the parts of the product in it, and the shot it comes
+// out of, since the two are on screen together while one becomes the other.
+const partsIn = (m, f) => (f.pieces || []).filter(p => m && m.html && m.html.includes(`"${p.name}"`)).map(p => [p.name, p.at])
+const motionKey = (s, f) => { const i = f.scenes.findIndex(x => x.id === s.id), p = i > 0 && s.motion && s.motion.enter.kind !== 'cut' ? f.scenes[i - 1] : null
+  const one = x => [x.id, x.motion && { ...x.motion, energy: 0, ...(x === s ? {} : { enter: 0 }) }, partsIn(x.motion, f)]
+  return hash([2, one(s), p && one(p), f.aspect, f.bpm, f.product.font]) }
+const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
+  s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
+const cutKey = f => f.kind === 'launch' ? hash([f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
-module.exports = { V, KINDS, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, move, set,
+module.exports = { V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, move, set,
   cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

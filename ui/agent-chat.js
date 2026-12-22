@@ -103,7 +103,7 @@ const ALLOWED = [
   'sample',
   'list_voices', 'voiceover',
   // a film from a script: look at the product, write it, try it, shoot it, cut it, watch it
-  'film_list', 'film_get', 'film_look', 'film_write', 'film_set', 'film_try', 'film_shoot', 'film_cut', 'film_watch', 'film_export',
+  'film_list', 'film_get', 'film_look', 'film_write', 'film_set', 'film_try', 'film_lift', 'film_shoot', 'film_cut', 'film_watch', 'film_export',
 ].map(t => `mcp__fetch__${t}`)
 
 let current = null          // the one running turn, if any

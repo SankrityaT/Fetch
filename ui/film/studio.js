@@ -19,6 +19,11 @@
   const scene = () => st.film && st.film.scenes.find(s => s.id === st.at)
   const SHAPES = { '16:9': ['Wide', 16 / 9], '1:1': ['Square', 1], '9:16': ['Tall', 9 / 16] }
   const SHOTS = [['wide', 'Wide'], ['push', 'Move in'], ['close', 'Close'], ['proof', 'Lift out']]
+  const KINDS = [['launch', 'Launch film'], ['walk', 'Walkthrough']]
+  const LENGTHS = { launch: [15, 25, 35, 50], walk: [30, 45, 60, 90] }
+  const GROUNDS = [['silk', 'Silk'], ['waves', 'Waves'], ['beam', 'Light'], ['aura', 'Glow'], ['mesh', 'Haze'], ['studio', 'Studio'], ['dots', 'Dots']]
+  const MOODS = [['bright', 'Bright'], ['warm', 'Warm'], ['deep', 'Deep'], ['epic', 'Epic']]
+  const launch = f => (f || st.film || {}).kind === 'launch'
   const LOOKS = [['studio', 'Studio'], ['product', 'Its colours'], ['paper', 'Paper'], ['clean', 'Clean'], ['film', 'Film'], ['bare', 'Bare']]
 
   // What an agent says, with the little markdown it cannot help writing. Escaped first.
@@ -58,25 +63,26 @@
     el.hidden = !st.list.length
     el.innerHTML = `<h2>Your films</h2><div class="home-grid">${st.list.slice(0, 9).map(f => `<button class="film-card" data-film="${f.id}">
       <span class="film-pic" ${f.poster ? `style="background-image:url('${url(f.poster)}')"` : ''}>${f.poster ? '' : `<i>${esc(f.name)}</i>`}</span>
-      <b>${esc(f.name)}</b><small>${f.scenes ? `${clock(f.seconds)}, ${({ write: 'no script yet', shoot: 'ready to shoot', record: 'needs you to film', cut: 'ready to cut', export: 'finished' })[f.next.do]}` : 'No script yet'}</small></button>`).join('')}</div>`
+      <b>${esc(f.name)}</b><small>${f.scenes ? `${clock(f.seconds)}, ${({ write: 'nothing yet', shoot: 'ready to shoot', record: 'needs you to film', cut: launch(f) ? 'ready to make' : 'ready to cut', export: 'finished' })[f.next.do]}` : 'Nothing yet'}</small></button>`).join('')}</div>`
   }
 
   // ── where a film starts ──────────────────────────────────────────────────
-  const start = { seconds: 45, aspect: '16:9' }
+  const start = { kind: 'launch', seconds: 25, aspect: '16:9' }
   function paintHome() {
     $id('homeMount').innerHTML = `<div class="home">
       <form class="home-ask" id="homeAsk">
         <h1>What should people see?</h1>
+        <div class="ask-kind"><span class="pick-set" data-pick="kind">${KINDS.map(([k, w]) => `<button type="button" data-v="${k}" aria-pressed="${k === start.kind}">${w}</button>`).join('')}</span><p>${start.kind === 'launch' ? 'Real parts of the product, in motion, with music.' : 'The product being used, with a voice.'}</p></div>
         <div class="ask-box">
           <textarea id="homeText" rows="3" placeholder="Show how a week of dinners gets planned in one sentence. It is for people who hate deciding what to cook."></textarea>
           <label class="ask-url">${icon('link-simple')}<input id="homeUrl" type="text" spellcheck="false" autocomplete="off" placeholder="Where the product is: marlow.app, or localhost:3000"></label>
           <div class="ask-foot">
             <span class="ask-picks">
-              <span class="pick-set" data-pick="seconds">${[30, 45, 60, 90].map(n => `<button type="button" data-v="${n}" aria-pressed="${n === start.seconds}">${n}s</button>`).join('')}</span>
+              <span class="pick-set" data-pick="seconds">${LENGTHS[start.kind].map(n => `<button type="button" data-v="${n}" aria-pressed="${n === start.seconds}">${n}s</button>`).join('')}</span>
               <span class="pick-set" data-pick="aspect">${Object.entries(SHAPES).map(([k, [w]]) => `<button type="button" data-v="${k}" aria-pressed="${k === start.aspect}">${w}</button>`).join('')}</span>
             </span>
             <button type="button" class="btn" id="homeWhole">Make the whole film</button>
-            <button type="submit" class="btn btn-primary" id="homeWrite">Write the script</button>
+            <button type="submit" class="btn btn-primary" id="homeWrite">${start.kind === 'launch' ? 'Direct it' : 'Write the script'}</button>
           </div>
         </div>
         <p class="home-or" id="homeOr"></p>
@@ -88,7 +94,9 @@
       const k = b.parentNode.dataset.pick
       start[k] = k === 'seconds' ? +b.dataset.v : b.dataset.v
       b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)))
+      if (k === 'kind') { start.seconds = LENGTHS[start.kind][1]; const t = $id('homeText').value, u = $id('homeUrl').value; paintHome(); $id('homeText').value = t; $id('homeUrl').value = u }
     })
+    $id('homeText').addEventListener('input', e => { fit(e.target); e.target.style.maxHeight = '220px' })
     $id('homeText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); begin(false) } })
     $id('homeAsk').onsubmit = e => { e.preventDefault(); begin(false) }
     $id('homeWhole').onclick = () => begin(true)
@@ -106,7 +114,7 @@
     const ask = $id('homeText').value.trim(), at = $id('homeUrl').value.trim()
     if (!how && !ask) { $id('homeText').focus(); return say('Say what the film is about first. One sentence is enough.') }
     if (how === 'tour' && !at) { $id('homeUrl').focus(); return say('Say where the page is first.') }
-    const r = await ipcRenderer.invoke('film-new', { ask, url: at, ...start })
+    const r = await ipcRenderer.invoke('film-new', { ask, url: at, ...start, ...(how ? { kind: 'walk', seconds: 45 } : {}) })
     if (!r.ok) return say(r.error, 'bad')
     $id('homeText').value = ''; $id('homeUrl').value = ''
     await open(r.value)
@@ -179,7 +187,7 @@
   }
   const typing = () => { const a = document.activeElement; return !!a && !!a.closest && !!a.closest('#script') && /INPUT|TEXTAREA/.test(a.tagName) }
 
-  const busyWord = b => ({ shoot: 'Shooting', cut: 'Making the cut', mend: 'Finding another way', write: 'Writing' })[b.doing] || 'Working'
+  const busyWord = b => ({ shoot: 'Shooting', lift: 'Taking the parts', cut: launch() ? 'Making the film' : 'Making the cut', mend: 'Finding another way', write: 'Writing' })[b.doing] || 'Working'
   function paintHead() {
     const f = st.film, n = $id('filmName'), b = $id('filmNext'), w = !!st.live
     if (document.activeElement !== n) { n.value = f.name; n.size = Math.max(6, Math.min(34, f.name.length + 1)) }
@@ -188,8 +196,8 @@
     $id('filmUndo').disabled = !f.undo.undo || !!f.busy; $id('filmRedo').disabled = !f.undo.redo || !!f.busy
     const on = f.busy || w
     b.className = `btn film-next ${on ? 'is-busy' : 'btn-go'}`
-    b.innerHTML = f.busy ? `<span class="ring" style="--p:${f.busy.of ? f.busy.done / f.busy.of : 0.1}"></span>${busyWord(f.busy)}${f.busy.of > 1 ? ` ${Math.min(f.busy.of, f.busy.done + 1)} of ${f.busy.of}` : ''}<em>Stop</em>`
-      : w ? `<span class="ring spin" style="--p:.25"></span>${f.scenes.length ? 'Changing it' : 'Writing'}<em>Stop</em>` : esc(f.next.label)
+    b.innerHTML = f.busy ? `<span class="ring" style="--p:${f.busy.of ? f.busy.done / f.busy.of : 0.1}"></span>${busyWord(f.busy)}${f.busy.of === 100 ? ` ${f.busy.done}%` : f.busy.of > 1 ? ` ${Math.min(f.busy.of, f.busy.done + 1)} of ${f.busy.of}` : ''}<em>Stop</em>`
+      : w ? `<span class="ring spin" style="--p:.25"></span>${f.scenes.length ? 'Changing it' : launch() ? 'Directing' : 'Writing'}<em>Stop</em>` : esc(f.next.label)
     b.hidden = !on && f.next.do === 'write' && !st.crew
   }
   async function next() {
@@ -212,10 +220,11 @@
   const STATE = { failed: ['warning-circle-fill', 'It did not work'], changed: ['arrows-clockwise', 'Changed since it was shot'], yours: ['video-camera', 'You film this one'] }
   function paintScript() {
     const el = $id('script'), f = st.film
+    el.dataset.kind = f.kind
     if (!f.scenes.length) {
       el.innerHTML = st.live || (f.busy && f.busy.doing === 'write')
         ? `<div class="script-wait"><p class="lead">${esc(f.brief.ask || 'Looking at the page')}</p><p class="soft"><span class="dots"></span>${esc((st.live && (st.live.line || st.live.said)) || (f.busy && f.busy.say) || 'Thinking')}</p></div>`
-        : `<div class="script-wait"><p class="lead">${esc(f.brief.ask || 'An empty script')}</p><p class="soft">Nothing is written yet.${st.crew ? ' Ask for it below the picture, or' : ''} <button class="link" data-do="add">Write the first scene yourself</button></p></div>`
+        : `<div class="script-wait"><p class="lead">${esc(f.brief.ask || 'An empty script')}</p><p class="soft">${launch(f) ? 'Nothing is composed yet. Say what the film is about below the picture.' : `Nothing is written yet.${st.crew ? ' Ask for it below the picture, or' : ''}`} <button ${launch(f) ? 'hidden' : ''} class="link" data-do="add">Write the first scene yourself</button></p></div>`
       return
     }
     // Rows are kept between paints, so a line being typed is never taken away by news
@@ -235,9 +244,24 @@
     for (const n of keep.values()) n.remove()
     let add = el.querySelector('.scene-add')
     if (!add) { add = document.createElement('button'); add.className = 'scene-add'; add.dataset.do = 'add'; add.innerHTML = `${icon('plus')} Add a scene` }
+    add.hidden = launch(f)
     el.append(add)
   }
+  // A composed scene: every line on it, how long it stays, and what it stands on
+  function drawShot(row, s, t, i) {
+    const f = st.film, on = s.id === st.at, m = s.motion, busy = f.busy && f.busy.scene === s.id, kind = m.ground && m.ground.kind, lines = Object.entries(m.words)
+    row.dataset.on = String(on); row.dataset.busy = String(!!busy); row.dataset.state = s.state; row.dataset.kind = 'motion'
+    row.innerHTML = `<button class="scene-at" data-do="pick" tabindex="-1">${busy ? '<span class="ring spin" style="--p:.3"></span>' : clock(t)}</button><div class="scene-main">
+      ${lines.map(([k, v], n) => (on ? `<textarea class="${n ? 'scene-word' : 'scene-say'}" data-f="word" data-k="${esc(k)}" rows="1" placeholder="No words">${esc(v)}</textarea>` : `<p class="${n ? 'scene-word' : 'scene-say'}">${esc(v).replace(/\*([^*]+)\*/g, '<em>$1</em>')}</p>`)).join('') || `<p class="scene-say soft">${esc(s.title || 'No words')}</p>`}
+      ${lines.length && s.title ? `<p class="scene-does">${esc(s.title)}</p>` : ''}
+      ${on ? `<div class="kv"><span>Lasts</span><span class="stepper"><button class="btn btn-sm btn-ghost btn-icon" data-do="less" aria-label="Shorter" ${m.beats <= 2 ? 'disabled' : ''}><span aria-hidden="true">\u2212</span></button><b>${s.seconds.toFixed(1)}s</b><button class="btn btn-sm btn-ghost btn-icon" data-do="more" aria-label="Longer">${icon('plus')}</button></span></div>
+      ${kind ? `<div class="kv"><span>Stands on</span><span class="pick-set" data-set="ground">${GROUNDS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${kind === k}">${w}</button>`).join('')}</span></div>` : ''}
+      <div class="scene-tail"><span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
+    row.fitted = row.isConnected
+    if (row.isConnected) row.querySelectorAll('textarea').forEach(fit)
+  }
   function drawScene(row, s, t, i) {
+    if (s.kind === 'motion') return drawShot(row, s, t, i)
     const on = s.id === st.at, f = st.film, card = s.kind === 'card', busy = f.busy && f.busy.scene === s.id, mark = STATE[s.state]
     row.dataset.on = String(on); row.dataset.busy = String(!!busy); row.dataset.state = s.state; row.dataset.kind = s.kind
     const line = card && !on ? `<p class="scene-card">${esc(s.card.headline || 'An empty card')}</p>${s.say ? `<p class="scene-under">${esc(s.say)}</p>` : ''}`
@@ -266,18 +290,19 @@
       ${tail}`
   }
 
-  function pick(id, showing = 'scene') { if (typing()) document.activeElement.blur(); st.at = id; st.showing = showing; paint(st.film); const r = $id('script').querySelector(`[data-id="${id}"]`); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
+  function pick(id, showing = 'scene') { if (typing()) document.activeElement.blur(); st.at = id; st.showing = showing; paint(st.film); if (launch() && showing !== 'film') showShot(id); const r = $id('script').querySelector(`[data-id="${id}"]`); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
   function edit(id) { pick(id); const t = $id('script').querySelector(`[data-id="${id}"] textarea`); if (t) t.focus() }
   function scriptClick(e) {
     const row = e.target.closest('.scene'), d = e.target.closest('[data-do]'), set = e.target.closest('.pick-set button')
     if (d && d.dataset.do === 'add') return addScene(null)
     if (!row) return
     const id = row.dataset.id
+    if (set && set.parentNode.dataset.set === 'ground') { const m = st.film.scenes.find(x => x.id === id).motion; return act('write', [{ id, ground: { ...m.ground, kind: set.dataset.v } }]) }
     if (set && set.parentNode.dataset.set) return act('write', [{ id, [set.parentNode.dataset.set]: set.dataset.v }])
-    if (id !== st.at) { const words = e.target.matches('textarea'), pos = words ? e.target.selectionStart : 0; pick(id); if (words) { const t = $id('script').querySelector(`[data-id="${id}"] .scene-say`); if (t) { t.focus(); t.setSelectionRange(pos, pos) } } return }
+    if (id !== st.at) { const words = e.target.matches('textarea'), pos = words ? e.target.selectionStart : 0; pick(id); if (words) { const t = $id('script').querySelector(`[data-id="${id}"] textarea.scene-say`); if (t) { t.focus(); t.setSelectionRange(pos, pos) } } return }
     if (!d) return
     const i = st.film.scenes.findIndex(s => s.id === id), s = st.film.scenes[i]
-    ;({ up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => act('remove', id), shoot: () => shoot(id), signin: signIn,
+    ;({ less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => act('remove', id), shoot: () => shoot(id), signin: signIn,
       hear: () => hear(id), line: () => readLine(id), allow: async () => { await act('allow', id, s.take.failed.step); shoot(id) },
       mend: () => ask(`Scene ${id} could not be filmed: ${s.take.failed.why} Find another way.`, id) })[d.dataset.do]?.()
   }
@@ -299,6 +324,7 @@
       const ok = await act('write', [{ id: s.id, steps }])
       return ok ? null : repaint()
     }
+    if (k === 'word') { const v = i.value.trim(), w = i.dataset.k; return v === s.motion.words[w] ? repaint() : act('write', [{ id: s.id, words: { [w]: v } }]) }
     const v = i.value.trim(), was = k === 'headline' || k === 'sub' ? s.card[k] : s[k] || ''
     if (v === was) return repaint()
     act('write', [{ id: s.id, ...(k === 'headline' || k === 'sub' ? { card: { ...s.card, [k]: v } } : { [k]: v || (k === 'focus' ? null : '') }) }])
@@ -323,6 +349,7 @@
     el.style.setProperty('--ratio', ratio)
     let key, html
     const shooting = f.busy && (f.busy.doing === 'shoot' || f.busy.doing === 'mend')
+    if (launch(f) && f.scenes.length && !(st.showing === 'film' && f.cut)) return paintLive(el)
     if (shooting) { key = 'live'; html = `<img id="stageLive" alt=""><div class="stage-say"><span class="live-dot"></span><span id="stageLine"></span></div>` }
     else if (st.showing === 'film' && f.cut) { key = `film${f.cut.at}`; html = `<video id="stageVid" src="${url(f.cut.file, f.cut.at)}" playsinline preload="auto"></video>` }
     else if (!s) { key = `none${f.product.picture}`; html = f.product.picture ? `<img src="${url(f.product.picture)}" alt="The product">` : '<p class="stage-none">The picture shows up here.</p>' }
@@ -341,8 +368,41 @@
     if (shooting) { const l = $id('stageLine'); l.textContent = f.busy.say || 'Getting there'; if (st.peek) $id('stageLive').src = st.peek }
     paintBar()
   }
+  // The film itself, playing live from what is composed: nothing has to be made to see it,
+  // and a word changed on the left is changed in the picture a moment later.
+  const live = { t: 0, seconds: 0, on: false, key: null, asked: null, plan: null, up: false, el: null }
+  const toStage = m => { if (live.el && live.el.contentWindow) live.el.contentWindow.postMessage(m, '*') }
+  const player_ = { get currentTime() { return live.t }, set currentTime(v) { live.t = v; toStage({ seek: v }) }, get duration() { return live.seconds }, get paused() { return !live.on }, play() { toStage({ play: true }); return Promise.resolve() }, pause() { toStage({ pause: true }) }, dataset: {} }
+  const media = () => $id('stageVid') || ($id('stageLiveFrame') && live.plan ? player_ : null)
+  function paintLive(el) {
+    if (el.dataset.key !== 'stage') {
+      el.dataset.key = 'stage'; Object.assign(live, { key: null, asked: null, plan: null, up: false, on: false })
+      el.innerHTML = '<iframe id="stageLiveFrame" class="stage-live" sandbox="allow-scripts" src="./film/motion/stage.html" tabindex="-1" title="The film"></iframe><div class="stage-tap"></div><p class="stage-none" id="stageWait"><span class="dots"></span></p>'
+      live.el = $id('stageLiveFrame'); el.querySelector('.stage-tap').onclick = toggle
+      new ResizeObserver(sizeLive).observe(el)
+    }
+    sizeLive(); loadLive(); paintBar()
+  }
+  function sizeLive() { const el = $id('stagePic'), f = st.film; if (!live.el || !live.el.isConnected || !f) return; const [w, h] = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }[f.aspect]; live.el.style.width = w + 'px'; live.el.style.height = h + 'px'; live.el.style.transform = `scale(${el.clientWidth / w})` }
+  async function loadLive() {
+    const f = st.film, want = JSON.stringify([f.id, f.scenes.map(s => [s.id, { ...s.motion, energy: 0 }]), f.bpm, f.aspect, f.pieces.map(p => p.at)])
+    if (!live.up || live.asked === want) return
+    live.asked = want
+    const r = await act('stage'); if (live.asked !== want) return
+    if (!r) { $id('stageWait') && ($id('stageWait').textContent = 'This scene cannot be drawn yet.'); return }
+    const at = live.plan ? live.t : 0
+    toStage({ film: r.film, key: want, t: at })
+  }
+  window.addEventListener('message', e => {
+    const m = e.data; if (!m || !m.stage || !live.el || e.source !== live.el.contentWindow) return
+    if (m.ready) { live.up = true; return loadLive() }
+    if (m.loaded) { const first = !live.plan; live.plan = m.plan; live.seconds = m.plan.seconds; const w = $id('stageWait'); if (w) w.remove(); if (first || live.goto) { const s = m.plan.shots.find(x => x.id === (live.goto || st.at)); live.goto = null; if (s) player_.currentTime = Math.min(s.start + s.dur * 0.6, live.seconds) } paintBar() }
+    if (m.t != null) { live.t = m.t; live.on = m.on; tick() }
+  })
+  function showShot(id) { const s = live.plan && live.plan.shots.find(x => x.id === id); if (s) { player_.pause(); player_.currentTime = s.start + s.dur * 0.6 } else live.goto = id }
+
   function paintBar() {
-    const el = $id('stageBar'), f = st.film, s = scene(), v = $id('stageVid'), film = st.showing === 'film' && !!f.cut
+    const el = $id('stageBar'), f = st.film, s = scene(), v = media(), film = st.showing === 'film' && !!f.cut
     const takes = s && s.takes.length > 1 && !film ? `<select class="take-pick" data-take aria-label="Which take">${s.takes.map((t, i) => `<option value="${t.at}" ${s.take && s.take.at === t.at ? 'selected' : ''}>Take ${i + 1}</option>`).join('')}</select>` : ''
     const can = s && s.kind === 'screen' && !film && !f.busy
     const sig = JSON.stringify([film, !!f.cut, s && [s.id, s.by, s.state, s.take && s.take.at, s.takes.length, !!s.hand], !!v, !!f.busy, f.fresh])
@@ -351,27 +411,28 @@
       el.innerHTML = `${v ? `<button class="btn btn-ghost btn-icon" data-bar="play" id="barPlay" aria-label="Play"></button><input type="range" class="slider scrub" id="barScrub" min="0" max="1000" value="0" aria-label="Where in the film"><span class="bar-time" id="barTime"></span>` : '<span class="grow"></span>'}
         ${takes}${can && s.by === 'fetch' ? `<button class="btn btn-sm btn-ghost" data-bar="shoot">${s.take ? 'Shoot again' : 'Shoot this scene'}</button>` : ''}${can && s.by === 'you' && s.take ? '<button class="btn btn-sm btn-ghost" data-bar="record">Record again</button>' : ''}
         ${can && s.take && s.take.file ? `<button class="btn btn-sm btn-ghost" data-bar="${s.hand ? 'auto' : 'hand'}">${s.hand ? 'Back to the automatic edit' : 'Edit by hand'}</button>` : ''}
-        ${f.cut ? `<span class="pick-set" data-show><button data-bar="scene" aria-pressed="${!film}">Scene</button><button data-bar="film" aria-pressed="${film}">Film</button></span>` : ''}`
+        ${f.cut ? `<span class="pick-set" data-show><button data-bar="scene" aria-pressed="${!film}">${launch(f) ? 'Live' : 'Scene'}</button><button data-bar="film" aria-pressed="${film}">${launch(f) ? 'Finished' : 'Film'}</button></span>` : ''}`
       const sc = $id('barScrub')
-      if (sc) sc.oninput = () => { const x = $id('stageVid'); if (x && x.duration) x.currentTime = x.duration * sc.value / 1000 }
+      if (sc) sc.oninput = () => { const x = media(); if (x && x.duration) x.currentTime = x.duration * sc.value / 1000 }
       const tp = el.querySelector('[data-take]'); if (tp) tp.onchange = () => act('useTake', st.at, +tp.value)
     }
     tick()
   }
   function tick() {
-    const v = $id('stageVid'), b = $id('barPlay'), sc = $id('barScrub')
+    const v = media(), b = $id('barPlay'), sc = $id('barScrub')
     if (!v || !b) return
-    b.innerHTML = icon(v.paused ? 'play-fill' : 'pause-fill'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause')
+    if (b.dataset.on !== String(!v.paused)) { b.dataset.on = String(!v.paused); b.innerHTML = icon(v.paused ? 'play-fill' : 'pause-fill'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause') }
     if (sc && v.duration) { sc.value = v.currentTime / v.duration * 1000; sc.style.setProperty('--fill', `${v.currentTime / v.duration * 100}%`) }
     $id('barTime').textContent = `${clock(Math.floor(v.currentTime))} / ${clock(v.duration || 0)}`
     const head = $id('stripHead')
-    if (st.showing === 'film' && st.film.cut) {
-      const sp = [...st.film.cut.spans].reverse().find(x => v.currentTime >= x.start - 0.01)
-      if (head) { head.hidden = false; head.style.left = `${v.currentTime / st.film.cut.seconds * 100}%` }
+    const whole = v === player_ ? live.plan.shots.map(x => ({ id: x.id, start: x.start })) : st.showing === 'film' && st.film.cut ? st.film.cut.spans : null
+    if (whole) {
+      const sp = [...whole].reverse().find(x => v.currentTime >= x.start - 0.01)
+      if (head) { head.hidden = false; head.style.left = `${v.currentTime / (v.duration || 1) * 100}%` }
       if (sp && !v.paused && sp.id !== st.at && !typing()) { st.at = sp.id; paintScript(); paintStrip(); const r = $id('script').querySelector(`[data-id="${sp.id}"]`); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
     } else if (head) head.hidden = true
   }
-  const toggle = () => { const v = $id('stageVid'); if (v) { if (v.dataset.end && v.paused && v.currentTime > v.duration - 0.2) v.currentTime = 0; v.paused ? v.play().catch(() => {}) : v.pause() } }
+  const toggle = () => { const v = media(); if (v) { if (v.dataset.end && v.paused && v.currentTime > v.duration - 0.2) v.currentTime = 0; v.paused ? v.play().catch(() => {}) : v.pause() } }
   function barClick(e) {
     const b = e.target.closest('[data-bar]')
     if (!b) return
@@ -384,11 +445,11 @@
     const el = $id('strip'), f = st.film
     el.hidden = !f.scenes.length
     const spans = f.fresh ? new Map(f.cut.spans.map(s => [s.id, s.end - s.start])) : null
-    const sig = JSON.stringify([f.scenes.map(s => [s.id, s.seconds, s.state, s.take && s.take.still, s.card]), st.at, f.fresh, f.busy && f.busy.scene])
+    const sig = JSON.stringify([f.scenes.map(s => [s.id, s.seconds, s.state, s.still || (s.take && s.take.still), s.card]), st.at, f.fresh, f.busy && f.busy.scene])
     if (el.sig === sig) return
     el.sig = sig
-    el.innerHTML = `<div class="strip-in">${f.scenes.map(s => { const n = spans ? spans.get(s.id) || s.seconds : s.seconds, pic = s.take && s.take.still
-      return `<button class="block" draggable="true" data-id="${s.id}" data-on="${s.id === st.at}" data-state="${s.state}" data-busy="${!!(f.busy && f.busy.scene === s.id)}" style="flex-grow:${n};${pic ? `background-image:url('${url(pic)}')` : ''}" aria-label="${esc(s.title || s.say || 'Scene')}, ${Math.round(n)} seconds">${s.kind === 'card' ? `<i>${esc(s.card.headline)}</i>` : pic ? '' : `<i class="plain">${esc(s.title || s.show || s.say)}</i>`}<small>${Math.round(n)}s</small></button>` }).join('')}<span id="stripHead" class="strip-head" hidden></span></div>`
+    el.innerHTML = `<div class="strip-in">${f.scenes.map(s => { const n = spans ? spans.get(s.id) || s.seconds : s.seconds, pic = s.still || (s.take && s.take.still)
+      return `<button class="block" draggable="true" data-id="${s.id}" data-on="${s.id === st.at}" data-state="${s.state}" data-busy="${!!(f.busy && f.busy.scene === s.id)}" style="flex-grow:${n};${pic ? `background-image:url('${url(pic)}')` : ''}" aria-label="${esc(s.title || s.say || 'Scene')}, ${Math.round(n)} seconds">${s.kind === 'card' ? `<i>${esc(s.card.headline)}</i>` : pic ? '' : `<i class="plain">${esc(s.title || s.show || s.say)}</i>`}<small>${launch(f) ? n.toFixed(1) : Math.round(n)}s</small></button>` }).join('')}<span id="stripHead" class="strip-head" hidden></span></div>`
     tick()
   }
   function wireStripDrag(el) {
@@ -485,15 +546,16 @@
       const macs = v.mac.map((m, i) => `<option value="mac:${esc(m.id)}" ${f.voice.kind === 'mac' && (f.voice.id === m.id || (!f.voice.id && !i)) ? 'selected' : ''}>${esc(m.id)}</option>`).join('')
       const set = (k, list, cur) => `<span class="pick-set" data-k="${k}">${list.map(([x, w]) => `<button data-v="${x == null ? '' : x}" aria-pressed="${x === cur}">${w}</button>`).join('')}</span>`
       p.innerHTML = `<label class="set-row"><span>Product</span><input class="input" id="setUrl" value="${esc(f.product.url)}" placeholder="An address, or localhost:3000" spellcheck="false"></label>
-        <div class="set-row tall"><span>Look</span><div class="looks" data-k="look">${LOOKS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${f.look === k}" ${k === 'product' && !f.product.colours ? 'disabled' : ''}><i data-look="${k}" ${k === 'product' && f.product.colours ? `style="background:${f.product.colours.accent || f.product.colours.ground}"` : ''}></i>${w}</button>`).join('')}</div></div>
+        ${launch(f) ? `<div class="set-row"><span>Music</span>${set('mood', MOODS, f.mood)}</div>
+        <div class="set-row"><span>Tempo</span>${set('bpm', [[100, 'Easy'], [118, 'Steady'], [132, 'Fast']], f.bpm)}</div>` : `<div class="set-row tall"><span>Look</span><div class="looks" data-k="look">${LOOKS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${f.look === k}" ${k === 'product' && !f.product.colours ? 'disabled' : ''}><i data-look="${k}" ${k === 'product' && f.product.colours ? `style="background:${f.product.colours.accent || f.product.colours.ground}"` : ''}></i>${w}</button>`).join('')}</div></div>
         <label class="set-row"><span>Voice</span><select class="input" id="setVoice"><optgroup label="On this Mac">${macs}</optgroup>${v.eleven.connected ? `<optgroup label="ElevenLabs">${v.eleven.voices.map(x => opt(`eleven:${x.id}`, x.name)).join('')}</optgroup>` : ''}<optgroup label="Or">${opt('you:', 'You, line by line')}${opt('none:', 'No voice, captions only')}</optgroup></select></label>
         <div class="set-row"><span>Music</span>${set('music', [[null, 'None'], ['warm', 'Warm'], ['bright', 'Bright'], ['calm', 'Calm']], f.music)}</div>
         <div class="set-row"><span>Captions</span>${set('captions', [[true, 'On'], [false, 'Off']], f.captions)}</div>
-        <div class="set-row"><span>Shape</span>${set('aspect', Object.entries(SHAPES).map(([k, [w]]) => [k, w]), f.aspect)}</div>
-        <div class="set-row"><span>Aim for</span>${set('seconds', [30, 45, 60, 90].map(n => [n, `${n}s`]), f.brief.seconds)}</div>
-        <div class="set-row acts"><button class="btn btn-sm btn-ghost" data-go="signIn" ${f.product.url ? '' : 'disabled'}>Sign in on the set</button><button class="btn btn-sm btn-ghost" data-go="copy">Copy the script</button><span class="grow"></span><button class="btn btn-sm btn-ghost" data-go="trash">Move to Trash</button></div>`
+        <div class="set-row"><span>Shape</span>${set('aspect', Object.entries(SHAPES).map(([k, [w]]) => [k, w]), f.aspect)}</div>`}
+        <div class="set-row"><span>Aim for</span>${set('seconds', LENGTHS[f.kind].map(n => [n, `${n}s`]), f.brief.seconds)}</div>
+        <div class="set-row acts"><button class="btn btn-sm btn-ghost" data-go="signIn" ${f.product.url ? '' : 'disabled'}>Sign in on the set</button><button class="btn btn-sm btn-ghost" data-go="copy" ${launch(f) ? 'hidden' : ''}>Copy the script</button><span class="grow"></span><button class="btn btn-sm btn-ghost" data-go="trash">Move to Trash</button></div>`
       $id('setUrl').onchange = e => act('set', { product: { url: e.target.value } })
-      $id('setVoice').onchange = e => { const i = e.target.value.indexOf(':'); act('set', { voice: { kind: e.target.value.slice(0, i), id: e.target.value.slice(i + 1) || null } }) }
+      if ($id('setVoice')) $id('setVoice').onchange = e => { const i = e.target.value.indexOf(':'); act('set', { voice: { kind: e.target.value.slice(0, i), id: e.target.value.slice(i + 1) || null } }) }
     }
     const p = pop(btn, '', 'pop-set')
     st.draw = () => { const a = document.activeElement; if ($id('filmPop') === p && !(a && p.contains(a) && /INPUT|SELECT/.test(a.tagName))) draw(p) }
@@ -501,7 +563,7 @@
     p.onclick = async e => {
       const b = e.target.closest('button'); if (!b) return
       const k = b.parentNode.dataset.k, g = b.dataset.go
-      if (k) { const x = b.dataset.v; b.blur(); await act('set', { [k]: k === 'seconds' ? +x : k === 'captions' ? x === 'true' : k === 'music' ? x || null : x }) }
+      if (k) { const x = b.dataset.v; b.blur(); await act('set', { [k]: k === 'seconds' || k === 'bpm' ? +x : k === 'captions' ? x === 'true' : k === 'music' ? x || null : x }) }
       if (g) closePop()
       if (g === 'signIn') signIn()
       if (g === 'copy') { await act('copyScript'); say('The script is on the clipboard.', 'ok') }
@@ -510,17 +572,18 @@
   }
   function exportSheet() {
     const f = st.film, c = f.cut, others = Object.entries(SHAPES).filter(([k]) => k !== f.aspect)
-    const p = pop($id('filmNext'), `<div class="out-file" draggable="true"><span class="film-pic" style="background-image:url('${url((f.scenes.find(s => s.take && s.take.still) || { take: {} }).take.still)}')"></span><div><b>${esc(f.name)}</b><small>${clock(c.seconds)}, ${c.width} by ${c.height}, MP4</small></div></div>
+    const p = pop($id('filmNext'), `<div class="out-file" draggable="true"><span class="film-pic" style="background-image:url('${url(f.poster || (f.scenes.find(s => s.take && s.take.still) || { take: {} }).take.still)}')"></span><div><b>${esc(f.name)}</b><small>${clock(c.seconds)}, ${c.width} by ${c.height}, MP4</small></div></div>
       <button class="pop-row" data-out="mp4">${icon('download-simple')} Save the film</button>
-      <button class="pop-row" data-out="srt">${icon('closed-captioning')} Save the captions</button>
+      <button class="pop-row" data-out="srt" ${launch(f) ? 'hidden' : ''}>${icon('closed-captioning')} Save the captions</button>
       <button class="pop-row" data-out="show">${icon('folder-open')} Show it in Finder</button>
       <hr>${others.map(([k, [w]]) => `<button class="pop-row" data-shape="${k}">${icon('sparkle')} Make a ${w.toLowerCase()} one too</button>`).join('')}
-      <button class="pop-row" data-out="again">${icon('arrow-clockwise')} Shoot it all again</button>`, 'pop-out')
+      <button class="pop-row" data-out="again">${icon('arrow-clockwise')} ${launch(f) ? 'Take the product\'s parts again' : 'Shoot it all again'}</button>`, 'pop-out')
     p.onclick = async e => {
       const b = e.target.closest('button'); if (!b) return
       closePop()
-      if (b.dataset.shape) { const id = await act('reshape', b.dataset.shape); if (id) { await open(id); after(await act('go')) } return }
+      if (b.dataset.shape) { const id = await act('reshape', b.dataset.shape); if (id) { await open(id); if (!launch(f)) after(await act('go')); else await act('ask', `This film is now ${SHAPES[b.dataset.shape][0].toLowerCase()}. Lay every scene out again for that frame, keeping its story, words and timing.`) } return }
       if (b.dataset.out === 'show') return act('reveal')
+      if (b.dataset.out === 'again' && launch(f)) { if (await act('relift')) after(await act('go')); return }
       if (b.dataset.out === 'again') { const ids = f.scenes.filter(s => s.kind === 'screen' && s.by === 'fetch').map(s => s.id); const r = await act('shoot', ids); if (r && !r.failed.length) after(await act('go')); return }
       const file = await act('export', b.dataset.out)
       if (file) say(`Saved to ${file.replace(/^\/Users\/[^/]+/, '~')}`, 'ok')

@@ -57,10 +57,11 @@ function save(id) {
 function list() {
   scan()
   return [...live.values()].map(({ dir, film }) => ({ id: film.id, name: film.name, updated: film.updated, scenes: film.scenes.length,
-    seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), poster: posterOf(dir, film), aspect: film.aspect }))
+    seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), poster: posterOf(dir, film), aspect: film.aspect, kind: film.kind }))
     .sort((a, b) => b.updated - a.updated)
 }
 function posterOf(dir, film) {
+  const m = film.kind === 'launch' && film.poster; if (m && fs.existsSync(m)) return m
   const s = film.scenes.find(x => x.take && x.take.still && fs.existsSync(x.take.still))
   return s ? s.take.still : null
 }
@@ -119,7 +120,7 @@ function rename(x) {
 
 // Undo moves the words and settings back and leaves footage, voice and the cut as they
 // are now, scene by scene. stateOf then says which takes no longer match.
-const MADE = ['take', 'takes', 'voice']
+const MADE = ['take', 'takes', 'voice', 'drawn']
 function step(id, from, to) {
   const x = entry(id), u = undo.get(id)
   if (!u || !u[from].length) return x.film
@@ -127,7 +128,7 @@ function step(id, from, to) {
   const back = JSON.parse(u[from].pop())
   const now = new Map(x.film.scenes.map(s => [s.id, s]))
   for (const s of back.scenes) if (now.has(s.id)) for (const k of MADE) s[k] = now.get(s.id)[k]
-  x.film = { ...back, cut: x.film.cut, updated: Date.now(), rev: (x.film.rev || 0) + 1 }
+  x.film = { ...back, cut: x.film.cut, pieces: x.film.pieces, updated: Date.now(), rev: (x.film.rev || 0) + 1 }
   if (safeName(back.name) !== path.basename(x.dir).replace(/ \d+$/, '')) rename(x)
   save(id); tell(x.film, 'undone')
   return x.film

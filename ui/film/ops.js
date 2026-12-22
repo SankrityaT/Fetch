@@ -30,8 +30,12 @@ module.exports = ({ askPerson, prefs }) => {
   }
   const film = args => Store.get(String(args.film || (Store.list()[0] || {}).id || ''))
   // The film in as few words as an agent needs, always the whole truth about its state
-  const brief = f => {
+  const brief = (f, full) => {
     const v = Service.view(f.id)
+    if (v.kind === 'launch') return { film: v.id, kind: 'launch', name: v.name, folder: v.dir, product: { name: v.product.name, url: v.product.url, about: v.product.about, colours: v.product.colours, palette: v.product.palette, font: v.product.font }, aspect: v.aspect, bpm: v.bpm, mood: v.mood, seconds: v.seconds, meant_seconds: v.brief.seconds, next: v.next.do,
+      pieces: v.pieces.map(p => ({ name: p.name, w: p.w, h: p.h })),
+      scenes: v.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, seconds: s.seconds, beats: s.motion.beats, enter: s.motion.enter, energy: s.motion.energy, words: s.motion.words, ...(full === true || (Array.isArray(full) && full.includes(s.id)) ? { ground: s.motion.ground, ink: s.motion.ink, html: s.motion.html, css: s.motion.css, js: s.motion.js } : {}) })),
+      ...(v.cut ? { cut: { path: v.cut.file, seconds: v.cut.seconds, up_to_date: v.fresh } } : {}), notes: v.notes }
     return { film: v.id, name: v.name, folder: v.dir, product: { name: v.product.name, url: v.product.url, about: v.product.about, colours: v.product.colours }, look: v.look, aspect: v.aspect, captions: v.captions, music: v.music, voice: v.voice.kind,
       seconds: v.seconds, meant_seconds: v.brief.seconds, next: v.next.do,
       scenes: v.scenes.map(s => ({ id: s.id, kind: s.kind, ...(s.title ? { title: s.title } : {}), say: s.say, ...(s.kind === 'card' ? { card: s.card } : { show: s.show, by: s.by, steps: s.steps, shot: s.shot, focus: s.focus }), join: s.join, state: s.state, seconds: s.seconds,
@@ -47,22 +51,23 @@ module.exports = ({ askPerson, prefs }) => {
 
   return {
     async 'film.list'() { return { films: Service.list().map(f => ({ film: f.id, name: f.name, scenes: f.scenes, seconds: f.seconds, next: f.next.do, updated: new Date(f.updated).toISOString() })) } },
-    async 'film.get'(args = {}) { return brief(film(args)) },
+    async 'film.get'(args = {}) { return brief(film(args), args.scenes || (args.code ? true : null)) },
     async 'film.look'(args = {}, ctx) {
       const f = film(args)
       if (args.url && !f.product.url) { await mayOpen(f, ctx, args.url) } else await mayOpen(f, ctx)
       const r = await Service.look(f.id, args.url || null)
-      return { title: r.title, url: r.url, headings: r.headings, can_press: r.actions, can_fill: r.fields, text: r.text, page_height: r.height, view: r.view, image: r.picture }
+      return { title: r.title, url: r.url, headings: r.headings, can_press: r.actions, can_fill: r.fields, text: r.text, colours: { ...r.style.colours, palette: r.style.palette }, typefaces: { headings: r.style.font, text: r.style.body }, page_height: r.height, view: r.view, image: r.picture }
     },
     async 'film.write'(args = {}) {
       if (!Array.isArray(args.scenes) || !args.scenes.length) throw new Error('Send scenes: a list, in order. A scene with an id changes that scene; one without is new.')
-      let f = args.film ? film(args) : Store.create({ name: args.name })
+      const kind = args.scenes.some(q => q && q.html) ? 'launch' : args.scenes.some(q => q && (q.steps || q.say)) ? 'walk' : 'launch'
+      let f = args.film ? film(args) : Store.create({ name: args.name, kind })
       let problems = []
-      f = Store.change(f.id, x => { const r = Doc.write(x, unallowed(x, args.scenes), { replace: !!args.replace, after: args.after || null }); problems = r.problems; return Doc.settle(r.film) }, { why: 'wrote' })
+      f = Store.change(f.id, x => { const r = Doc.write(x, unallowed(x, x.kind === 'launch' ? args.scenes.map(q => (q && typeof q === 'object' && !q.id ? { kind: 'motion', ...q } : q)) : args.scenes), { replace: !!args.replace, after: args.after || null }); problems = r.problems; return Doc.settle(r.film) }, { why: 'wrote' })
       return { ...brief(f), ...(problems.length ? { problems } : {}) }
     },
     async 'film.set'(args = {}) {
-      let f = args.film ? film(args) : Store.create({ name: args.name })
+      let f = args.film ? film(args) : Store.create({ name: args.name, kind: args.kind || 'launch' })
       let problems = []
       const drop = Array.isArray(args.remove) ? args.remove : []
       delete args.ask            // the person's own words are theirs to write, and mayOpen trusts them
@@ -80,6 +85,12 @@ module.exports = ({ askPerson, prefs }) => {
       const r = await Service.rehearse(f.id, args.steps, args.from || null)
       return { worked: r.ok, steps: r.steps, url: r.url, headings: (r.headings || []).slice(0, 14), can_press: (r.actions || []).slice(0, 40).map(a => a.name), can_fill: (r.fields || []).map(x => x.name), text: (r.text || '').slice(0, 1500), image: r.picture }
     },
+    async 'film.lift'(args = {}, ctx) {
+      const f = film(args); await mayOpen(f, ctx)
+      const r = await Service.lift(f.id, args.parts), dir = path.join(Store.dirOf(f.id), 'pieces'), pics = r.pieces.filter(p => p.pic && fs.existsSync(p.pic)), out = path.join(dir, 'parts.jpg')
+      if (pics.length) await proc.run(proc.FFMPEG, ['-y', '-v', 'error', ...pics.flatMap(p => ['-i', p.pic]), '-filter_complex', `${pics.map((p, i) => `[${i}:v]scale=620:400:force_original_aspect_ratio=decrease,pad=640:420:(ow-iw)/2:(oh-ih)/2:color=0x9a9a9a,setsar=1[v${i}]`).join(';')};${pics.map((p, i) => `[v${i}]`).join('')}${pics.length > 1 ? `xstack=inputs=${pics.length}:layout=${pics.map((p, i) => `${(i % 3) * 640}_${Math.floor(i / 3) * 420}`).join('|')}:fill=0x9a9a9a` : 'null'}[o]`, '-map', '[o]', '-frames:v', '1', '-q:v', '4', out]).catch(() => {})
+      return { pieces: r.pieces.map(p => ({ name: p.name, w: p.w, h: p.h, stands_on: p.ground, radius: p.radius, inside: p.parts.slice(0, 46) })), ...(r.problems.length ? { problems: r.problems } : {}), ...(pics.length ? { read: `left to right, 3 to a row: ${pics.map(p => p.name).join(', ')}`, image: out } : {}) }
+    },
     async 'film.shoot'(args = {}, ctx) {
       const f = film(args); await mayOpen(f, ctx)
       const r = await Service.shoot(f.id, args.scenes)
@@ -88,6 +99,7 @@ module.exports = ({ askPerson, prefs }) => {
     async 'film.cut'(args = {}) { const f = film(args), r = await Service.cut(f.id); return { path: r.file, seconds: r.seconds, notes: r.notes } },
     async 'film.watch'(args = {}) {
       const f = film(args), v = Service.view(f.id), dir = path.join(v.dir, 'parts')
+      if (v.kind === 'launch') { const r = await Service.see(f.id, { scenes: Array.isArray(args.scenes) ? args.scenes : null, joins: !!args.joins }); return { seconds: r.seconds, rows: r.rows, read: `one row for each scene, ${r.per_row} moments left to right${args.joins ? ', from just before it arrives to just after' : ''}`, notes: r.notes, image: r.image } }
       if (!v.cut || !fs.existsSync(v.cut.file)) throw new Error('There is no cut to watch yet. Make it with film_cut.')
       fs.mkdirSync(dir, { recursive: true })
       const out = path.join(dir, 'watch.jpg'), at = v.cut.spans.flatMap(s => [s.start + (s.end - s.start) * 0.3, s.end - Math.min(0.5, (s.end - s.start) / 4)])

@@ -15,6 +15,7 @@ const Set_ = require('./set')
 const Voice = require('./voice')
 const Cut = require('./cut')
 const Check = require('./check')
+const Motion = require('./motion/film')
 const proc = require('../../processor')
 
 const jobs = new Map()          // film id -> what is happening to it
@@ -28,7 +29,7 @@ Store.onChange(f => tell(f.id))
 /** The film with everything a page needs to draw it. Nothing here is saved. */
 function view(id) {
   const film = Store.get(id), dir = Store.dirOf(id)
-  const scenes = film.scenes.map(s => ({ ...s, state: Doc.stateOf(s, film), seconds: Doc.secondsOf(s), stepsSaid: s.steps.map(Doc.sayStep), voiced: Voice.current(film, s), part: partOf(film, s, dir) }))
+  const scenes = film.scenes.map(s => ({ ...s, state: Doc.stateOf(s, film), seconds: Doc.secondsOf(s, film), stepsSaid: s.steps.map(Doc.sayStep), voiced: Voice.current(film, s), part: partOf(film, s, dir) }))
   return { ...film, scenes, dir, seconds: Doc.totalSeconds(film), next: Doc.nextStep(film), busy: jobs.get(id) || null, undo: Store.canUndo(id),
     fresh: !!(film.cut && film.cut.key === Doc.cutKey(film) && fs.existsSync(film.cut.file)) }
 }
@@ -56,6 +57,7 @@ function stop(id) {
   const j = jobs.get(id)
   if (!j) return false
   j.stop = true
+  Motion.stop()
   Set_.stop()
   if (j.jobId) { try { proc.cancel(j.jobId) } catch {} }
   if (deps.crew) deps.crew.stop(id)
@@ -76,12 +78,75 @@ async function look(id, url) {
   Store.change(id, f => {
     if (!f.product.colours) { f.product.colours = Doc.cleanColours(r.style.colours); f.product.font = r.style.font || null }
     if (!f.product.name) f.product.name = r.style.name || (r.title || '').split(/\s[|·:–-]\s/)[0].slice(0, 60)
+    if (!f.product.palette) f.product.palette = r.style.palette || null
     if (!f.product.about) f.product.about = r.style.about || ''
     if (!f.product.picture) f.product.picture = file; else setTimeout(() => { try { fs.unlinkSync(file) } catch {} }, 60000)
     return f
   }, { quiet: true })
   return r
 }
+/**
+ * Take real parts of the product to build shots from: each named, each as it stands after
+ * the steps that lead to it. The parts are kept with the film.
+ */
+async function lift(id, parts) {
+  const problems = [], groups = new Map(), dir = path.join(Store.dirOf(id), 'pieces')
+  for (const x of (Array.isArray(parts) ? parts : []).slice(0, 16)) {
+    const name = String((x && x.name) || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+    if (!name || !x.what) { problems.push('each part has a name and what it is'); continue }
+    const steps = []
+    for (const s of x.steps || []) { const c = Doc.cleanStep(typeof s === 'string' ? Doc.readStep(s) || { do: s } : s); if (c.error) problems.push(`${name}: ${c.error}`); else { delete c.step.allowed; steps.push(c.step) } }
+    const k = JSON.stringify(steps); if (!groups.has(k)) groups.set(k, { steps, wants: [] }); groups.get(k).wants.push({ name, what: String(x.what), steps })
+  }
+  const got = []
+  for (const g of groups.values()) {
+    try { got.push(...await Set_.lift(Store.get(id), g.wants, { steps: g.steps, dir })) } catch (e) { if (e.stopped) throw e; problems.push(`${g.wants.map(w => w.name).join(', ')}: ${e.message}`) }
+  }
+  const fine = got.filter(p => !p.missing)
+  for (const p of got) if (p.missing) problems.push(`nothing on that page matches "${p.missing}" for ${p.name}`)
+  if (fine.length) Store.change(id, f => {
+    const names = new Set(fine.map(p => p.name)); f.pieces = [...f.pieces.filter(p => !names.has(p.name)), ...fine.map(p => ({ name: p.name, what: p.what, steps: (([...groups.values()].flatMap(g => g.wants).find(w => w.name === p.name)) || {}).steps || [], file: path.join(dir, `${p.name}.json`), pic: p.pic, w: p.w, h: p.h, ground: p.ground, radius: p.radius, parts: p.parts, at: p.at }))]; return f
+  }, { quiet: true, why: 'gathered parts' })
+  return { pieces: fine, problems }
+}
+
+/** The same parts off the product as it is today, so the film can be made again for it. */
+const relift = id => working(id, 'shoot', async () => { const f = Store.get(id); step(id, { doing: 'lift', say: 'Taking the parts again' }); const r = await lift(id, f.pieces.map(p => ({ name: p.name, what: p.what, steps: p.steps }))); if (r.problems.length) throw new Error(r.problems.join('. ')); return { parts: r.pieces.length } })
+/** The film for the live stage, once it is known to draw. */
+async function stage(id) { const f = Store.get(id); await Motion.stills(f, Store.dirOf(id)); return { film: Motion.build(f), key: Doc.cutKey(f) + f.pieces.map(p => p.at).join() } }
+
+// Stills for the page, made again a moment after the last change, one film at a time
+const waiting = new Map()
+function picture(id) {
+  clearTimeout(waiting.get(id))
+  waiting.set(id, setTimeout(async () => {
+    waiting.delete(id)
+    try {
+      const f = Store.get(id); if (f.kind !== 'launch' || !f.scenes.length) return
+      if (jobs.get(id)) return picture(id)
+      const got = await Motion.stills(f, Store.dirOf(id)), first = Object.values(got)[Math.min(1, Object.keys(got).length - 1)]
+      Store.change(id, x => { for (const s of x.scenes) if (got[s.id]) s.still = got[s.id]; x.poster = first || null; return x }, { quiet: true, why: 'pictured' })
+    } catch (e) { console.error('[film] stills:', e.message) }
+  }, 1200))
+}
+Store.onChange((f, why) => { if (f.kind === 'launch' && !['pictured', 'gathered parts', 'cut'].includes(why)) picture(f.id) })
+const see = (id, o) => { const f = Store.get(id); if (!f.scenes.some(s => s.motion)) throw new Error('There is nothing composed to look at yet.'); return Motion.sheet(f, Store.dirOf(id), o) }
+
+async function drawInto(id, job) {
+  const film = Store.get(id), dir = Store.dirOf(id), key = Doc.cutKey(film), out = path.join(dir, `${Store.safeName(film.name)}.mp4`)
+  if (!film.scenes.length) throw new Error('There is nothing composed yet.')
+  step(id, { doing: 'cut', scene: null, stepAt: null, done: 0, of: 100, say: 'Drawing the film' })
+  let last = 0, r
+  try {
+    r = await Motion.make(film, dir, out, { on: p => { if (p.say) return step(id, { say: p.say, scene: null, done: 97 }); const n = Math.round(p.done * 95); if (n !== last || p.shot !== job.scene) { last = n; const s = film.scenes.find(x => x.id === p.shot); step(id, { done: n, scene: p.shot, say: (s && s.title) || 'Drawing the film' }) } } })
+  } catch (e) { if (job.stop || e.stopped || e.cancelled) throw stopped(); throw e }
+  live(job)
+  const [width, height] = Cut.frame(film)
+  Store.change(id, f => { for (const [i, sp] of r.spans.entries()) { const s = f.scenes.find(x => x.id === sp.id); if (s) s.drawn = { key: r.keys[i], file: Motion.segment(dir, film.scenes[i], film) } }
+    f.cut = { file: out, seconds: r.seconds, spans: r.spans, key, at: Date.now(), width, height }; f.notes = r.notes.map(n => ({ scene: n.shot, say: n.say })); return f }, { quiet: true, why: 'cut' })
+  return { file: out, seconds: r.seconds, notes: Store.get(id).notes }
+}
+
 async function rehearse(id, steps, from) {
   const file = path.join(Store.dirOf(id), 'takes', `try-${Date.now().toString(36)}.jpg`)
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -174,6 +239,7 @@ const shoot = (id, ids) => working(id, 'shoot', async job => {
 
 // ── the cut ────────────────────────────────────────────────────────────────
 async function cutInto(id, job) {
+  if (Store.get(id).kind === 'launch') return drawInto(id, job)
   noticeHands(id)
   step(id, { doing: 'cut', scene: null, stepAt: null, done: 0, of: Store.get(id).scenes.length + 1, say: 'Reading the lines' })
   const quiet = await voices(id, job)
@@ -205,6 +271,7 @@ const cut = id => working(id, 'cut', job => cutInto(id, job))
  */
 const go = (id, { mend = true } = {}) => working(id, 'shoot', async job => {
   if (!Store.get(id).scenes.length) return { stopped: 'write' }
+  if (Store.get(id).kind === 'launch') { if (Doc.nextStep(Store.get(id)).do === 'cut') await drawInto(id, job); return { stopped: 'done', cut: Store.get(id).cut } }
   let failed = []
   for (let round = 0; round < 3; round++) {
     const f = Store.get(id), want = f.scenes.filter(s => canShoot(s, f)).map(s => s.id)
@@ -273,7 +340,7 @@ function useTake(id, sceneId, at) {
 /** The same film in another shape. Shot again for it, not cropped to it. */
 function reshape(id, aspect) {
   const from = Store.get(id), word = { '16:9': 'wide', '1:1': 'square', '9:16': 'tall' }[aspect]
-  const made = Store.create({ name: `${from.name.replace(/, (wide|square|tall)$/, '')}, ${word}`, ask: from.brief.ask })
+  const made = Store.create({ kind: from.kind, name: `${from.name.replace(/, (wide|square|tall)$/, '')}, ${word}`, ask: from.brief.ask })
   Store.change(made.id, f => ({ ...from, id: f.id, name: f.name, created: f.created, aspect, cut: null, notes: [], rev: 1,
     scenes: from.scenes.map(s => ({ ...s, take: s.by === 'you' ? s.take : null, takes: s.by === 'you' ? s.takes : [], hand: null })) }), { quiet: true })
   return made.id
@@ -304,4 +371,4 @@ function srt(id) {
     return Voice.captions(s, s.voice ? s.voice.seconds : Doc.speakTime(s.say), Cut.LEAD).map(c => `${++n}\n${t(sp.start + c.start)} --> ${t(Math.min(sp.end, sp.start + c.end))}\n${c.text}\n`) }).join('\n')
 }
 
-module.exports = { noticeHands, srt, setUp, view, list, look, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }
+module.exports = { noticeHands, srt, setUp, view, list, look, lift, relift, stage, see, rehearse, tour, shoot, cut, go, stop, attach, keepLine, useTake, reshape, byHand, tell, parseSrt, busy: id => jobs.get(id) || null, anyBusy: () => jobs.size > 0 }

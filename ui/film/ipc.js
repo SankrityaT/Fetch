@@ -52,6 +52,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     auto: (id, s) => { Store.change(id, f => { const x = f.scenes.find(y => y.id === s); if (x) x.hand = null; return f }) },
     undo: id => { Store.back(id) }, redo: id => { Store.forward(id) },
     go: id => Service.go(id), shoot: (id, s) => Service.shoot(id, s), cut: id => Service.cut(id), stop: id => Service.stop(id) || Crew.stop(id),
+    stage: id => Service.stage(id), relift: id => Service.relift(id),
     tour: id => Service.tour(id),
     async make(id, ask, whole) {
       await Crew.write(id, ask)
@@ -109,7 +110,7 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
   ipcMain.handle('film-new', (e, o = {}) => {
     try {
       const url = o.url ? Set_.address(o.url) : null
-      const film = Store.create({ name: o.name || (url ? host(url).replace(/^www\./, '') : 'Untitled film'), ask: o.ask || '' })
+      const film = Store.create({ name: o.name || (url ? host(url).replace(/^www\./, '') : 'Untitled film'), ask: o.ask || '', kind: o.kind || 'launch' })
       Store.change(film.id, f => { const r = Doc.set(f, { seconds: o.seconds || 45, aspect: o.aspect || '16:9', ...(url ? { product: { url } } : {}) }).film; if (url) r.brief.host = host(url); return r }, { quiet: true })
       return { ok: true, value: film.id }
     } catch (err) { return { ok: false, error: err.message } }

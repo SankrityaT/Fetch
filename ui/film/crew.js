@@ -12,12 +12,13 @@ const Doc = require('./doc')
 const Store = require('./store')
 const chat = require('../agent-chat')
 const connect = require('../agent-connect')
+const LAUNCH = require('./motion/doctrine')
 
 let deps = {}                       // { send(channel, data), pick() -> { engine, model, effort } }
 const setUp = d => { deps = { ...deps, ...d } }
 let turn = null                     // { id, said, work }
 
-const TOOLS = ['film_list', 'film_get', 'film_look', 'film_write', 'film_set', 'film_try', 'film_shoot', 'film_cut', 'film_watch', 'guidelines', 'remember'].map(t => `mcp__fetch__${t}`)
+const TOOLS = ['film_list', 'film_get', 'film_look', 'film_write', 'film_set', 'film_try', 'film_lift', 'film_shoot', 'film_cut', 'film_watch', 'guidelines', 'remember'].map(t => `mcp__fetch__${t}`)
 
 const DOCTRINE = `You are the director, writer and editor of one short film about a product, working inside Fetch. Fetch has a hidden browser of its own (the set) that performs a scene's steps on the real product and films it. A film is a script: scenes in order, each with a line to say, what must be on screen, and steps. Footage and the edit are made from the script, so you change the film by changing the script. You never touch a timeline.
 
@@ -69,13 +70,16 @@ const ready = () => !!pick()
 
 // What the crew is doing, in words for a person: said while it happens, then folded away
 const DOING = {
-  film_look: i => (i && i.url ? `Looking at ${i.url}` : 'Looking at the product'), film_try: () => 'Trying the steps', film_write: i => (i && i.replace ? 'Writing the script' : 'Changing the script'),
+  film_look: i => (i && i.url ? `Looking at ${i.url}` : 'Looking at the product'), film_try: () => 'Trying the steps', film_lift: i => (i && i.parts && i.parts.length ? `Taking ${i.parts.length === 1 ? 'a part' : `${i.parts.length} parts`} of the product` : 'Taking parts of the product'),
+  film_write: i => (i && i.scenes && i.scenes.some(s => s && s.html) ? 'Composing' : i && i.replace ? 'Writing the script' : 'Changing the script'),
   film_set: () => 'Setting the film up', film_get: () => 'Reading the film', film_shoot: () => 'Shooting', film_cut: () => 'Making the cut', film_watch: () => 'Watching it back',
   film_list: () => 'Reading your films', guidelines: () => 'Reading the product\'s rules', remember: () => 'Remembering that',
 }
 
 function state(id) {
   const f = Store.get(id)
+  if (f.kind === 'launch') return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about, colours: f.product.colours, palette: f.product.palette, font: f.product.font }, meant_seconds: f.brief.seconds, aspect: f.aspect, bpm: f.bpm, mood: f.mood, seconds_now: Doc.totalSeconds(f),
+    parts: f.pieces.map(p => `${p.name} ${p.w}x${p.h}`), scenes: f.scenes.filter(s => s.motion).map(s => ({ id: s.id, title: s.title, beats: s.motion.beats, enter: s.motion.enter.kind, words: s.motion.words })), notes: f.notes })
   return JSON.stringify({ film: f.id, name: f.name, product: { name: f.product.name, url: f.product.url, about: f.product.about }, meant_seconds: f.brief.seconds, audience: f.brief.audience || undefined, aspect: f.aspect, voice: f.voice.kind,
     seconds_now: Doc.totalSeconds(f), scenes: f.scenes.map(s => ({ id: s.id, kind: s.kind, title: s.title, say: s.say, state: Doc.stateOf(s, f), ...(s.take && s.take.failed ? { failed: s.take.failed } : {}) })), notes: f.notes })
 }
@@ -86,7 +90,7 @@ function run(id, prompt, { quiet = false, attachments = [] } = {}) {
   if (!p) return Promise.reject(new Error('No agent is on this Mac yet. Install Claude Code or Codex, or write the script yourself.'))
   if (turn || chat.busy()) return Promise.reject(new Error('The agent is busy with something else. Wait for it, or stop it.'))
   const f = file(id, 'thread.json'), sessions = read(f, { claude: null, codex: null })
-  const thread = { sessions, allowed: TOOLS, system: DOCTRINE, save: () => { try { fs.writeFileSync(f, JSON.stringify(sessions)) } catch {} } }
+  const thread = { sessions, allowed: TOOLS, system: Store.get(id).kind === 'launch' ? LAUNCH : DOCTRINE, save: () => { try { fs.writeFileSync(f, JSON.stringify(sessions)) } catch {} } }
   turn = { id, at: Date.now(), said: '', line: 'Thinking', work: [], quiet }
   send(id)
   return new Promise((ok, no) => {
@@ -111,7 +115,9 @@ function run(id, prompt, { quiet = false, attachments = [] } = {}) {
 const trouble = e => (/log ?in|auth|credential|api key|401/i.test(e || '') ? 'The agent is not signed in. Open a terminal, run it once to sign in, then try again.'
   : /limit|quota|429/i.test(e || '') ? 'Your plan has reached its limit for now. The film is safe. Try again later.' : `The agent stopped: ${String(e || 'no reason given').slice(0, 160)}`)
 
-const write = (id, ask) => { note(id, { who: 'you', text: ask }); return run(id, `Write this film. What the person asked for:\n${ask}\n\n${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, write the scenes for the person to film themselves (by "you"), and say that an address would let Fetch film it.'} Name the film with film_set, a few words a person would recognise it by. Write the script, then stop.`) }
+const write = (id, ask) => { note(id, { who: 'you', text: ask })
+  if (Store.get(id).kind === 'launch') return run(id, `Direct this launch film. What the person asked for:\n${ask}\n\n${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, make the film from type, light and colour alone, and say that an address would let the real product be in it.'} Give every scene a short title. Watch it, fix it and watch it again before you stop.`)
+  return run(id, `Write this film. What the person asked for:\n${ask}\n\n${Store.get(id).product.url ? 'Look at the product first.' : 'No address was given. If what they said names one, set it with film_set and look at it. If it does not, write the scenes for the person to film themselves (by "you"), and say that an address would let Fetch film it.'} Name the film with film_set, a few words a person would recognise it by. Write the script, then stop.`) }
 const ask = (id, text, { scene = null, attachments = [] } = {}) => { note(id, { who: 'you', text, scene }); return run(id, `${scene ? `About scene ${scene}. ` : ''}${text}`, { attachments }) }
 const mend = (id, failed) => run(id, `The set could not do these steps. Mend the script so it can, changing as little as possible, then stop. Fetch shoots again by itself.\n${JSON.stringify(failed)}`, { quiet: true })
 function stop(id) { if (turn && (!id || turn.id === id)) { chat.cancel(); return true } return false }

@@ -155,6 +155,7 @@ const TITLES = {
   'film.write': 'Wrote a script',
   'film.set': 'Set a film up',
   'film.try': 'Tried some steps',
+  'film.lift': 'Took parts of the product',
   'film.shoot': 'Shot some scenes',
   'film.cut': 'Made a cut',
   'film.watch': 'Watched the cut',

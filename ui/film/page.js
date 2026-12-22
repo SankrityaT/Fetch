@@ -138,7 +138,7 @@ function install() {
       return { ...where(el), card: false, row: rowOf(el) }
     },
     // The element itself, for lifting off the page (motion/lift.js). `page` is all of it.
-    lift(want) {
+    async lift(want) {
       if (!want || want === 'page') return { ...window.__fetchLift(document.body, true), name: document.title }
       let el = find(want, 'act') || find(want, 'text')
       if (!/^css=/.test(want)) {
@@ -147,6 +147,9 @@ function install() {
         const n = el && el.closest('button,a[href],input,select,textarea'); if (n) el = n
         else for (let c = el, i = 0; c && c !== document.body && i < 5; i++, c = c.parentElement) { const r = boxOf(c), s = getComputedStyle(c); if (r.w > innerWidth * 0.94) break; if (parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== 'none' || (parseFloat(s.borderTopLeftRadius) > 3 && !/, 0\)$|transparent/.test(s.backgroundColor))) { el = c; break } }
       }
+      if (!el) return null
+      // a page often waits for a thing to be looked at before it draws it
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise(r => setTimeout(r, 900)); await window.__fetchSet.settled()
       return el ? { ...window.__fetchLift(el), name: nameOf(el).slice(0, 80) } : null
     },
     async bring(want, mode, instant) {
@@ -226,8 +229,13 @@ function install() {
           if (c && sat(c) > 0.35 && Math.max(...c) > 60) tally.set(hex(c), (tally.get(hex(c)) || 0) + w)
       }
       const accent = [...tally].sort((a, b) => b[1] - a[1])[0]
+      // everything else it paints with, most of it first, so a film can be lit in the product's own colours
+      const area = new Map()
+      for (const el of [...document.querySelectorAll('*')].slice(0, 4000)) { const r = el.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue; const cs = getComputedStyle(el), a = Math.sqrt(Math.min(r.width, innerWidth) * Math.min(r.height, innerHeight))
+        for (const c of [any(cs.backgroundColor), ...((cs.backgroundImage.match(/rgba?\([^)]+\)/g) || []).slice(0, 4).map(any))]) if (c) { const k = hex(c); area.set(k, (area.get(k) || 0) + a * (1 + sat(c) * 5)) } }
+      const palette = []; for (const [k] of [...area].sort((a, b) => b[1] - a[1])) { const p = k.match(/[0-9A-F]{2}/g).map(x => parseInt(x, 16)); if (palette.every(q => Math.hypot(...q.match(/[0-9A-F]{2}/g).map((x, i) => parseInt(x, 16) - p[i])) > 34)) palette.push(k); if (palette.length >= 9) break }
       const face = el => (getComputedStyle(el).fontFamily || '').split(',')[0].replace(/["']/g, '').trim()
-      return { colours: { ground: hex(ground), ink: hex(ink), accent: accent ? accent[0] : null }, font: face(h), body: face(document.body),
+      return { colours: { ground: hex(ground), ink: hex(ink), accent: accent ? accent[0] : null }, palette, font: face(h), body: face(document.body),
         name: norm((document.querySelector('meta[property="og:site_name"]') || {}).content || ''), about: norm((document.querySelector('meta[name=description]') || {}).content || '').slice(0, 300) }
     },
   }

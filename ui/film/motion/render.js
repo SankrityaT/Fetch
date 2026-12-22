@@ -75,7 +75,7 @@ const look = (film, times, { check = true, width = 640 } = {}) => alone(async ()
   } finally { s.close() }
 })
 
-const VIDEO = (W, H) => ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'h264_videotoolbox', '-b:v', '70M', '-maxrate', '90M', '-profile:v', 'high', '-allow_sw', '1', '-g', '120', '-bf', '0', '-video_track_timescale', '60000', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']
+const VIDEO = (W, H) => ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'h264_videotoolbox', '-b:v', '45M', '-maxrate', '60M', '-profile:v', 'high', '-allow_sw', '1', '-g', '120', '-bf', '0', '-video_track_timescale', '60000', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart']
 
 async function segment(s, from, to, out, on) {
   const { W, H } = s, a = Math.round(from * FPS), b = Math.round(to * FPS), tmp = out.replace(/\.mp4$/, '.part.mp4')

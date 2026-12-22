@@ -459,3 +459,18 @@
   }
   window.stage = { load, seek: (t, n) => { seek(t); mark(n || 0); return true }, travel, check, now: () => ({ seconds: film.seconds, cues, notes }) }
 })()
+// Shown live inside the studio: the page there says what to play and hears where it is up
+// to. It sits in a frame with an origin of its own, so nothing a shot does reaches the app.
+if (window.parent !== window) (() => {
+  let t = 0, on = false, last = 0, n = 0, len = 0
+  const tell = m => window.parent.postMessage({ stage: true, ...m }, '*')
+  const frame = now => { if (!on) return; t += Math.min(0.1, (now - last) / 1000); last = now; if (t >= len) { t = len - 0.001; on = false } window.stage.seek(t, ++n % 60000); tell({ t, on }); if (on) requestAnimationFrame(frame) }
+  window.addEventListener('message', async e => {
+    const m = e.data || {}; if (e.source !== window.parent) return
+    if (m.film) { on = false; try { const p = await window.stage.load(m.film); len = p.seconds; t = Math.min(m.t || 0, len - 0.01); window.stage.seek(t, 1); tell({ loaded: m.key, plan: { seconds: p.seconds, shots: p.shots }, t, on }) } catch (x) { tell({ failed: x.message }) } }
+    if (m.seek != null && len) { t = Math.max(0, Math.min(len - 0.001, m.seek)); window.stage.seek(t, ++n % 60000); tell({ t, on }) }
+    if (m.play && len) { if (t >= len - 0.05) t = 0; if (!on) { on = true; last = performance.now(); requestAnimationFrame(frame) } }
+    if (m.pause) { on = false; tell({ t, on }) }
+  })
+  tell({ ready: true })
+})()
