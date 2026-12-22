@@ -18,7 +18,8 @@ $F -hide_banner -v error -y -f lavfi -i "color=c=0x1A1714:s=640x360:r=30:d=12" \
   -f lavfi -i "aevalsrc='0.4*sin(440*2*PI*t)*lt(mod(t,4),2)':d=12:s=44100" \
   -c:v libvpx-vp9 -b:v 500k -deadline realtime -cpu-used 8 -c:a libopus /tmp/fetch-test/silence-still.webm
 # assorted input containers
-SRC=$(ls -t ~/Desktop/recording-*.webm 2>/dev/null | head -1)
+SRC=""
+[ -z "$FIXTURES_SYNTHETIC" ] && SRC=$(ls -t ~/Desktop/recording-*.webm 2>/dev/null | head -1)
 if [ -n "$SRC" ]; then
   cp "$SRC" /tmp/fetch-test/test.webm
 else

@@ -14,6 +14,7 @@
 
 const { spawnSync } = require('child_process')
 const path = require('path')
+const fs = require('fs')
 
 const SUITES = [
   // fmt first: it is the one every other suite's numbers are formatted by, it depends on
@@ -39,6 +40,18 @@ const summaryOf = out => {
   const lines = String(out).split('\n').map(l => l.trim()).filter(Boolean)
   for (let i = lines.length - 1; i >= 0; i--) if (/\d+ (passed|checks|tool surface)/.test(lines[i])) return lines[i]
   return lines[lines.length - 1] || ''
+}
+
+// Three suites read clips that ./test/fixtures.sh writes to /tmp, and macOS empties /tmp.
+// Without them engine and levels fail in words that read like a broken engine, so a
+// missing clip is made here first rather than reported as somebody's bug. Made from
+// nothing: running the script by hand may borrow a take off the Desktop, but a test run
+// nobody asked to do that should not be copying a person's recording into /tmp.
+const NEED = ['engine', 'formats', 'levels']
+const CLIPS = ['test.webm', 'silence.webm', 'silence-still.webm', 'in.mov', 'in.mkv', 'in.avi', 'in.m4v', 'notes.txt']
+if (picked.some(([name]) => NEED.includes(name)) && CLIPS.some(f => !fs.existsSync('/tmp/fetch-test/' + f))) {
+  const r = spawnSync('/bin/bash', [path.join(__dirname, 'fixtures.sh')], { encoding: 'utf8', env: { ...process.env, FIXTURES_SYNTHETIC: '1' } })
+  console.log(r.status === 0 ? 'made the test clips in /tmp/fetch-test' : 'COULD NOT MAKE THE TEST CLIPS: ' + String(r.stderr).trim().slice(-300))
 }
 
 const rows = []
