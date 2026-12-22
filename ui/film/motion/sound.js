@@ -29,14 +29,17 @@ async function write({ plan, shots, bpm, mood = 'bright', score = null, seed = 0
   try { fs.unlinkSync(raw) } catch {}
   return { file: out, was }
 }
+// Two of the encoder's tools invent noise where a band is quiet, and on a mix this full that
+// came out as peaks five decibels over the limit it was given
+const AAC = ['-c:a', 'aac', '-aac_pns', '0', '-aac_tns', '0']
 /** Picture and sound as one file, the size of thing a person can post. */
 async function join(files, wav, out, { seconds }) {
   const list = out.replace(/\.\w+$/, '.txt'), tmp = out.replace(/\.mp4$/, '.part.mp4')
   fs.writeFileSync(list, files.map(f => `file '${f.replace(/'/g, "'\\''")}'`).join('\n'))
   try {
-    await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-maxrate', '28M', '-bufsize', '40M', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '256k', '-t', seconds.toFixed(3), '-movflags', '+faststart', tmp])
+    await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-maxrate', '28M', '-bufsize', '40M', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', ...AAC, '-b:a', '256k', '-t', seconds.toFixed(3), '-movflags', '+faststart', tmp])
     fs.renameSync(tmp, out)
   } finally { try { fs.unlinkSync(list) } catch {} }
   return out
 }
-module.exports = { join, write, energies }
+module.exports = { AAC, join, write, energies }

@@ -182,7 +182,7 @@ async function join(film, parts, out, { jobId, onProgress } = {}) {
   try {
     await proc.run(proc.FFMPEG, ['-y', ...inputs, '-filter_complex', g.join(';'), '-map', `[${last}]`, '-map', '[a]', '-t', total.toFixed(3),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-      '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp], onProgress ? l => { const m = /time=(\d+):(\d+):([\d.]+)/.exec(l); if (m) onProgress(Math.min(1, (m[1] * 3600 + m[2] * 60 + +m[3]) / total)) } : null, jobId)
+      '-c:a', 'aac', '-aac_pns', '0', '-aac_tns', '0', '-b:a', '192k', '-movflags', '+faststart', tmp], onProgress ? l => { const m = /time=(\d+):(\d+):([\d.]+)/.exec(l); if (m) onProgress(Math.min(1, (m[1] * 3600 + m[2] * 60 + +m[3]) / total)) } : null, jobId)
     if (film.music) { const bed = await proc.musicBed(tmp, film.music, proc.FORMATS.mp4, total, heard.length > 0, jobId); if (bed) fs.renameSync(bed, tmp) }
     fs.renameSync(tmp, out)
   } finally { try { fs.unlinkSync(tmp) } catch {} }

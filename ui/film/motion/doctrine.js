@@ -60,7 +60,7 @@ THE LOOK
 
 THE MOTION
 - Every line stays readable for .35s plus .22s for each word once it has landed.
-- Contrast: something quick beside something still. In a still film one small thing moves and matters. s.hold() says a stillness is meant.
+- Contrast: something quick beside something still. In a still film one small thing moves and matters. s.hold() says a stillness is meant. The last frame is alive too: something goes on, slowly, until the end.
 - Cut on beats, or against them on purpose. Seconds in a scene are its beats times 60 over bpm.
 - The way in to each scene:  enter: { kind, from: a selector in the scene BEFORE, dur, dir, colour }
   cut. flash: a cut with a flare of colour. dissolve. blur. push and wipe (dir). stack: the next is laid on top (dir). flip: a leaf turns (dir). blinds (dir). tiles: square by square. iris: a circle from from. become: the from element opens until it is this scene. dive: a zoom in through from. through: past the letters of from. pull: a zoom out. carry: elements with the same data-carry in both scenes travel between them. flare: a sweep of light.

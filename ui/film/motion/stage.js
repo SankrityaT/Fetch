@@ -274,7 +274,7 @@
       cursorOut: (t = 0, dur = 0.2) => { shot.handOut = [t, dur]; return s },
       click: (q, t = 0, o = {}) => { const el = q ? one(q) : null; if (el) { lay(el, 'press', t - 0.07, 0.09, undefined, 1, 'settle'); lay(el, 'press', t + 0.05, 0.45, undefined, 0, 'spring') } shot.clicks.push(t); if (o.sound !== false) cues.push({ t: T + t, name: 'click', gain: o.gain ?? 1 }); return s },
       /** A light passing over something's surface. */
-      shine: (q, o = {}) => { for (const el of all(q)) { if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; const h = document.createElement('div'), i = document.createElement('i'); h.className = 'fx-shine'; h.append(i); el.append(h); lay(i, 'left', o.at || 0, o.dur ?? 1.1, '-60%', '130%', o.ease || 'glide', true) } return s },
+      shine: (q, o = {}) => { for (const el of all(q)) shot.after.push(() => shine(el, o, lay)); return s },
       /** The lens finds one thing and lets go of the rest of what is around it. */
       focus: (q, o = {}) => { const keep = all(q), t = o.at || 0, d = o.dur ?? 0.5, v = o.blur ?? 9
         const others = new Set(); for (const k of keep) for (let n = k; n && n !== shot.world && n !== shot.over; n = n.parentElement) for (const m of n.parentElement ? n.parentElement.children : []) if (m !== n && !keep.some(x => m.contains(x)) && !(m.className + '').startsWith('fx-')) others.add(m)
@@ -293,6 +293,28 @@
       hold: () => { shot.held = true; return s },
     }
     return s
+  }
+
+  // How solid a colour is, however it is written: rgba(), color(srgb ... / .9), oklab()
+  const solidity = c => { if (!c || c === 'transparent') return 0; const m = /\/\s*([\d.]+)(%?)\s*\)$/.exec(c) || /^rgba\([^)]*,\s*([\d.]+)\)$/.exec(c); return m ? +m[1] / (m[2] ? 100 : 1) : 1 }
+  // Light passing over a thing keeps to the shape of the thing. Over a card that is its box
+  // with its own corners; over a mark, or letters, it is the drawing itself and never the
+  // rectangle it happens to sit in.
+  function shine(el, o, lay) {
+    const at = o.at || 0, dur = o.dur ?? 1.1, e = o.ease || 'glide', R = el.getBoundingClientRect()
+    let solid = null
+    for (let n = el; n; n = n.children.length ? [...n.children].find(c => { const r = c.getBoundingClientRect(); return r.width > R.width * 0.96 && r.height > R.height * 0.96 }) : null) { const c = getComputedStyle(n); if (solidity(c.backgroundColor) > 0.9 || (/^(IMG|CANVAS)$/.test(n.tagName) && n.src && /jpe?g/.test(n.src.slice(0, 30)))) { solid = n; break } }
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative'
+    const h = document.createElement('div'); h.className = 'fx-shine'
+    if (solid) {
+      const i = document.createElement('i'), k = (solid.getBoundingClientRect().width / (solid.offsetWidth || 1)) / (R.width / (el.offsetWidth || R.width))
+      h.style.borderRadius = getComputedStyle(solid).borderRadius.replace(/([\d.]+)px/g, (m, v) => `${v * k}px`)
+      h.append(i); el.append(h); lay(i, 'left', at, dur, '-60%', '130%', e, true); return
+    }
+    const c = el.cloneNode(true); for (const n of [c, ...c.querySelectorAll('*')]) { n.removeAttribute('id'); n.removeAttribute('data-carry') }
+    c.style.cssText += ';position:absolute;left:0;top:0;right:auto;bottom:auto;margin:0;width:100%;height:100%;transform:none;opacity:1;filter:brightness(0) invert(1)'
+    h.classList.add('drawn'); h.append(c); el.append(h)
+    lay(h, 'maskPosition', at, dur, '-90% 0%', '190% 0%', e, true)
   }
 
   // ── from one shot into the next ──────────────────────────────────────────
@@ -424,7 +446,7 @@
       css += `\n@scope (#shot-${d.id}) { ${(d.css || '').replace(/@import[^;]+;/g, '')} }`
       const kind = d.enter && TURN[d.enter.kind] != null ? d.enter.kind : 'cut'
       shots.push({ id: d.id, el, world, worldWrap, groundWrap, start: t, dur: Math.round(d.seconds * FPS) / FPS, js: d.js || '', enter: { ...(d.enter || {}), kind, dur: kind === 'cut' ? 0 : Math.min(d.enter.dur || TURN[kind], d.seconds * 0.8) },
-        tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over })
+        tracks: new Map(), own: new Map(), lens: [], fx: [], hand: [], clicks: [], lines: [], after: [], scaleNow: 1, groundColour: 'black', deep: 2200, paint: null, over })
       if (lit) { try { shots[shots.length - 1].paint = Grounds.make(groundWrap, lit, W, H) } catch (e) { notes.push({ shot: d.id, level: 'error', say: `Its ground could not be drawn: ${String(e.message || e).slice(0, 240)}` }) } }
       t = Math.round((t + d.seconds) * FPS) / FPS
     }
@@ -437,7 +459,7 @@
     await Promise.all([...document.images].map(i => (i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r }))))
     for (const s of shots) {
       s.groundColour = d2(s)
-      try { new Function('s', s.js)(kit(s)) } catch (e) { notes.push({ shot: s.id, level: 'error', say: `Its js stopped: ${e.message}` }) }
+      try { new Function('s', s.js)(kit(s)); for (const f of s.after) f() } catch (e) { notes.push({ shot: s.id, level: 'error', say: `Its js stopped: ${e.message}` }) }
     }
     for (const s of shots) { settle(s); s.lens.sort((a, b) => a.t0 - b.t0); for (const l of s.lines) l.words = (l.el.innerText || '').trim().split(/\s+/).length }
     for (const s of shots) if (s.enter.kind !== 'cut' && s !== shots[0]) cues.push({ t: s.start, name: 'turn', kind: s.enter.kind, dur: s.enter.dur, gain: 1, auto: true })
@@ -523,6 +545,32 @@
     for (let n = el; n && n.id !== 'film'; n = n.parentElement) { const c = getComputedStyle(n); dim *= +c.opacity; const m = /blur\(([\d.]+)/.exec(c.filter); if (m) blur += +m[1] }
     return dim > 0.6 && blur < 4 ? r.height : 0
   }
+  // At rest, a part of the product is in the frame, out of it, or cut by it on purpose. What
+  // is not on purpose is a control or a line nearly all there with its end missing, or a card
+  // pressed flat against one edge as if it had slipped.
+  function framing(s) {
+    const cut = new Map(), flat = new Map(), edge = Math.min(W, H) * 0.012, q = v => v.replace(/-/g, ' ')
+    const all = [...s.world.querySelectorAll('*')].filter(n => !n.closest('.fx-shine,.fx-w,.fx-mask,.fx-ring') && !s.lines.some(l => l.el.contains(n)) && !(n.closest('svg') && n.tagName !== 'svg'))
+    const bits = all.filter(n => /^(IMG|svg|CANVAS)$/.test(n.tagName) || (!n.children.length && n.textContent.trim()) || n.matches('[data-field]'))
+    const cards = all.filter(n => { const c = getComputedStyle(n); return Math.max(...['borderBottomLeftRadius', 'borderTopLeftRadius'].map(k => parseFloat(c[k]) || 0)) > 0 && solidity(c.backgroundColor) > 0.8 })
+    const named = n => { const p = n.closest('[data-part]'), t = (n.textContent || '').trim(); return t ? t.replace(/\s+/g, ' ') : (p ? p.dataset.part : 'a picture').replace(/-\d+$/, '') }
+    const shown = n => { let o = 1; for (let e = n; e && e !== s.el; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none') return false; o *= +c.opacity } return o > 0.5 }
+    for (let t = s.enter.dur + 0.1; t < s.dur - 0.05; t += 0.2) {
+      if (swing(lens(s, t), lens(s, Math.min(s.dur, t + 0.1))) > W * 0.018) continue
+      seek(s.start + t)
+      const c = lens(s, t); if (Math.abs(c.r) + Math.abs(c.rx) + Math.abs(c.ry) > 5) continue     // a wall of it going by is meant to run out of frame
+      for (const n of bits) { const r = n.getBoundingClientRect(); if (r.height < H * 0.02 || r.width < 8 || r.width > W * 0.7 || r.height > H * 0.5) continue
+        const vx = Math.min(W, r.right) - Math.max(0, r.left), vy = Math.min(H, r.bottom) - Math.max(0, r.top); if (vx <= 0 || vy <= 0) continue
+        const a = vx / r.width, b = vy / r.height; if (a * b < 0.2 || a * b > 0.96 || !shown(n)) continue
+        const side = b < a ? (r.top < 0 ? 'top' : 'bottom') : r.left < 0 ? 'left' : 'right', k = named(n); const m = cut.get(k) || { n: 0, side, t }; m.n++; cut.set(k, m) }
+      for (const n of cards) { const r = n.getBoundingClientRect(); if (r.width < W * 0.2 || r.height < H * 0.12 || !shown(n)) continue
+        const sides = { top: r.top, bottom: H - r.bottom, left: r.left, right: W - r.right }, near = Object.keys(sides).filter(k => sides[k] < edge); if (near.length !== 1) continue
+        const over = -sides[near[0]] / (/top|bottom/.test(near[0]) ? r.height : r.width); if (over > 0.12) continue
+        const k = named(n), m = flat.get(k) || { n: 0, side: near[0], t }; m.n++; flat.set(k, m) }
+    }
+    return [...[...cut].filter(([, m]) => m.n >= 3).slice(0, 3).map(([k, m]) => `"${q(k).slice(0, 40)}" is cut off by the ${m.side} edge at ${m.t.toFixed(1)}s while the frame is at rest. Bring it in, or go close enough that the cut is plainly meant.`),
+      ...[...flat].filter(([, m]) => m.n >= 3).slice(0, 1).map(([k, m]) => `The card with "${k.slice(0, 40)}" sits hard against the ${m.side} edge at ${m.t.toFixed(1)}s. Give it air, or let the edge take a real share of it.`)]
+  }
   function check() {
     const said = new Map(notes.map(n => [n.say, n]))
     // the product is shown by its own parts and never by a drawing of them
@@ -536,12 +584,14 @@
         if (up[i] < 0.15) said.set(l, { shot: s.id, level: 'error', say: `"${words.slice(0, 48)}" can never be read whole: it is out of frame, out of focus or under something the whole time.` })
         else if (up[i] < need) said.set(l, { shot: s.id, say: `"${words.slice(0, 48)}" can be read for ${up[i].toFixed(1)}s and takes ${need.toFixed(1)}s.` })
         if (z < Math.min(W, H) * 0.026 && s.fxsize !== 0) said.set('z' + i + s.id, { shot: s.id, say: `"${words.slice(0, 40)}" is ${Math.round(z)}px tall, too small to read on a phone.` }) })
+      for (const say of framing(s)) said.set(say, { shot: s.id, say })
       // a stretch where nothing at all happens
       let quiet = 0, worst = 0
       for (let t = 0; t < s.dur; t += 0.2) { quiet = travel(s.start + t, 0.1) < 0.4 && !s.fx.length ? quiet + 0.2 : 0; worst = Math.max(worst, quiet) }
       let fast = 0, when = 0; for (let t = 1 / FPS; t < s.dur; t += 1 / FPS) { if (s.lens.some((g, i) => i && g.set && Math.abs(g.t0 - t) < 1.5 / FPS)) continue; const v = swing(lens(s, t - 1 / FPS), lens(s, t)); if (v > fast) { fast = v; when = t } }
       if (fast > Math.max(W, H) * 0.032 && !s.lens.some(g => g.whip)) said.set('v' + s.id, { shot: s.id, say: `The camera crosses the frame too fast to follow at ${when.toFixed(1)}s. Give that move longer, or go less far.` })
-      if ((worst > 2.4 || (!next && worst > 1.3)) && !s.held) said.set('q' + s.id, { shot: s.id, say: next ? `Nothing moves for ${worst.toFixed(1)}s.` : `The film stops moving ${worst.toFixed(1)}s before it ends. Let something carry on slowly under the last line.` })
+      // the last thing anybody sees is a picture and not a freeze, however calm the film is
+      if ((worst > 2.4 && !s.held) || (!next && worst > 1.3)) said.set('q' + s.id, { shot: s.id, level: next ? undefined : 'error', say: next ? `Nothing moves for ${worst.toFixed(1)}s.` : `The film stops moving ${worst.toFixed(1)}s before it ends. Let something carry on slowly under the last line.` })
     }
     seek(0)
     return [...said.values()]
