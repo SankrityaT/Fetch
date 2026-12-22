@@ -368,7 +368,7 @@ const motionKey = (s, f) => { const i = f.scenes.findIndex(x => x.id === s.id), 
   return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0]) }
 const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
   s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
-const cutKey = f => f.kind === 'launch' ? hash([f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
+const cutKey = f => f.kind === 'launch' ? hash([2, f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
 
 module.exports = { V, KINDS, FILMS, MOODS, GROUNDS, TURNS, motionKey, BY, SHOTS, JOINS, ASPECTS, VOICES, LOOKS, STEPS, MAX_SCENES, blank, normalize, write, remove, move, set,
   cleanStep, sayStep, readStep, shootKey, pictureKey, cutKey, settle, stateOf, asksLength, secondsOf, totalSeconds, speakTime, sayable, nextStep, flows, cleanColours, hash }

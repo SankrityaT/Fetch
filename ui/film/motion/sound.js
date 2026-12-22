@@ -29,6 +29,18 @@ async function write({ plan, shots, bpm, mood = 'bright', score = null, seed = 0
   // for what the encoder adds: square waves came out of it a decibel hotter than they went in.
   await proc.run(proc.FFMPEG, ['-y', '-v', 'error', ...pcm, '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.75:attack=2:release=60:level=0,aresample=48000`, '-c:a', 'pcm_s16le', out])
   try { fs.unlinkSync(raw) } catch {}
+  // What the file will really play is what comes out of the encoder, so that is what is read
+  const enc = out.replace(/\.\w+$/, '.enc.m4a'), low = out.replace(/\.\w+$/, '.low.wav')
+  try {
+    for (let i = 0; i < 3; i++) {
+      let said = ''
+      await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', out, ...AAC, '-b:a', '256k', enc])
+      await proc.run(proc.FFMPEG, ['-hide_banner', '-nostats', '-i', enc, '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-'], l => { said += l + '\n' })
+      const over = +((/Peak:\s*(-?[\d.]+) dBFS/.exec(said) || [])[1] ?? -9) + 1
+      if (!(over > 0)) break
+      await proc.run(proc.FFMPEG, ['-y', '-v', 'error', '-i', out, '-af', `volume=${(-over - 0.15).toFixed(2)}dB`, '-c:a', 'pcm_s16le', low]); fs.renameSync(low, out)
+    }
+  } finally { for (const f of [enc, low]) try { fs.unlinkSync(f) } catch {} }
   return { file: out, was }
 }
 // Two of the encoder's tools invent noise where a band is quiet, and on a mix this full that
