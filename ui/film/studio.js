@@ -652,7 +652,7 @@
     st.id = null; await open(w.film); pick(w.scene)
     await act('attach', w.scene, file)
   }
-  window.filmTakeOff = () => { const w = window.__forScene; if (!w) return; window.__forScene = null; ipcRenderer.invoke('film-do', w.film, 'unprompt') }
+  window.filmTakeOff = () => { const w = window.__forScene; if (!w) return; window.__forScene = null; ipcRenderer.invoke('film-do', w.film, 'unprompt'); open(w.film).then(() => pick(w.scene)) }
 
   let mic = null
   async function readLine(id) {

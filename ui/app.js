@@ -498,7 +498,7 @@ async function stopNativeOnce(ended) {
     const why = r && r.endedAlone ? `${gone} went away before anything was recorded.`
       : r && r.error ? r.error : 'Nothing was captured'
     try { ipcRenderer.send('take-failed', { error: why }) } catch {}
-    restorePersonSetup()
+    restorePersonSetup(); sceneOff()
     mood('error'); toast(why, 'bad')
     if (r && r.endedAlone) refreshWindowTarget()
     return
@@ -507,7 +507,7 @@ async function stopNativeOnce(ended) {
   const c = await ipcRenderer.invoke('native-commit', r.tmp)
   if (!c || !c.ok) {
     // the take is still on disk, so say where rather than losing someone's recording
-    restorePersonSetup()
+    restorePersonSetup(); sceneOff()
     mood('error')
     toast(`Could not save it. The recording is at ${r.tmp}`, 'bad', 12000)
     try { ipcRenderer.send('take-failed', { error: `could not save the take, it is at ${r.tmp}` }) } catch {}
@@ -604,7 +604,7 @@ async function startRecording() {
       const blob = new Blob(chunks, { type: 'video/webm' })
       if (!blob.size) {
         try { ipcRenderer.send('take-failed', { error: 'Nothing was captured' }) } catch {}
-        restorePersonSetup()
+        restorePersonSetup(); sceneOff()
         mood('error'); toast('Nothing was captured', 'bad'); return
       }
       mood('working')
@@ -635,7 +635,7 @@ async function startRecording() {
     // An agent's take that never started still hands the card back, and must not
     // leave the person's next take running as a hidden background one.
     window.__quietTake = false
-    restorePersonSetup()
+    restorePersonSetup(); sceneOff()
     if (/screen recording is blocked/i.test(e.message || '')) screenBlocked()
     else { mood('error'); toast(e.message, 'bad', 7000) }
   }
@@ -643,6 +643,8 @@ async function startRecording() {
 
 $('start').onclick = startRecording
 // A scene the person films: whatever they last chose to record, or the choice first
+// and when nothing came of it, the words come off the screen and the film is back
+const sceneOff = () => { if (window.filmTakeOff) window.filmTakeOff() }
 window.takeForScene = () => { if ($('heroReady').hidden) openSetup(); else startRecording() }
 function stopRecording() {
   if (nativeTake) { stopNative(); return }
@@ -743,7 +745,7 @@ function paintBrake(s) {
     })
     document.body.appendChild(pill)
   }
-  const s2 = brakeState, who = escHtml((s2.held && s2.held.by) || s2.by || 'Your agent')
+  const s2 = brakeState, who = filmCrew() ? 'Biscuit' : escHtml((s2.held && s2.held.by) || s2.by || 'Your agent')
   pill.hidden = false
   pill.dataset.held = String(!!s2.held)
   pill.dataset.own = String(!s2.by || s2.by === 'Agent')     // the film's own crew, whose page has its own Stop
@@ -754,17 +756,20 @@ function paintBrake(s) {
     : `<span class="agent-brake-mark">${agentMark(s2.by)}</span>` +
       // Esc here stops it; the chord does it from any app. Plain Esc is never claimed
       // system wide, so a terminal's own interrupt stays that terminal's.
-      `<span class="agent-brake-line">${who} is working${s2.esc ? '. Esc here, or Shift-Cmd-Esc from any app' : ''}</span>` +
-      `<button class="btn btn-sm agent-brake-stop" data-brake="stop" aria-keyshortcuts="Escape">` +
-      `${ico('stop-fill', 'icon-sm')}Stop<kbd class="mono">esc</kbd></button>`
+      `<span class="agent-brake-line">${who} is working${!s2.esc ? '' : filmCrew() ? '. Shift-Cmd-Esc stops it' : '. Esc here, or Shift-Cmd-Esc from any app'}</span>` +
+      `<button class="btn btn-sm agent-brake-stop" data-brake="stop"${filmCrew() ? '' : ' aria-keyshortcuts="Escape"'}>` +
+      `${ico('stop-fill', 'icon-sm')}Stop${filmCrew() ? '' : '<kbd class="mono">esc</kbd>'}</button>`
 }
 ipcRenderer.on('agent-brake', (e, s) => paintBrake(s))
 // after this script has run to its end, since the pill leans on helpers declared below
 setTimeout(() => { try { paintBrake(ipcRenderer.sendSync('agent-brake-get')) } catch {} })
+// Biscuit at work on a film: out of sight, for many minutes, with a Stop of its own on the
+// film's page. Esc there closes what is open, as it does anywhere, and never throws that away.
+const filmCrew = () => !brakeState.held && (!brakeState.by || brakeState.by === 'Agent')
 // Capture phase, ahead of every Escape handler in the window, and on purpose in a text
 // field too: with an agent at work, Esc means stop before it means anything else.
 window.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || e.repeat || !brakeState.driving) return
+  if (e.key !== 'Escape' || e.repeat || !brakeState.driving || filmCrew()) return
   e.preventDefault(); e.stopImmediatePropagation()
   ipcRenderer.send('agent-stop', 'Esc')
 }, true)

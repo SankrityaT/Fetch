@@ -453,6 +453,7 @@ function openSetup() {
     clearInterval(poll); clearInterval(shotPoll); stopMeter(scrim)
     if (!recording) ipcRenderer.send('cam-visible', false)   // only recording keeps it alive
     scrim.remove()
+    if (!recording && window.filmTakeOff) window.filmTakeOff()      // it was for a scene of a film, and is not going to be
   }
   scrim.querySelectorAll('[data-close]').forEach(b => b.onclick = close)
   scrim.onclick = e => { if (e.target === scrim) close() }
