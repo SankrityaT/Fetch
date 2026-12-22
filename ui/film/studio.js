@@ -437,10 +437,10 @@
     const s = scene(), pic = s && stillOf(s), c = document.createElement('div'); c.className = 'stage-cover'; c.id = 'stageCover'
     if (pic) c.style.backgroundImage = `url('${url(pic)}')`
     c.innerHTML = '<span class="stage-say"><span class="dots" style="margin:0"></span>Getting it ready</span>'
-    $id('stagePic').append(c); toStage({ warm: cold }); return true
+    $id('stagePic').append(c); toStage({ wait: 1200 }); toStage({ warm: cold }); return true
   }
   // and never while somebody is doing something else with the page
-  for (const k of ['scroll', 'wheel', 'pointerdown', 'keydown']) window.addEventListener(k, () => { if (live.warming && !live.then) toStage({ wait: 450 }) }, { capture: true, passive: true })
+  for (const k of ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown']) window.addEventListener(k, () => { if (live.warming && !live.then) toStage({ wait: 1200 }) }, { capture: true, passive: true })
   function sizeLive() { const el = $id('stagePic'), f = st.film; if (!live.el || !live.el.isConnected || !f) return; const [w, h] = { '16:9': [1920, 1080], '1:1': [1080, 1080], '9:16': [1080, 1920] }[f.aspect]; live.el.style.width = w + 'px'; live.el.style.height = h + 'px'; live.el.style.transform = `scale(${el.clientWidth / w})` }
   async function loadLive() {
     const f = st.film, want = JSON.stringify([f.id, f.scenes.map(s => [s.id, { ...s.motion, energy: 0 }]), f.bpm, f.aspect, f.pieces.map(p => p.at)])

@@ -562,6 +562,7 @@ if (window.parent !== window) (() => {
     warming = true; quit = false; const done = []
     const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))), rest = ms => new Promise(r => setTimeout(r, ms))
     const beat = async () => { await frame(); if (!hurry) await rest(24); while (!hurry && !quit && performance.now() < quiet) await rest(60) }
+    await beat()
     for (const s of plan.shots) { if (!ids.includes(s.id)) continue
       if (quit) break
       const join = s.turn || 0.4
