@@ -143,15 +143,19 @@ is known and the recorded chrome has been cropped away, so a drawn bar never sit
 a real product's. They are covered by Fetch's own licence along with the rest of the
 repository.
 
-## Interface components (`ui/bussin/`)
+## Interface components (`ui/bussin/`, built from `tools/bussin/`)
 
-The message box, its model picker and the menus around it come from Bussin UI, which
-belongs to the same person as Fetch. The built files also contain:
+The message box, its model picker, the menus, the search and the toasts come from Bussin
+UI, which belongs to the same person as Fetch and is published here, in the part Fetch
+uses, under Fetch's own licence. Its icons were drawn for it. The built files also contain:
 
-- **React** and **React DOM**, MIT, Copyright (c) Meta Platforms, Inc. and affiliates.
+- **React**, **React DOM** and **Scheduler**, MIT, Copyright (c) Meta Platforms, Inc. and affiliates.
 - **Tailwind CSS** (the generated stylesheet), MIT, Copyright (c) Tailwind Labs, Inc.
-- Marks of the model makers, drawn from **svgl** (MIT) and **models.dev** (MIT). The marks
-  themselves belong to their owners and are used only to name the model being picked.
+- Marks of model makers and of apps, drawn from **svgl** (MIT, Copyright (c) 2022 Pablo
+  Hdez) and **models.dev** (MIT, Copyright (c) 2025 models.dev). The marks themselves
+  belong to their owners and are used only to name the model or the app being picked.
+
+No typeface is in them: they use the ones Fetch already ships.
 
 The MIT licence: permission is hereby granted, free of charge, to any person obtaining a
 copy of this software and associated documentation files, to deal in the software without

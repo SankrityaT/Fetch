@@ -437,11 +437,11 @@ function flows(film, scene) {
 // A composed shot depends on itself, the parts of the product in it, and the shot it comes
 // out of, since the two are on screen together while one becomes the other.
 const partsIn = (m, f) => (f.pieces || []).filter(p => m && m.html && m.html.includes(`"${p.name}"`)).map(p => [p.name, p.at])
-// How a pressed control is marked in a demo. A new number has demos drawn again with it.
-const RING = 2
+// How a demo's captions and pressed controls are drawn. A new number has demos drawn again.
+const MARKS = 3
 const motionKey = (s, f) => { const i = f.scenes.findIndex(x => x.id === s.id), p = i > 0 && s.motion && s.motion.enter.kind !== 'cut' ? f.scenes[i - 1] : null
   const one = x => [x.id, x.motion && { ...x.motion, energy: 0, ...(x === s ? {} : { enter: 0 }) }, partsIn(x.motion, f)]
-  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0, ...(f.kind === 'demo' ? [secondsOf(s, f), f.captions ? sayable(s.say) : 0, lineTime(s), p && secondsOf(p, f), ...(cued(s) ? [s.sayAt] : []), room(f), RING] : [])]) }
+  return hash([7, one(s), p && one(p), f.aspect, f.bpm, f.product.font, (f.direction && f.direction.craft) || 0, ...(f.kind === 'demo' ? [secondsOf(s, f), f.captions ? sayable(s.say) : 0, lineTime(s), p && secondsOf(p, f), ...(cued(s) ? [s.sayAt] : []), room(f), MARKS] : [])]) }
 const pictureKey = (s, f) => s.kind === 'motion' ? motionKey(s, f) : hash([s.kind, s.take && s.take.file, s.take && s.take.at, s.card, s.shot, s.focus, s.trim, s.speed, s.hold,
   s.hand || null, flows(f, s), secondsOf(s, f), f.look, f.aspect, f.product.colours, f.captions ? [sayable(s.say), s.voice && s.voice.seconds] : 0])
 const cutKey = f => composed(f) ? hash([2, ...(f.kind === 'demo' ? [f.scenes.map(s => s.voice && s.voice.file), f.voice.kind, f.voice.id] : []), f.scenes.map(s => [s.id, motionKey(s, f), s.motion && s.motion.energy]), f.mood, f.bpm, f.aspect, f.voice.kind, (f.direction && f.direction.score) || 0]) : hash([f.scenes.map(s => [s.id, pictureKey(s, f), s.join, s.voice && s.voice.file]), f.music, f.aspect, f.voice.kind])
