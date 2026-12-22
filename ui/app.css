@@ -516,10 +516,11 @@ img.biscuit { object-fit:contain; }
 
 /* ── the brake ─────────────────────────────────────────────────────────
    Says an agent is at work and that Esc stops it. Floats, so it takes the float's
-   shadow; bottom left, clear of the toasts' centre line and of the chat on the right.
+   shadow; bottom left of the page, clear of the sidebar, of the toasts' centre line and of the
+   chat on the right.
    Gold for the key that acts, never red: red is recording and nothing else. */
 .agent-brake {
-  position:fixed; left:var(--s-5); bottom:var(--s-5); z-index:85;
+  position:fixed; left:calc(var(--side-w, 0px) + var(--s-5)); bottom:var(--s-5); z-index:85;
   display:flex; align-items:center; gap:var(--s-3);
   padding:6px 6px 6px var(--s-3); border-radius:var(--r-pill);
   background:var(--ink-2); border:var(--edge-soft); box-shadow:var(--shadow-3), var(--sheen);

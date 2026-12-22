@@ -191,8 +191,8 @@
 .out-warn { display:flex; align-items:center; gap:10px; margin:0 6px 8px; padding:9px 8px 9px 11px; border-radius:var(--r-md); background:var(--ink-3); font-size:var(--t-12); line-height:17px; color:var(--text-1); } .out-warn > svg { flex:none; color:var(--warn); } .out-warn span { flex:1; min-width:0; } .out-warn .btn { flex:none; }
 .out-file { display:flex; align-items:center; gap:var(--s-3); padding:8px 8px 12px; } .out-file i { width:92px; aspect-ratio:16/9; border-radius:var(--r-sm); flex:none; background:var(--ink-3) center/cover; } .out-file div { min-width:0; display:grid; gap:2px; } .out-file b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .out-file small { font:400 var(--t-11)/16px var(--font-mono); color:var(--text-2); }
 
-/* The film's button already says what the crew is doing and stops it */
-html[data-view="film"] .agent-brake[data-own="true"][data-held="false"] { display:none; }
+/* The film's row in the sidebar already says the crew is at work, and its page has the Stop */
+.agent-brake[data-own="true"][data-held="false"] { display:none; }
 
 .said-along { align-self:flex-end; flex:none; margin-top:-8px; max-width:82%; font-size:var(--t-12); color:var(--text-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .talk-ask { flex:none; }
