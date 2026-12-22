@@ -12,7 +12,8 @@
   const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   const icon = (n, c = 'icon-sm') => `<svg class="${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`
   const clock = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
-  const url = (f, v) => (f ? `${pathToFileURL(f).href}${v ? `?v=${v}` : ''}` : '')
+  // an apostrophe is allowed in an address, and would end the quotes a style puts round it
+  const url = (f, v) => (f ? `${pathToFileURL(f).href.replace(/'/g, '%27')}${v ? `?v=${v}` : ''}` : '')
   const say = (m, k, ms, more) => toast(esc(m), k, ms, more)
 
   const st = { list: [], id: null, film: null, at: null, showing: 'scene', talk: [], live: null, reading: false, crew: null, voices: null, peek: null, playing: false }

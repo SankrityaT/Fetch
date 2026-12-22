@@ -28,7 +28,7 @@
 .home-grid .clip { margin:0; text-align:left; cursor:pointer; overflow:hidden; }
 .home-grid .clip-shot { aspect-ratio:16/9; background:var(--ink-2) var(--pic, none) center/cover; display:grid; place-items:center; }
 /* a tall or square film is shown whole, standing on its own colours */
-.home-grid .clip-shot[data-whole=true]::before, .home-grid .clip-shot[data-whole=true]::after { content:''; position:absolute; inset:-24px; background:var(--pic) center/cover; filter:blur(18px) brightness(.55); }
+.home-grid .clip-shot[data-whole=true]::before, .home-grid .clip-shot[data-whole=true]::after { content:''; position:absolute; inset:-60px; background:var(--pic) center/cover; filter:blur(36px) brightness(.55); }
 .home-grid .clip-shot[data-whole=true]::after { inset:0; background-size:contain; background-repeat:no-repeat; filter:none; }
 .home-grid .clip-shot img { width:64px; height:64px; object-fit:contain; opacity:.9; }
 

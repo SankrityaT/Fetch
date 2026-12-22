@@ -30,7 +30,7 @@
   let list = [], open = null
   const news = new Set()                     // finished while the person was elsewhere
   const here = id => id === open && root.dataset.view === 'film'
-  const pic = f => (f.poster ? `style="background-image:url('${pathToFileURL(f.poster).href}?v=${f.updated}')"` : '')
+  const pic = f => (f.poster ? `style="background-image:url('${pathToFileURL(f.poster).href.replace(/'/g, '%27')}?v=${f.updated}')"` : '')
   function row(f) {
     const s = says(f)
     return { sig: JSON.stringify([f.name, f.poster, s.words, s.p, f.seconds, here(f.id), news.has(f.id)]), hot: s.hot, html:
