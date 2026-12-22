@@ -2,6 +2,7 @@
 const assert = require('assert')
 const Doc = require('../ui/film/doc')
 const Lift = require('../ui/film/motion/lift')
+const Facts = require('../ui/film/facts')
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log('ok', name) }
 
 const shot = (o = {}) => ({ kind: 'motion', title: 'Ask', beats: 4, words: { line: 'Decide it *once*' }, html: '<div class="l">{{line}}</div>', css: '.l{font-size:200px}', js: "s.words('.l')", ground: { kind: 'silk', colours: ['#101010', '#808080'] }, ...o })
@@ -35,19 +36,19 @@ ok('a part brings the typefaces it is set in and no others', () => {
   assert.equal(got.length, 1); assert.equal(got[0].weight, '700')
 })
 ok('the reader is told which pictures are which scene, and a changed line is read again', () => {
-  const Facts = require('../ui/film/facts'), f = film(shot(), shot({ words: { line: 'Three lamps' } })), q = Facts.ask(f, '/nowhere', [{ scenes: ['S1', 'S2'], file: 'x.jpg' }])
+  const f = film(shot(), shot({ words: { line: 'Three lamps' } })), q = Facts.ask(f, '/nowhere', [{ scenes: ['S1', 'S2'], file: 'x.jpg' }])
   assert.match(q, /Picture 1, from the top: S1, S2/); assert.match(q, /2 is S2/); assert.doesNotMatch(Facts.ask(f, '/nowhere'), /PICTURES/)
   assert.notEqual(Facts.key(f), Facts.key(Doc.write(f, [{ id: 'S2', words: { line: 'Two lamps' } }]).film))
 })
 ok('words the person typed are known as theirs until they say something else, and are read again', () => {
-  const Facts = require('../ui/film/facts'), f = film(shot(), shot()), one = [{ id: 'S1', words: { line: 'It never sleeps' } }], g = Facts.typed(Doc.write(f, one).film, one)
+  const f = film(shot(), shot()), one = [{ id: 'S1', words: { line: 'It never sleeps' } }], g = Facts.typed(Doc.write(f, one).film, one)
   assert.deepEqual(Facts.theirs(g), { S1: { line: 'It never sleeps' } }); assert.deepEqual(Facts.theirs(Doc.normalize(JSON.parse(JSON.stringify(g)))), Facts.theirs(g))
   const read = { ...f, claims: { key: Facts.key(f), open: [] } }; assert.ok(Facts.unread(f)); assert.ok(!Facts.unread(read)); assert.ok(Facts.unread({ ...g, claims: read.claims }))
   assert.deepEqual(Facts.theirs(Doc.write(g, [{ id: 'S1', words: { line: 'It rests' } }]).film), {})
   assert.ok(!Facts.unread(Doc.blank({ kind: 'launch' })))
 })
 ok('a claim is held to what the product shows, and to whole answers only', () => {
-  const Facts = require('../ui/film/facts'), fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'facts-'))
+  const fs = require('fs'), dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'facts-'))
   const piece = require('path').join(dir, 'changed.json'); fs.writeFileSync(piece, JSON.stringify({ html: '<div style="background:url(&quot;data:image/svg+xml,&lt;svg><path d=1/>&lt;/svg>&quot;)">Paused before sending</div><button>Look it over</button>' }))
   Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'It asks &amp; waits' }); Facts.saw(dir, { url: 'http://a.example/', title: 'Home', headings: [], text: 'Newer words' })
   const f = { product: { name: 'Marlow', about: '' }, brief: { ask: 'It stops.' }, pieces: [{ name: 'changed', file: piece }], scenes: [
