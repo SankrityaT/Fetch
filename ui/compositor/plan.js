@@ -1222,7 +1222,7 @@ function prepare(opts = {}, meta = {}, ctx = {}) {
   const raw = Array.isArray(opts.pointer) ? opts.pointer : null
   const points = raw && !raw.length ? null : P && P.pointer ? P.pointer.points : raw
   const pointer = points ? Marks.planPointer(points, { W: cw, H: ch, clock, crop: c, scale: P && P.pointer ? P.pointer.scale : null,
-    span, px, zooms: pm.zooms, size: Cu.size, ripple: Cu.ripple, style: Cu.style,
+    span, px, zooms: pm.zooms, size: Cu.size, ripple: Cu.ripple, signed: Cu.badge !== false, style: Cu.style,
     // The device the take was of, so a 44 point touch target is measured through its own
     // screen rather than guessed against the frame. Written onto the document by a
     // capture of a simulator (ui/agent-bridge.js simOnDoc); absent on every other take,
