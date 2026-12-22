@@ -7,7 +7,30 @@ camera bubble, then trim, cut, caption, zoom and export, all on-device.
 
 Built because the subscription recorders cost $20 a month.
 
-## What it does
+## Films: from an idea to a finished video
+
+Say what you want to show and where the product is, on the first page you see. Then:
+
+1. **Biscuit directs it.** Your own Claude Code or Codex opens the product in a browser
+   Fetch keeps to itself, looks at it, and writes the film scene by scene. You read it like
+   a page and change any of it, by hand or by asking.
+2. **Fetch records it.** Anything on the web, localhost included, it films by itself. For
+   anything else it puts the line and the steps in front of you, one scene at a time.
+3. **Fetch edits it,** from what each scene is there to show, and hands you an MP4. Change
+   a word and only that scene is made again. Square and tall come from the same film.
+
+There are two kinds. A **walkthrough** shows the real product being used, with a voice. A
+**launch film** is moving type, camera and music, built from pieces lifted off the real
+product: its buttons, cards, pictures and typefaces, never a drawing of them.
+
+No two products should get the same launch film. The look is worked out from the product
+and the brief, shown to you in plain words before anything is drawn, and measured against
+your other films. Too alike is an error. The reasoning is in [docs/VISION.md](docs/VISION.md).
+
+Directing needs Claude Code or Codex installed and signed in, and what the agent looks at
+goes to whichever of those you use. Recording and editing by hand need neither.
+
+## The recorder and editor
 
 - **Record** a display or a single window, with system audio, mic, and a draggable
   circular camera bubble
@@ -19,8 +42,8 @@ Built because the subscription recorders cost $20 a month.
 - **Backdrops**, output shapes, crop, trim, a cut tool, and a second audio track
 - **Export** to MP4, WebM, GIF, and audio-only formats
 
-Your recordings, transcripts and exports never leave your machine: there is no
-account, no cloud processing and nothing to sign into. The app talks to the network
+Unless you ask an agent for help, your recordings, transcripts and exports never leave
+your machine: there is no account, no cloud processing and nothing to sign into. The app talks to the network
 for exactly two things, both switchable off in Settings: checking for updates, and a
 once-a-day ping that counts the install (a random id, the app version, the macOS
 version, and nothing else).
@@ -32,6 +55,7 @@ version, and nothing else).
 | `main.js` | Electron main: windows, tray, hotkeys, capture sources, IPC |
 | `processor.js` | The ffmpeg engine. Every export, transcode, probe and analysis |
 | `ui/` | Renderer. `app.js` (shell, record, library), `editor.js` (the editor), plus self-installing modules |
+| `ui/film/` | Films: the script, the hidden set, the director, the motion stage and the score |
 | `CamBubble.swift` | The native camera bubble. Chromium cannot open the camera on some Macs, so this is AVFoundation |
 | `WindowList.swift` | Window enumeration via ScreenCaptureKit, which sees windows `desktopCapturer` misses |
 | `assets/` | Mascot art, motion clips, icon sprite, fonts |

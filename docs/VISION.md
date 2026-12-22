@@ -15,7 +15,8 @@ stops being the thing you edit. Footage is what comes out of running it.
 
 ## One surface
 
-**The script is the timeline.** There is no Record tab and no Edit tab. A film is a list of
+**The script is the timeline.** A film never sends you to a Record tab or an Edit tab, though
+both are there for a take of your own. A film is a list of
 scenes, and each scene moves along on its own: written, shot, cut. One button always names the
 next step for the whole film.
 
@@ -69,12 +70,12 @@ From a survey of the category in December 2026:
 
 Skipped on purpose: avatars, hosted links, click-through demos, dubbing, enterprise controls.
 
-## What the user's newer work taught this one
+## What newer work taught this one
 
 - **One accent, one meaning.** Gold is for the one thing that moves the film forward and for
-  "this needs you". Red is only for recording. Main buttons are cream on ink.
-- **A quiet serif for titles, one sans for everything else.** Nothing under 13px, no capitals
-  for style, no mono outside code and timecode.
+  "this needs you". Red is only for recording.
+- **It still looks like Fetch.** Biscuit, the name, big round headlines with one word in a
+  slanted serif, warm ink and gold pills. A new way of working is no reason to lose the face.
 - **Navigate by the thing, not by the mode.** A sidebar of films, not a row of tabs.
 - **Say what happened, not which tool ran.** One live line while working, then a folded summary.
 - **Every state is designed**, including failed: what happened, what is safe, the next step.

@@ -1261,6 +1261,37 @@ and `test/fmt.test.js` holds it. And layouts fitted the sample text only, so eve
 now checked with a label about 40 characters long and at the 1000x668 minimum window.
 `DESIGN.md` decides wherever it and `BRAND.md` disagree on a size or a radius.
 
+## Films: from an idea to a finished video
+
+The recorder starts from a take. A film starts from a sentence: what to show, and where the
+product is. It is the page Fetch opens on (`data-view` at the top of `control.html` decides),
+and `docs/VISION.md` is the reasoning. What is built:
+
+- **A film is a script.** Scenes in order, each one written, then shot, then cut, each with
+  its own state, so a change remakes that scene and joins the rest from what is already there
+  (`ui/film/doc.js`, `ui/film/store.js`). One button names the next step for the whole film.
+- **The set.** A hidden browser window that opens the product, performs a scene's steps and
+  films itself, with no screen permission and nothing taken from the person's pointer. It
+  stays on the one site it was given, and stops before anything that pays, sends or deletes
+  until the person has allowed that step by name (`ui/film/set.js`). Anything not on the web
+  is filmed by the person, with the line and the steps in front of them.
+- **The director** is the person's own Claude Code or Codex, one conversation to a film
+  (`ui/film/crew.js`). Its hands are the `film_*` tools, the same ones an agent in a terminal
+  has (`ui/film/ops.js`). Some things it cannot do: write the person's brief, open another
+  site, allow a step that changes something real, or move the length the person chose.
+- **A launch film** is drawn, not filmed: type, camera, light and the product's own parts, one
+  frame at a time, the same frames in the window and in the file (`ui/film/motion/stage.js`).
+  The parts are lifted off the real page with the styles, pictures and typefaces they are
+  drawn with (`lift.js`), and can be taken again whenever the product changes. The music is
+  written for the film and rendered on the Mac (`score.js`, `sound.js`).
+- **No two alike.** A launch film has a direction before it has a scene, drawn from what was
+  seen in the product and said in the brief, and is compared on eleven counts with the
+  person's other films and with the film Fetch would make by habit (`direction.js`).
+- **It checks its own work.** Lines too quick to read, parts running off the frame, cards that
+  look as if they slipped, a camera too fast to follow, an ending that has died, a length that
+  is not the one asked for: the director is told while it works, and any error still there when
+  the film is made is shown beside it. The person can make it anyway; it is their film.
+
 ## Projects: from @ to the window worth recording
 
 "@majuro record a demo of the lasso" is the person naming a folder of their own code, and
