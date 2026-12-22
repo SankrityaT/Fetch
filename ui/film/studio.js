@@ -326,11 +326,13 @@
   const chapterOf = (f, first) => { const i = f.scenes.findIndex(s => s.id === first), out = []; for (let j = i; j < f.scenes.length && (f.scenes[j].feature || null) === (f.scenes[i].feature || null); j++) out.push(f.scenes[j]); return out }
   function chapterMenu(first, name, x, y) {
     const f = st.film, mine = chapterOf(f, first), ids = mine.map(s => s.id)
-    let at = -1; { let last; f.scenes.forEach(s => { if ((s.feature || null) !== last || at < 0) { at++; last = s.feature || null } if (s.id === first) at = -1e6 + at }); at += 1e6 }
+    // which chapter this is, counted as the film counts them: a new one wherever the feature changes
+    const at = f.scenes.slice(0, f.scenes.findIndex(s => s.id === first) + 1).filter((s, i, a) => i && (s.feature || null) !== (a[i - 1].feature || null)).length
     window.Bussin.menu(x, y, name, [
-      { items: [{ id: 'film', name: 'Film it again', icon: 'video', go: () => refilm(ids, name) }, { id: 'clip', name: 'Save it as a clip', icon: 'download', go: async () => { const to = await act('saveClip', at); if (to) say(`${name} is saved as its own clip.`, 'ok') } },
-        ...(st.crew ? [{ id: 'ask', name: 'Ask about this chapter', icon: 'chat', go: () => about(first) }] : [])] },
-      { items: [{ id: 'out', name: 'Take it out', icon: 'bin', go: async () => { for (const id of ids) await act('remove', id); say(`${name} is out.`, null, 6000, { undo: async () => { for (let i = 0; i < ids.length; i++) await act('undo') } }) } }] }])
+      { id: 'film', name: 'Film it again', icon: 'video', go: () => { refilm(ids, name) } },
+      { id: 'clip', name: 'Save it as a clip', icon: 'download', go: async () => { const to = await act('saveClip', at); if (to) say(`${name} is saved as its own clip.`, 'ok') } },
+      ...(st.crew ? [{ id: 'ask', name: 'Ask about this chapter', icon: 'chat', go: () => { about(first) } }] : []),
+      { group: 'end', items: [{ id: 'out', name: 'Take it out', icon: 'bin', go: async () => { for (const id of ids) await act('remove', id); say(`${name} is out.`, null, 6000, { undo: async () => { for (let i = 0; i < ids.length; i++) await act('undo') } }) } }] }])
   }
   // The footage these scenes show, taken afresh. When it runs a different length the director fits the scenes to it.
   async function refilm(ids, name) { const r = await act('refilm', ids); if (!r) return
