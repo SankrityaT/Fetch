@@ -136,7 +136,8 @@ function install() {
     plain.remove()
     // the typefaces it is set in, from every sheet that can be read, and the ones that cannot
     const faces = [], sheets = []
-    const read = (rules, href) => { for (const x of rules) { if (x instanceof CSSFontFaceRule) faces.push({ css: x.cssText, base: href || location.href }); else if (x.cssRules) read(x.cssRules, href); else if (x.styleSheet) { try { read(x.styleSheet.cssRules, x.styleSheet.href) } catch { sheets.push(x.styleSheet.href) } } } }
+    // a page inside this one has its own classes, so a face is told by its kind and not by instanceof
+    const read = (rules, href) => { for (const x of rules) { if (x.type === 5) faces.push({ css: x.cssText, base: href || location.href }); else if (x.cssRules) read(x.cssRules, href); else if (x.styleSheet) { try { read(x.styleSheet.cssRules, x.styleSheet.href) } catch { sheets.push(x.styleSheet.href) } } } }
     for (const s of [...document.styleSheets, ...document.adoptedStyleSheets]) { try { read(s.cssRules, s.href) } catch { if (s.href) sheets.push(s.href) } }
     let ground = null; for (let n = root; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/, 0\)$|transparent/.test(c)) { ground = c; break } }
     const cs = getComputedStyle(root)
