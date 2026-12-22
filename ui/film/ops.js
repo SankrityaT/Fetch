@@ -109,6 +109,17 @@ module.exports = ({ askPerson, prefs }) => {
       const r = await Service.shoot(f.id, args.scenes)
       return { ...r, ...brief(Store.get(f.id)) }
     },
+    // A recording the person has already made, as a scene's footage. Theirs to point at: one
+    // that is not in their library and was not named by them is not opened.
+    async 'film.use'(args = {}) {
+      const f = film(args), file = String(args.path || '')
+      if (f.kind === 'launch') throw new Error('A launch film is composed from the product. A recording can be a scene of a walkthrough.')
+      if (!/\.(mov|mp4|webm|mkv|m4v)$/i.test(file) || !fs.existsSync(file)) throw new Error('That is not a video on this Mac.')
+      const root = path.dirname(path.dirname(Store.dirOf(f.id))), real = fs.realpathSync(file)
+      if (!real.startsWith(fs.realpathSync(root) + path.sep) && !Crew.gave(f.id, file)) throw new Error('The person did not point at that file. Ask them to, with @ or by dropping it in.')
+      await Service.attach(f.id, String(args.scene || ''), file)
+      return brief(Store.get(f.id))
+    },
     async 'film.cut'(args = {}) { const f = film(args), r = await Service.cut(f.id); return { path: r.file, seconds: r.seconds, notes: r.notes } },
     async 'film.watch'(args = {}) {
       const f = film(args), v = Service.view(f.id), dir = path.join(v.dir, 'parts')

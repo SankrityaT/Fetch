@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="./ui/settings.css">
 <link rel="stylesheet" href="./ui/shell.css">
 <link rel="stylesheet" href="./ui/film/studio.css">
+<link rel="stylesheet" href="./ui/bussin/bussin.css">
 </head>
 <body>
 <!-- The icons live in the page. Pointing each one at the file outside had it looked up again
@@ -73,21 +74,7 @@
            recording today" is a question, and a button is not an answer to one. The
            direct path stays first in the chip row, because someone who just wants to
            press record should not have to type a sentence to get there. -->
-      <form class="hero-ask" id="heroAsk">
-        <!-- the same @ picker the chat pane has: this is the front door, and pointing at
-             a take by name has to work here or it does not work where people start -->
-        <div class="popover chat-mention" id="heroMention" hidden></div>
-        <div class="chat-ctx" id="heroCtx" hidden></div>
-        <div class="att-tray" id="heroAtt" hidden></div>
-        <textarea id="heroInput" rows="1" autocomplete="off"
-          placeholder="Record my Chrome window, then caption it"></textarea>
-        <div class="hero-ask-foot">
-          <button type="button" class="hero-engine" id="heroEngine"></button>
-          <span class="hero-ask-grow"></span>
-          <button type="submit" class="hero-send" id="heroSend" disabled>
-            <svg class="icon-sm"><use href="#i-arrow-right"/></svg></button>
-        </div>
-      </form>
+      <div class="hero-ask" id="heroAsk"></div>
 
       <div class="hero-chips" id="heroChips">
         <button class="chip chip-lg hero-chip hero-chip-go" id="setupBtn">
@@ -173,6 +160,9 @@
 <script src="./ui/activity.js"></script>
 <script src="./ui/tooltip.js"></script>
 <script src="./ui/model-picker.js"></script>
+<script src="./ui/bussin/bussin.js"></script>
+<script src="./ui/chat-refs.js"></script>
+<script src="./ui/ask.js"></script>
 <script src="./ui/chat.js"></script>
 <script src="./ui/shell.js"></script>
 <script src="./ui/film/studio.js"></script>

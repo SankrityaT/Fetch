@@ -143,6 +143,23 @@ is known and the recorded chrome has been cropped away, so a drawn bar never sit
 a real product's. They are covered by Fetch's own licence along with the rest of the
 repository.
 
+## Interface components (`ui/bussin/`)
+
+The message box, its model picker and the menus around it come from Bussin UI, which
+belongs to the same person as Fetch. The built files also contain:
+
+- **React** and **React DOM**, MIT, Copyright (c) Meta Platforms, Inc. and affiliates.
+- **Tailwind CSS** (the generated stylesheet), MIT, Copyright (c) Tailwind Labs, Inc.
+- Marks of the model makers, drawn from **svgl** (MIT) and **models.dev** (MIT). The marks
+  themselves belong to their owners and are used only to name the model being picked.
+
+The MIT licence: permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files, to deal in the software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of it, subject to the above copyright notice
+and this permission notice being included in all copies or substantial portions of it. The
+software is provided "as is", without warranty of any kind.
+
 ## Mascot artwork
 
 The Biscuit artwork in `assets/mascot/` was generated with AI image tools and is

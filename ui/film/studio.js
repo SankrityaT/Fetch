@@ -53,7 +53,7 @@
   async function refresh() {
     st.list = await ipcRenderer.invoke('films-list')
     window.side.films(st.list)
-    paintRecent()
+    paintRecent(); paintPicks()
   }
   const view = () => document.documentElement.dataset.view
   function paintRecent() {
@@ -70,7 +70,6 @@
 
   // ── where a film starts ──────────────────────────────────────────────────
   const start = { kind: 'launch', seconds: 25, aspect: '16:9' }
-  const chip = (k, ic, words) => `<button type="button" class="chip" data-menu="${k}" aria-haspopup="menu">${icon(ic, 'icon-xs')}<span>${esc(words)}</span>${icon('caret-down', 'icon-xs')}</button>`
   const likeOf = () => st.list.find(f => f.id === start.like)
   function paintHome() {
     $id('homeMount').innerHTML = `<div class="home">
@@ -78,13 +77,7 @@
         <img class="biscuit hero-dog" id="homeDog" src="${dog('idle')}" alt="">
         <h1 class="hero-title">What are we making <em class="accent">today</em>?</h1>
         <p class="hero-sub">Say what people should see. Biscuit directs it, films it and cuts it.</p>
-        <form class="hero-ask" id="homeAsk">
-          <textarea id="homeText" rows="2" placeholder="Show how a week of dinners gets planned in one sentence"></textarea>
-          <label class="ask-url">${icon('link-simple')}<input id="homeUrl" type="text" spellcheck="false" autocomplete="off" placeholder="Where the product is: marlow.app, or localhost:3000"></label>
-          <div class="hero-ask-foot"><span class="chips" id="homePicks"></span><span class="hero-ask-grow"></span>
-            <button type="button" class="btn btn-sm btn-ghost" id="homeWhole" data-tip="Direct it and make it, without stopping for you to look">Make it all</button>
-            <button type="submit" class="btn btn-sm btn-primary" id="homeWrite">Direct it</button></div>
-        </form>
+        <div class="hero-ask" id="homeAsk"></div>
         <div class="hero-chips" id="homeOr">
           <button class="chip chip-lg hero-chip" data-start="record">${icon('record-fill')} Just record</button>
           <button class="chip chip-lg hero-chip" data-start="tour">${icon('cursor')} Tour of a page</button>
@@ -92,49 +85,59 @@
         </div>
       </div>
       <section class="home-recent" id="homeRecent" hidden></section></div>`
+    const host = $id('homeAsk')
+    if (home) home.off()
+    home = Ask.mount(host, { key: 'home', can: ['project', 'film', 'recording'], product: true, onSend: begin, modes: MODES,
+      placeholder: 'What should people see? Type @ to pick your product, or paste its address' })
     paintPicks(); paintCrewLine(); paintRecent()
-    $id('homePicks').onclick = e => { const b = e.target.closest('[data-menu]'); if (b) pickMenu(b) }
-    $id('homeText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); begin(false) } })
-    $id('homeAsk').onsubmit = e => { e.preventDefault(); begin(false) }
-    $id('homeWhole').onclick = () => begin(true)
-    $id('homeOr').onclick = e => { const b = e.target.closest('[data-start]'); if (b) begin(false, b.dataset.start) }
-    const ask = $id('homeAsk'), face = p => { const d = $id('homeDog'); if (d && !d.src.endsWith(`/${p}.png`)) { d.src = dog(p); d.classList.remove('face-swap'); void d.offsetWidth; d.classList.add('face-swap') } }
-    ask.addEventListener('focusin', () => face('curious')); ask.addEventListener('focusout', () => face('idle'))
+    $id('homeOr').onclick = e => { const b = e.target.closest('[data-start]'); if (b) other(b.dataset.start) }
+    const face = p => { const d = $id('homeDog'); if (d && !d.src.endsWith(`/${p}.png`)) { d.src = dog(p); d.classList.remove('face-swap'); void d.offsetWidth; d.classList.add('face-swap') } }
+    host.addEventListener('focusin', () => face('curious')); host.addEventListener('focusout', () => face('idle'))
   }
-  // Four choices, each on a chip that says what is chosen. What it could be instead is in
-  // the menu the chip opens.
+  let home = null
+  const MODES = [{ id: 'script', name: 'Show me first', note: 'Biscuit writes it, then stops for you to look.', icon: 'read' }, { id: 'whole', name: 'Make it all', note: 'Written, filmed and cut without stopping.', icon: 'run' }]
+  // Four choices, on the strip above the box. Each says what is chosen, and opens what it could be instead.
   function paintPicks() {
+    if (!home) return
     const l = likeOf(); if (start.like && !l) start.like = null
-    $id('homePicks').innerHTML = chip('kind', KINDS.find(k => k[0] === start.kind)[3], KINDS.find(k => k[0] === start.kind)[1]) + chip('seconds', 'clock', `${start.seconds}s`) + chip('aspect', 'crop', SHAPES[start.aspect][0]) +
-      (start.kind === 'launch' && st.list.some(f => f.direction) ? chip('like', 'magic-wand', l ? `Like ${l.name.slice(0, 18)}` : 'Its own look') : '')
-    $id('homeWrite').textContent = start.kind === 'launch' ? 'Direct it' : 'Write it'
-  }
-  function pickMenu(b) {
-    const k = b.dataset.menu, rows = k === 'kind' ? KINDS.map(([v, w, d, i]) => [v, w, i, d]) : k === 'seconds' ? LENGTHS[start.kind].map(n => [n, `${n} seconds`, 'clock']) : k === 'aspect' ? Object.entries(SHAPES).map(([v, [w]]) => [v, w, 'crop', { '16:9': 'For a site or YouTube', '1:1': 'For a feed', '9:16': 'For a phone' }[v]])
-      : [['', 'Its own look', 'magic-wand', 'Worked out from this product. No two alike.'], ...st.list.filter(f => f.direction).slice(0, 6).map(f => [f.id, `Like ${f.name}`, 'film-strip', f.direction])]
-    menu(b, rows, k === 'like' ? start.like || '' : start[k], v => { start[k] = k === 'seconds' ? +v : v || null; if (k === 'kind') { start.seconds = LENGTHS[start.kind][1]; start.like = null } paintPicks() })
+    const set = (k, v) => { start[k] = v; if (k === 'kind') { start.seconds = LENGTHS[v][1]; start.like = null } paintPicks() }
+    const place = (k, icon, options, cur) => ({ icon, name: (options.find(o => o.id === String(cur)) || options[0]).name, options, onPick: v => set(k, k === 'seconds' ? +v : v || null) })
+    home.set({ places: [
+      place('kind', start.kind === 'launch' ? 'slides' : 'see', KINDS.map(([id, name, note]) => ({ id, name, note, icon: id === 'launch' ? 'slides' : 'see' })), start.kind),
+      place('seconds', 'clock', LENGTHS[start.kind].map(n => ({ id: String(n), name: `${n} seconds` })), start.seconds),
+      place('aspect', 'large', Object.entries(SHAPES).map(([id, [name]]) => ({ id, name, note: { '16:9': 'For a site or YouTube', '1:1': 'For a feed', '9:16': 'For a phone' }[id] })), start.aspect),
+      ...(start.kind === 'launch' && st.list.some(f => f.direction) ? [place('like', 'tune', [{ id: '', name: 'Its own look', note: 'Worked out from this product. No two alike.' }, ...st.list.filter(f => f.direction).slice(0, 6).map(f => ({ id: f.id, name: `Like ${f.name}`, note: f.direction }))], start.like || '')] : []),
+    ] })
   }
   function paintCrewLine() {
-    if (!$id('homeWrite')) return
-    $id('homeWrite').hidden = $id('homeWhole').hidden = !st.crew
+    if (home) home.set({ trouble: st.crew ? undefined : { says: 'No agent is on this Mac yet. Install Claude Code or Codex, or start from a blank script.', hold: true } })
   }
-  async function begin(whole, how) {
+  // What is about to be filmed has to be there to film, and that is said before anything is written
+  const reach = m => { if (m.source && !m.source.use) { say(m.source.warn || 'That product cannot be opened yet.', 'bad', 7000); throw new Error('not there') } }
+  const fresh = async (m, more) => { const r = await ipcRenderer.invoke('film-new', { ask: m.text, source: m.source, ...start, ...more }); if (!r.ok) { say(r.error, 'bad'); throw new Error(r.error) } start.like = null; paintPicks(); return r.value }
+  // The product itself is not listed again: the copy chosen for it may not be the one the @ named
+  const withIt = m => ({ refs: m.refs.filter(r => !(r.kind === 'project' && m.source && m.source.at === r.path)), files: m.files, words: m.words, names: namesOf(m) })
+  const namesOf = m => m.attachments.filter(a => a.path).map(a => a.name)
+  async function begin(m) {
+    if (!m.text) { say('Say what the film is about first. One sentence is enough.'); throw new Error('nothing said') }
+    reach(m)
+    const id = await fresh(m)
+    open(id).then(() => act('make', m.text, m.mode === 'whole', withIt(m))).then(after)
+  }
+  async function other(how) {
     if (how === 'record') return show('record')
-    const ask = $id('homeText').value.trim(), at = $id('homeUrl').value.trim()
-    if (!how && !ask) { $id('homeText').focus(); return say('Say what the film is about first. One sentence is enough.') }
-    if (how === 'tour' && !at) { $id('homeUrl').focus(); return say('Say where the page is first.') }
-    const r = await ipcRenderer.invoke('film-new', { ask, url: at, ...start, ...(how ? { kind: 'walk', seconds: 45 } : {}) })
-    if (!r.ok) return say(r.error, 'bad')
-    $id('homeText').value = ''; $id('homeUrl').value = ''; start.like = null
-    await open(r.value)
-    if (how === 'tour') { await act('tour') } else if (how === 'blank') { await act('write', [{ title: '', say: '', steps: at ? [{ do: 'open' }] : [] }]); edit('S1') } else { const g = await act('make', ask, whole); after(g) }
+    const m = await home.gather()
+    if (how === 'tour' && !m.source) { home.focus(); return say('Say where the page is first: type @ to pick a project, or paste an address.') }
+    try { reach(m) } catch { return }
+    const id = await fresh(m, { kind: 'walk', seconds: 45 }); home.clear(); await open(id)
+    if (how === 'tour') await act('tour'); else { await act('write', [{ title: '', say: '', steps: m.source ? [{ do: 'open' }] : [] }]); edit('S1') }
   }
 
   // ── a film ───────────────────────────────────────────────────────────────
   async function open(id) {
-    if ($id('homeWrite')) $id('homeWrite').blur()
+    if (document.activeElement) document.activeElement.blur()
     window.side.opened(id)
-    if (st.id !== id) { Object.assign(st, { id, film: null, at: null, showing: 'scene', talk: [], live: null, reading: false, peek: null }); $id('filmMount').innerHTML = '' }
+    if (st.id !== id) { Object.assign(st, { id, film: null, at: null, showing: 'scene', talk: [], live: null, reading: false, peek: null }); if (talkBox) { talkBox.off(); talkBox = null } $id('filmMount').innerHTML = '' }
     show('film')
     const f = await act('get')
     if (!f) return show('films')
@@ -158,8 +161,7 @@
           <div class="stage-wrap"><div class="stage-pic" id="stagePic"></div></div>
           <div class="stage-bar" id="stageBar"></div>
           <div class="talk" id="talk"></div>
-          <form class="talk-ask" id="talkAsk"><textarea id="talkText" rows="1" placeholder="Tell Biscuit what to change"></textarea>
-            <button class="hero-send" type="submit" id="talkSend" aria-label="Send" disabled>${icon('arrow-right')}</button></form>
+          <div class="talk-ask" id="talkAsk"></div>
         </section>
       </div>
       <footer class="strip" id="strip" aria-label="The film, by length"></footer></div>`
@@ -178,10 +180,7 @@
     wireStripDrag($id('strip'))
     new ResizeObserver(() => { const k = $id('talk'); if (k && k.toEnd) k.scrollTop = k.scrollHeight }).observe($id('talk'))
     $id('talk').addEventListener('scroll', e => { const k = e.currentTarget; k.toEnd = k.scrollTop + k.clientHeight > k.scrollHeight - 24 }, { passive: true })
-    $id('talkAsk').onsubmit = e => { e.preventDefault(); ask() }
-    const t = $id('talkText')
-    t.oninput = () => { $id('talkSend').disabled = !t.value.trim() }
-    t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask() } }
+    talkBox = Ask.mount($id('talkAsk'), { key: `film.${st.id}`, can: ['scene', 'recording', 'film', 'project'], finish: 'compact', placeholder: 'Tell Biscuit what to change', onSend: told, onStop: () => act('stop') })
     $id('talk').onclick = e => { const b = e.target.closest('[data-fix]'); if (b) ask(b.dataset.fix, b.dataset.scene || null); if (e.target.closest('[data-stop]')) act('stop'); const m = e.target.closest('.said-more'); if (m) { const s = m.closest('.said'), on = s.dataset.long === 'true'; s.dataset.long = String(!on); m.textContent = on ? 'Less' : 'More' } }
   }
   // How long it is, and what was asked for only when the two are really apart
@@ -209,8 +208,8 @@
     $id('filmUndo').disabled = !f.undo.undo || !!f.busy; $id('filmRedo').disabled = !f.undo.redo || !!f.busy
     const on = f.busy || w
     b.className = `btn film-next ${on ? 'is-busy' : 'btn-primary'}`
-    const face = f.busy ? `<span class="ring" style="--p:${f.busy.of ? f.busy.done / f.busy.of : 0.1}"></span>${busyWord(f.busy)}${f.busy.of === 100 ? ` ${f.busy.done}%` : f.busy.of > 1 ? ` ${Math.min(f.busy.of, f.busy.done + 1)} of ${f.busy.of}` : ''}<em>Stop</em>`
-      : w ? `<span class="ring spin" style="--p:.25"></span>${f.scenes.length ? 'Changing it' : launch() ? 'Directing' : 'Writing'}<em>Stop</em>` : esc(f.next.label)
+    const face = f.busy ? `<span class="turning" style="--p:${f.busy.of ? f.busy.done / f.busy.of : 0.1}"></span>${busyWord(f.busy)}${f.busy.of === 100 ? ` ${f.busy.done}%` : f.busy.of > 1 ? ` ${Math.min(f.busy.of, f.busy.done + 1)} of ${f.busy.of}` : ''}<em>Stop</em>`
+      : w ? `<span class="turning spin" style="--p:.25"></span>${f.scenes.length ? 'Changing it' : launch() ? 'Directing' : 'Writing'}<em>Stop</em>` : esc(f.next.label)
     if (b.sig !== face) { b.sig = face; b.innerHTML = face }
     b.hidden = !on && f.next.do === 'write' && !st.crew
   }
@@ -218,7 +217,7 @@
     const f = st.film
     if (f.busy || st.live) return act('stop')
     if (f.next.do === 'export') return exportSheet()
-    if (f.next.do === 'write') { if (f.brief.ask) return after(await act('make', f.brief.ask, false)); return $id('talkText').focus() }
+    if (f.next.do === 'write') { if (f.brief.ask) return after(await act('make', f.brief.ask, false)); return talkBox.focus() }
     if (f.next.do === 'record') { pick(f.next.scenes[0]); return record(f.next.scenes[0]) }
     after(await act('go'))
   }
@@ -244,8 +243,10 @@
         ${(d.from || []).length ? `<div class="kv"><span>Comes from</span><ul>${d.from.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${SAID.filter(([k]) => d[k]).map(([k, w]) => `<div class="kv"><span>${w}</span><p>${esc(d[k])}</p></div>`).join('')}
         <div class="direction-do">${st.crew ? `<button class="btn btn-sm" data-dir="another" ${off}>Try another direction</button>` : ''}<button class="btn btn-sm btn-ghost" data-dir="follow">New film in this look</button></div></div>`
       row.onclick = async e => { const b = e.target.closest('[data-dir]'); if (!b) return
-        if (b.dataset.dir === 'follow') { start.kind = 'launch'; start.like = f.id; show('films'); paintHome(); $id('homeUrl').value = f.product.url || ''; return $id('homeText').focus() }
-        const id = await act('another'); if (id) { await open(id); after(await act('make', f.brief.ask, false)) } } }
+        if (b.dataset.dir === 'follow') { start.kind = 'launch'; start.like = f.id; start.seconds = LENGTHS.launch.includes(f.brief.seconds) ? f.brief.seconds : 25; start.aspect = f.aspect; show('films'); paintPicks()
+          const s = f.product.source; if (s && s.path) home.point({ id: `project:${s.path}`, name: f.product.name || s.path.split('/').pop(), icon: 'folder', data: { kind: 'project', name: f.product.name, path: s.path } }); else if (f.product.url) home.type(`${home.draft.text} ${f.product.url} `.trimStart())
+          return home.focus() }
+        another() } }
     if (el.firstChild !== row) el.prepend(row)
   }
   function paintScript() {
@@ -282,7 +283,7 @@
     el.append(add)
   }
   const stillOf = s => s.still || (s.take && s.take.still)
-  const thumb = (s, t, busy) => `<button class="scene-at" data-do="pick" tabindex="-1" aria-label="Show it" ${stillOf(s) ? `style="background-image:url('${url(stillOf(s))}')"` : ''}>${busy ? '<span class="ring spin" style="--p:.3"></span>' : stillOf(s) ? '' : icon(s.kind === 'card' ? 'text-t' : s.by === 'you' ? 'video-camera' : 'monitor')}<small>${clock(t)}</small></button>`
+  const thumb = (s, t, busy) => `<button class="scene-at" data-do="pick" tabindex="-1" aria-label="Show it" ${stillOf(s) ? `style="background-image:url('${url(stillOf(s))}')"` : ''}>${busy ? '<span class="turning spin" style="--p:.3"></span>' : stillOf(s) ? '' : icon(s.kind === 'card' ? 'text-t' : s.by === 'you' ? 'video-camera' : 'monitor')}<small>${clock(t)}</small></button>`
   // A composed scene: every line on it, how long it stays, and what it stands on
   function drawShot(row, s, t, i) {
     const f = st.film, on = s.id === st.at, m = s.motion, busy = f.busy && f.busy.scene === s.id, kind = m.ground && m.ground.kind, lines = Object.entries(m.words)
@@ -292,7 +293,7 @@
       ${on ? lines.map(([k, v], n) => (on ? `<div class="${n ? 'scene-word' : 'scene-say'}" data-f="word" data-k="${esc(k)}" contenteditable="true" role="textbox" aria-label="Words" spellcheck="false" data-ph="No words">${slant(v)}</div>` : `<p class="${n ? 'scene-word' : 'scene-say'}">${slant(v)}</p>`)).join('') || `<p class="scene-say soft">${esc(s.title || 'No words')}</p>` : ''}
       ${on ? `<div class="kv"><span>Lasts</span><span class="stepper"><button class="btn btn-sm btn-ghost btn-icon" data-do="less" aria-label="Shorter" ${m.beats <= 2 ? 'disabled' : ''}><span aria-hidden="true">\u2212</span></button><b>${s.seconds.toFixed(1)}s</b><button class="btn btn-sm btn-ghost btn-icon" data-do="more" aria-label="Longer">${icon('plus')}</button></span></div>
       ${kind ? `<div class="kv"><span>Stands on</span><span class="pick-set" data-set="ground">${GROUNDS.filter(([k]) => (st.wide === s.id ? k !== 'own' || kind === k : f.scenes.some(x => x.motion && x.motion.ground && x.motion.ground.kind === k))).map(([k, w]) => `<button data-v="${k}" aria-pressed="${kind === k}" ${k === 'own' && kind !== k ? 'disabled' : ''}>${w}</button>`).join('')}${st.wide === s.id ? '' : '<button data-do="wide">Others</button>'}</span></div>` : ''}
-      <div class="scene-tail"><span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
+      <div class="scene-tail">${st.crew ? '<button class="btn btn-sm btn-ghost" data-do="about">Ask about this scene</button>' : ''}<span class="grow"></span>${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>` : ''}</div>`
     row.querySelectorAll('[contenteditable]').forEach(wordField)
   }
   // Words are edited the way they are set: a slanted word is slanted here too, and Command I
@@ -319,7 +320,7 @@
   }
   function detail(s, i) {
     const f = st.film, bad = s.take && s.take.failed, b = f.busy && f.busy.scene === s.id ? f.busy : null
-    const tail = `<div class="scene-tail"><button class="btn btn-sm btn-ghost" data-do="line" data-tip="Read this line in your own voice">${icon('microphone')} ${s.voice && s.voice.kind === 'you' ? 'Read it again' : 'Read it yourself'}</button><button class="btn btn-sm btn-ghost btn-icon" data-do="hear" data-tip="Hear the line">${icon('speaker-high')}</button><span class="grow"></span>
+    const tail = `<div class="scene-tail"><button class="btn btn-sm btn-ghost" data-do="line" data-tip="Read this line in your own voice">${icon('microphone')} ${s.voice && s.voice.kind === 'you' ? 'Read again' : 'Read it'}</button><button class="btn btn-sm btn-ghost btn-icon" data-do="hear" data-tip="Hear the line">${icon('speaker-high')}</button>${st.crew ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="about" data-tip="Ask Biscuit about this scene">${icon('paw-print')}</button>` : ''}<span class="grow"></span>
       ${i ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="up" data-tip="Earlier">${icon('caret-down', 'icon-sm flip')}</button>` : ''}${i < f.scenes.length - 1 ? `<button class="btn btn-sm btn-ghost btn-icon" data-do="down" data-tip="Later">${icon('caret-down')}</button>` : ''}<button class="btn btn-sm btn-ghost btn-icon" data-do="drop" data-tip="Take this scene out">${icon('trash')}</button></div>`
     if (s.kind === 'card') return tail
     const steps = s.by === 'you' ? '' : `<div class="kv"><span>Steps</span><ol class="steps">${s.stepsSaid.map((x, n) => `<li data-n="${n}" data-is="${bad && bad.step === n ? 'bad' : b && b.stepAt != null ? (n < b.stepAt ? 'done' : n === b.stepAt ? 'now' : '') : ''}"><input data-f="step" data-n="${n}" value="${esc(x)}" spellcheck="false"></li>`).join('')}
@@ -351,7 +352,7 @@
     if (id !== st.at) { const words = e.target.matches('textarea'), pos = words ? e.target.selectionStart : 0; pick(id); if (words) { const t = $id('script').querySelector(`[data-id="${id}"] textarea.scene-say`); if (t) { t.focus(); t.setSelectionRange(pos, pos) } } return }
     if (!d) return
     const i = st.film.scenes.findIndex(s => s.id === id), s = st.film.scenes[i]
-    ;({ less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => act('remove', id), shoot: () => shoot(id), signin: signIn, again: () => record(id), 't-words': () => act('settle', id, 'words'), 't-voice': () => act('settle', id, 'voice'), 't-keep': () => act('settle', id, 'keep'),
+    ;({ about: () => about(id), less: () => act('write', [{ id, beats: s.motion.beats - 1 }]), more: () => act('write', [{ id, beats: s.motion.beats + 1 }]), up: () => act('move', id, i - 1), down: () => act('move', id, i + 1), drop: () => act('remove', id), shoot: () => shoot(id), signin: signIn, again: () => record(id), 't-words': () => act('settle', id, 'words'), 't-voice': () => act('settle', id, 'voice'), 't-keep': () => act('settle', id, 'keep'),
       hear: () => hear(id), line: () => readLine(id), allow: async () => { await act('allow', id, s.take.failed.step); shoot(id) },
       mend: () => ask(`Scene ${id} could not be filmed: ${s.take.failed.why} Find another way.`, id) })[d.dataset.do]?.()
   }
@@ -508,18 +509,18 @@
     el.hidden = !f.scenes.length
     const spans = f.fresh ? new Map(f.cut.spans.map(s => [s.id, s.end - s.start])) : null
     const sig = JSON.stringify([f.scenes.map(s => [s.id, s.seconds, s.state, s.still || (s.take && s.take.still), s.card]), f.fresh, f.busy && f.busy.scene])
-    if (el.sig === sig) return el.querySelectorAll('.block').forEach(b => { b.dataset.on = String(b.dataset.id === st.at) })
+    if (el.sig === sig) return el.querySelectorAll('.piece').forEach(b => { b.dataset.on = String(b.dataset.id === st.at) })
     el.sig = sig
     el.innerHTML = `<div class="strip-in">${f.scenes.map(s => { const n = spans ? spans.get(s.id) || s.seconds : s.seconds, pic = s.still || (s.take && s.take.still)
-      return `<button class="block" draggable="true" data-id="${s.id}" data-on="${s.id === st.at}" data-state="${s.state}" data-busy="${!!(f.busy && f.busy.scene === s.id)}" style="flex-grow:${n};${pic ? `background-image:url('${url(pic)}')` : ''}" aria-label="${esc(s.title || s.say || 'Scene')}, ${Math.round(n)} seconds">${s.kind === 'card' ? `<i>${esc(s.card.headline)}</i>` : pic ? '' : `<i class="plain">${esc(s.title || s.show || s.say)}</i>`}<small>${launch(f) ? n.toFixed(1) : Math.round(n)}s</small></button>` }).join('')}<span id="stripHead" class="strip-head" hidden></span></div>`
+      return `<button class="piece" draggable="true" data-id="${s.id}" data-on="${s.id === st.at}" data-state="${s.state}" data-busy="${!!(f.busy && f.busy.scene === s.id)}" style="flex-grow:${n};${pic ? `background-image:url('${url(pic)}')` : ''}" aria-label="${esc(s.title || s.say || 'Scene')}, ${Math.round(n)} seconds">${s.kind === 'card' ? `<i>${esc(s.card.headline)}</i>` : pic ? '' : `<i class="plain">${esc(s.title || s.show || s.say)}</i>`}<small>${launch(f) ? n.toFixed(1) : Math.round(n)}s</small></button>` }).join('')}<span id="stripHead" class="strip-head" hidden></span></div>`
     tick()
   }
   function wireStripDrag(el) {
     let from = null
-    el.addEventListener('dragstart', e => { const b = e.target.closest('.block'); if (!b) return; from = b.dataset.id; e.dataTransfer.effectAllowed = 'move'; b.classList.add('lifted') })
+    el.addEventListener('dragstart', e => { const b = e.target.closest('.piece'); if (!b) return; from = b.dataset.id; e.dataTransfer.effectAllowed = 'move'; b.classList.add('lifted') })
     el.addEventListener('dragend', () => { from = null; el.querySelectorAll('.lifted,.into').forEach(n => n.classList.remove('lifted', 'into')) })
-    el.addEventListener('dragover', e => { const b = e.target.closest('.block'); if (!from || !b) return; e.preventDefault(); el.querySelectorAll('.into').forEach(n => n.classList.remove('into')); if (b.dataset.id !== from) b.classList.add('into') })
-    el.addEventListener('drop', e => { const b = e.target.closest('.block'); if (!from || !b || b.dataset.id === from) return; e.preventDefault(); act('move', from, st.film.scenes.findIndex(s => s.id === b.dataset.id)) })
+    el.addEventListener('dragover', e => { const b = e.target.closest('.piece'); if (!from || !b) return; e.preventDefault(); el.querySelectorAll('.into').forEach(n => n.classList.remove('into')); if (b.dataset.id !== from) b.classList.add('into') })
+    el.addEventListener('drop', e => { const b = e.target.closest('.piece'); if (!from || !b || b.dataset.id === from) return; e.preventDefault(); act('move', from, st.film.scenes.findIndex(s => s.id === b.dataset.id)) })
   }
 
   // Lines a second reader would not put its name to, said as something to look at
@@ -530,22 +531,52 @@
     const el = $id('talk'), f = st.film, l = st.live
     const notes = f.busy || l ? [] : [...doubts(f), ...(f.fresh ? f.notes.filter(n => n.level !== 'info') : [])]
     const sig = JSON.stringify([st.talk.length, l, st.reading, notes, !!st.crew])
-    $id('talkAsk').hidden = !st.crew
+    $id('talkAsk').hidden = !st.crew; paintBox()
     if (el.sig === sig) return
     el.sig = sig
     const spent = ms => { const s = Math.max(1, Math.round((ms || 0) / 1000)); return s < 90 ? `${s}s` : `${Math.round(s / 60)} min` }
     const worked = m => (m.work && m.work.length ? `<details><summary>Worked for ${spent(m.ms)}, ${m.work.length} step${m.work.length === 1 ? '' : 's'}</summary><ul>${m.work.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '')
-    el.innerHTML = `${st.talk.slice(-30).map(m => (m.who === 'you' ? `<p class="said-you">${esc(m.text)}</p>` : `<div class="said" ${m.bad ? 'data-bad' : ''} ${String(m.text).length > 230 ? 'data-long="true"' : ''}><img src="${dog(m.bad ? 'sad' : 'idle')}" alt="Biscuit"><div class="said-in">${worked(m)}<div class="said-text">${md(m.text)}</div>${String(m.text).length > 230 ? '<button class="said-more">More</button>' : ''}</div></div>`)).join('')}
+    el.innerHTML = `${st.talk.slice(-30).map(m => (m.who === 'you' ? `<p class="said-you">${esc(m.text)}</p>${m.along ? `<p class="said-along">With ${esc(m.along.join(', '))}</p>` : ''}` : `<div class="said" ${m.bad ? 'data-bad' : ''} ${String(m.text).length > 230 ? 'data-long="true"' : ''}><img src="${dog(m.bad ? 'sad' : 'idle')}" alt="Biscuit"><div class="said-in">${worked(m)}<div class="said-text">${md(m.text)}</div>${String(m.text).length > 230 ? '<button class="said-more">More</button>' : ''}</div></div>`)).join('')}
       ${l ? `<div class="said now"><img src="${dog('thinking')}" alt="Biscuit"><div class="said-in"><p><span class="dots"></span>${esc(l.line || l.said || 'Thinking')}</p></div></div>` : st.reading ? `<div class="said now"><img src="${dog('thinking')}" alt="Biscuit"><div class="said-in"><p><span class="dots"></span>Checking your words against the product</p></div></div>` : ''}
       ${notes.map(n => `<div class="said note"><p>${n.scene ? `<b>${esc((f.scenes.find(s => s.id === n.scene) || {}).title || n.scene)}.</b> ` : ''}${esc(n.say)}</p>${st.crew ? `<button class="btn btn-sm btn-ghost" data-fix="${esc(`${n.say} ${n.fix || 'Fix it.'}`)}" data-scene="${n.scene || ''}">Fix this</button>` : ''}</div>`).join('')}`
     el.toEnd = true; el.scrollTop = el.scrollHeight        // long things are folded, so the end is the newest thing whole
   }
+  let talkBox = null
+  const COMMANDS = [['make', 'Film what is missing and cut it', 'run'], ['direction', 'A second film of this product, unlike this one', 'compare'], ['tall', 'Laid out again for a phone', 'phone'], ['square', 'Laid out again for a feed', 'tiles'], ['save', 'Save the film as an MP4', 'download'], ['undo', 'Take back the last change', 'undo']].map(([id, note, icon]) => ({ id, name: id, note, icon }))
+  const ASKS = { launch: ['Make the opening stronger', 'Let the product fill more of the frame', 'Cut the weakest scene'], walk: ['Tighten every line', 'Move in closer on what matters', 'End on the result'] }
+  // The box knows what the film is doing: it says it, offers Stop, and holds the next message in line
+  function paintBox() {
+    if (!talkBox) return
+    const f = st.film, l = st.live, on = !!(l || f.busy), could = f.scenes.length && !on
+    talkBox.refs(f)
+    talkBox.set({ busy: on, // what Biscuit is thinking is said right above the box already
+      doing: f.busy && !l ? { icon: 'video', says: busyWord(f.busy), what: f.busy.of > 1 && f.busy.of !== 100 ? `${Math.min(f.busy.of, f.busy.done + 1)} of ${f.busy.of}` : undefined } : undefined,
+      commands: COMMANDS.filter(c => (c.id === 'make' ? f.scenes.length && f.next.do !== 'export' : c.id === 'direction' ? launch(f) && f.direction && f.direction.idea : c.id === 'tall' ? f.scenes.length && f.aspect !== '9:16' : c.id === 'square' ? f.scenes.length && f.aspect !== '1:1' : c.id === 'save' ? f.fresh : f.undo.undo)),
+      asks: could ? ASKS[launch(f) ? 'launch' : 'walk'].map(says => ({ says })) : undefined })
+  }
+  function about(id) {
+    const i = st.film.scenes.findIndex(s => s.id === id), s = st.film.scenes[i]
+    talkBox.change({ about: { id, name: s.title || `Scene ${i + 1}`, icon: 'play', asks: ['Say it shorter', 'Hold it longer', 'Show another part of the product'].map(says => ({ says })) } }); talkBox.focus()
+  }
+  async function told(m) {
+    const go = /^\/(\w+)\s*$/.exec(m.text)
+    if (go) { const f = st.film, does = { make: async () => after(await act('go')), direction: another, tall: () => reshape('9:16'), square: () => reshape('1:1'), save: () => exportSheet(), undo: () => act('undo') }[go[1]]; if (does) { void f; return void does() } }
+    // Command Enter: what it is doing now is not wanted any more
+    if (m.now && (st.live || st.film.busy)) { await act('stop'); for (let i = 0; i < 40 && (st.live || (st.film && st.film.busy)); i++) await new Promise(r => setTimeout(r, 150)) }
+    const text = m.text || (m.files.length ? 'Look at what I attached.' : m.words.length ? 'Read what I pasted.' : 'Look at what I pointed at.')
+    if (!st.film.scenes.length) return void act('make', text, false, withIt(m)).then(after)
+    act('ask', text, { scene: m.about ? m.about.id : null, refs: m.refs, attachments: m.files, words: m.words, names: namesOf(m) })
+  }
   async function ask(text, on) {
-    const t = $id('talkText'), v = (text || t.value).trim()
-    if (!v || st.live) return
-    if (!text) { t.value = ''; $id('talkSend').disabled = true }
-    if (!st.film.scenes.length) return after(await act('make', v, false))
-    await act('ask', v, { scene: on === undefined ? null : on })
+    if (!text || st.live) return
+    if (!st.film.scenes.length) return after(await act('make', text, false))
+    await act('ask', text, { scene: on === undefined ? null : on })
+  }
+  async function another() { const f = st.film, id = await act('another'); if (id) { await open(id); after(await act('make', f.brief.ask, false)) } }
+  async function reshape(to) {
+    const f = st.film, id = await act('reshape', to); if (!id) return
+    await open(id)
+    if (!launch(f)) after(await act('go')); else await act('ask', `This film is now ${SHAPES[to][0].toLowerCase()}. Lay every scene out again for that frame, keeping its story, words and timing.`)
   }
 
   // ── a scene of yours ─────────────────────────────────────────────────────
@@ -597,20 +628,7 @@
     setTimeout(() => document.addEventListener('pointerdown', away), 0)
     return p
   }
-  /** Rows of [value, words, icon, what it means], hung from the button that opened them. */
-  function menu(at, rows, cur, on) {
-    if ($id('filmPop') && $id('filmPop').from === at) return closePop()
-    const p = pop(at, rows.map(([v, w, i, d]) => `<button class="pop-row" role="menuitemradio" data-v="${esc(v)}" aria-checked="${String(v) === String(cur)}">${icon(i)}<span>${esc(w)}${d ? `<small>${esc(d)}</small>` : ''}</span>${String(v) === String(cur) ? icon('check') : ''}</button>`).join(''))
-    p.from = at; p.setAttribute('role', 'menu')
-    const r = at.getBoundingClientRect(), up = r.bottom + 8 + p.offsetHeight > innerHeight - 8
-    p.style.right = 'auto'; p.style.left = `${Math.min(r.left, innerWidth - p.offsetWidth - 12)}px`
-    p.style.top = up ? `${Math.max(8, r.top - 8 - p.offsetHeight)}px` : `${r.bottom + 8}px`; p.style.transformOrigin = up ? 'bottom left' : 'top left'
-    const all = [...p.querySelectorAll('button')]; (all.find(x => x.getAttribute('aria-checked') === 'true') || all[0]).focus({ preventScroll: true })
-    p.onkeydown = e => { const i = all.indexOf(document.activeElement), d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (d) { e.preventDefault(); all[(i + d + all.length) % all.length].focus() } if (e.key === 'Escape') at.focus() }
-    p.onclick = e => { const x = e.target.closest('button'); if (x) { closePop(); on(x.dataset.v); } }
-  }
-  const away = e => { const p = $id('filmPop'); if (p && p.from && p.from.contains(e.target)) return; away_(e) }
-  const away_ = e => { if (!e.target.closest('#filmPop')) closePop() }
+  const away = e => { if (!e.target.closest('#filmPop')) closePop() }
   const closePop = () => { document.removeEventListener('pointerdown', away); const p = $id('filmPop'); if (p) p.remove() }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop() })
 
@@ -670,7 +688,7 @@
       const b = e.target.closest('button'); if (!b) return
       closePop()
       if (b.dataset.warn) return ask(b.dataset.warn)
-      if (b.dataset.shape) { const id = await act('reshape', b.dataset.shape); if (id) { await open(id); if (!launch(f)) after(await act('go')); else await act('ask', `This film is now ${SHAPES[b.dataset.shape][0].toLowerCase()}. Lay every scene out again for that frame, keeping its story, words and timing.`) } return }
+      if (b.dataset.shape) return reshape(b.dataset.shape)
       if (b.dataset.out === 'show') return act('reveal')
       if (b.dataset.out === 'again' && launch(f)) { if (await act('relift')) after(await act('go')); return }
       if (b.dataset.out === 'again') { const ids = f.scenes.filter(s => s.kind === 'screen' && s.by === 'fetch').map(s => s.id); const r = await act('shoot', ids); if (r && !r.failed.length) after(await act('go')); return }
@@ -695,9 +713,9 @@
   const refreshSoon = () => { clearTimeout(soon); soon = setTimeout(refresh, 200) }
   ipcRenderer.on('films', refreshSoon)
   document.addEventListener('click', e => { const b = e.target.closest('[data-film]'); if (b) open(b.dataset.film) })
-  $id('sideNew').onclick = () => { show('films'); const t = $id('homeText'); if (t) t.focus() }
+  $id('sideNew').onclick = () => { show('films'); if (home) home.focus() }
   document.addEventListener('keydown', e => {
-    if (view() !== 'film' || !st.film || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) return
+    if (view() !== 'film' || !st.film || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName) || (document.activeElement && document.activeElement.closest('.bsn'))) return
     const i = st.film.scenes.findIndex(s => s.id === st.at)
     if (e.key === ' ') { e.preventDefault(); toggle() }
     if (e.key === 'ArrowDown' && st.film.scenes[i + 1]) { e.preventDefault(); pick(st.film.scenes[i + 1].id, st.showing) }

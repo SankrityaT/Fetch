@@ -802,15 +802,10 @@ function sampleBannerHTML() {
     <button class="btn btn-sm lib-sample-leave" id="libLeaveSample" data-tip="Deletes the sample and anything made from it, then puts your library back">${ico('arrow-left')}<span>Back to my library</span></button>
   </div>`
 }
-// Hands a line to the chat composer and opens the pane. The composer is ui/chat.js's;
-// this only types into it, the way a person would, and never sends.
+// Hands a line to the chat's composer and opens the pane. It types and never sends.
 function askAgent(text) {
-  if (typeof window.toggleChat === 'function') window.toggleChat(true)
-  const input = document.getElementById('chatInput')
-  if (!input) { say('Open the chat with Cmd J and ask: ' + text, 'ok', 8000); return }
-  input.value = text
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  input.focus()
+  if (typeof window.toggleChat === 'function') window.toggleChat(true, text)
+  else say('Open the chat with Cmd J and ask: ' + text, 'ok', 8000)
 }
 function wireSample(bar) {
   const S = () => require('./sample')

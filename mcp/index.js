@@ -1781,6 +1781,14 @@ export function build() {
     async args => text(await drive('film.shoot', args, { timeoutMs: 20 * 60 * 1000 })))
 
   server.registerTool(
+    'film_use',
+    {
+      description: 'For a walkthrough: put a recording the person already has into a scene as its footage, in place of filming it on the set. It is checked against what the scene was to show. Only one they pointed at, or one in their library.',
+      inputSchema: z.object({ film: filmId, scene: z.string().describe('The scene id it is for.'), path: z.string() }),
+    },
+    async args => text(await drive('film.use', args, { timeoutMs: 240000 })))
+
+  server.registerTool(
     'film_cut',
     {
       description: 'Speak the lines and make the finished film from what is shot: framed, paced, captioned and joined. Only scenes that changed are drawn again. Returns the file and what the check found.',

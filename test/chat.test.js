@@ -331,13 +331,12 @@ t('a choice draws its shot, and a choice without one draws what it always drew',
   assert.ok(css.includes('.chat-pick-shot'), 'the shot has somewhere to sit')
 })
 
-t('every chip the composer draws is still drawn', () => {
+t('every chip on a message and beside the box is still drawn', () => {
   const src = fs.readFileSync(path.join(__dirname, '../ui/chat.js'), 'utf8')
-  for (const k of ['class="chat-tag"', 'chat-region-chip', 'data-unregion', 'data-untag', 'chat-me-tags', 'chat-me-regions', 'data-unattach']) {
+  for (const k of ['chat-region-chip', 'data-unregion', 'chat-me-tags', 'chat-me-regions', 'chat-me-att']) {
     assert.ok(src.includes(k), k)
   }
   const css = fs.readFileSync(path.join(__dirname, '../ui/chat.css'), 'utf8')
-  assert.ok(css.includes('.chat-tag-branch') && css.includes('.chat-mention-branch'))
   assert.ok(!/—/.test(src + css), 'no em dash in the chat')
 })
 

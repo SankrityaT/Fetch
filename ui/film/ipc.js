@@ -12,6 +12,7 @@ const Service = require('./service')
 const Voice = require('./voice')
 const Crew = require('./crew')
 const Facts = require('./facts')
+const Source = require('./source')
 
 let prompter = null
 
@@ -64,8 +65,8 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
     go: id => Service.go(id), shoot: (id, s) => Service.shoot(id, s), cut: id => Service.cut(id), stop: id => Service.stop(id) || Crew.stop(id),
     stage: id => Service.stage(id), relift: id => Service.relift(id),
     tour: id => Service.tour(id),
-    async make(id, ask, whole) {
-      await Crew.write(id, ask)
+    async make(id, ask, whole, with_) {
+      await Crew.write(id, ask, with_)
       return whole && Store.get(id).scenes.length ? Service.go(id) : { stopped: 'written' }
     },
     check: id => Crew.check(id),
@@ -118,17 +119,26 @@ module.exports = ({ getWindow, getPrefs, saveRoot }) => {
       return { ok: true, value: value === undefined ? null : value }
     } catch (err) { return { ok: false, error: err.message, stopped: !!err.stopped } }
   })
+  // Which copy of a product would be filmed, how recent it is, and what else it could be.
+  // Looking only reads. A project is started when the person chooses the row that says so.
+  ipcMain.handle('film-source', async (e, { at, pick } = {}) => {
+    try {
+      const go = /^start:(.+)$/.exec(pick || '')
+      if (go) { const url = await Source.start(go[1]), port = new URL(url).port; return { ok: true, value: await Source.look({ at, pick: `run:${port}:${go[1]}` }) } }
+      return { ok: true, value: await Source.look({ at, pick }) }
+    } catch (err) { return { ok: false, error: err.message } }
+  })
   ipcMain.handle('films-list', () => { try { return Service.list() } catch (e) { console.error('[film]', e.message); return [] } })
   ipcMain.handle('film-new', (e, o = {}) => {
     try {
-      const url = o.url ? Set_.address(o.url) : null
-      const film = Store.create({ name: o.name || (url ? host(url).replace(/^www\./, '') : 'Untitled film'), ask: o.ask || '', kind: o.kind || 'launch' })
-      Store.change(film.id, f => { const r = Doc.set(f, { seconds: o.seconds || 45, aspect: o.aspect || '16:9', ...(url ? { product: { url } } : {}) }).film; if (url) r.brief.host = host(url); return r }, { quiet: true })
+      const from = o.source || null, url = o.url || (from && from.use && from.use.url) ? Set_.address(o.url || from.use.url) : null
+      const film = Store.create({ name: o.name || (from && from.name) || (url ? host(url).replace(/^www\./, '') : 'Untitled film'), ask: o.ask || '', kind: o.kind || 'launch' })
+      Store.change(film.id, f => { const r = Doc.set(f, { seconds: o.seconds || 45, aspect: o.aspect || '16:9', ...(url ? { product: { url } } : {}) }).film; if (url) r.brief.host = host(url); if (from) { r.product.name = r.product.name || from.name; r.product.source = from.source ? { ...from.source, seen: from.says } : null }; return r }, { quiet: true })
       if (o.like && (o.kind || 'launch') === 'launch') Service.follow(film.id, o.like)
       return { ok: true, value: film.id }
     } catch (err) { return { ok: false, error: err.message } }
   })
   ipcMain.handle('film-voices', () => Voice.list().catch(() => ({ mac: [], eleven: { connected: false, voices: [] } })))
   ipcMain.handle('film-crew', async () => { await require('../agent-connect').primeWhich(); const p = Crew.pick(); return p ? { engine: p.engine } : null })
-  return { quit: () => { Set_.closeStage(); if (prompter && !prompter.isDestroyed()) prompter.destroy() } }
+  return { quit: () => { Source.quit(); Set_.closeStage(); if (prompter && !prompter.isDestroyed()) prompter.destroy() } }
 }
