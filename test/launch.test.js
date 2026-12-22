@@ -90,6 +90,13 @@ ok('a demo is its features, chosen and ordered by the person, told in chapters',
   s.voice = { file: '/x.m4a', seconds: 9, words: say, kind: 'you' }; assert.ok(Doc.secondsOf(s, r.film) > 9); assert.notEqual(Doc.motionKey(s, r.film), key)
   assert.equal(Facts.lines({ ...r.film, kind: 'demo' })[0].line, say)
 })
+ok('no word of a caption is left up there alone', () => {
+  const Voice = require('../ui/film/voice')
+  for (const say of ['Get the decisions from a call written down. Press the third one, under the list at the side.', "This one sentence is all the dinner planning I'm doing this week."]) {
+    const c = Voice.captions({ say }, 6).map(x => x.text)
+    assert.equal(c.join(' '), say); for (const [i, t] of c.entries()) assert.ok(t.split(' ').length > 2 || !i || /[.!?]$/.test(c[i - 1]), t)
+  }
+})
 ok('words about a thing come up with the thing, unless a voice has its own time', () => {
   const Voice = require('../ui/film/voice'), say = 'After a call, open Meetings. Decisions are written down.', sc = o => ({ kind: 'motion', html: '<p></p>', beats: 4, say, ...o })
   let f = Doc.blank({ kind: 'demo', now: 1 }), r = Doc.write(f, [sc({ say_at: [0.4, 5] })]), s = r.film.scenes[0]; assert.deepEqual(r.problems, [])

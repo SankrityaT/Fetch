@@ -112,7 +112,14 @@ function phrases(say, seconds, lead) {
     const stop = /[.!?:;]["')]?$/.test(w), pause = /,$/.test(w), left = words.length - i - 1
     if (stop || (pause && cur.length >= 4) || (cur.length >= 7 && left > 2) || cur.join(' ').length > 40) { lines.push(cur); cur = [] }
   })
-  if (cur.length) { if (cur.length === 1 && lines.length && !/[.!?]$/.test(lines[lines.length - 1].slice(-1)[0])) lines[lines.length - 1].push(cur[0]); else lines.push(cur) }
+  if (cur.length) lines.push(cur)
+  // a word or two left over is never up there alone: the phrase it ends is shared out evenly
+  for (let i = 1; i < lines.length; i++) {
+    const a = lines[i - 1], b = lines[i]; if (b.length > 2 || /[.!?:;]["')]?$/.test(a[a.length - 1])) continue
+    const all = [...a, ...b], len = l => l.join(' ').length; let cut = 1
+    for (let k = 1; k < all.length; k++) if (Math.abs(len(all.slice(0, k)) - len(all.slice(k))) < Math.abs(len(all.slice(0, cut)) - len(all.slice(cut)))) cut = k
+    if (len(all) <= 40) { lines.splice(i - 1, 2, all); i-- } else { lines[i - 1] = all.slice(0, cut); lines[i] = all.slice(cut) }
+  }
   // letters stand in for time, and a full stop is a breath
   const weight = l => l.join('').length + l.length * 1.5 + (/[.!?:;]$/.test(l[l.length - 1]) ? 5 : /,$/.test(l[l.length - 1]) ? 2 : 0)
   const total = lines.reduce((n, l) => n + weight(l), 0)

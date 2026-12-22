@@ -721,7 +721,7 @@
   async function settings(btn) {
     if ($id('filmPop')) return closePop()
     // the panel opens now; the voices on this Mac take a moment to ask for
-    if (!st.voices) { st.voices = { mac: [], eleven: { connected: false, voices: [] } }; ipcRenderer.invoke('film-voices').then(v => { st.voices = v; if (st.draw) st.draw() }, () => { st.voices = null }) }
+    if (!st.voices) { st.voices = { mac: [], eleven: { connected: false, voices: [] }, waiting: true }; ipcRenderer.invoke('film-voices').then(v => { st.voices = v; if (st.draw) st.draw() }, () => { st.voices = null }) }
     const draw = p => {
       const f = st.film, v = st.voices, val = `${f.voice.kind}:${f.voice.id || ''}`
       const opt = (k, l) => `<option value="${esc(k)}" ${k === val || (k.endsWith(':') && val.startsWith(k) && f.voice.kind !== 'mac') ? 'selected' : ''}>${esc(l)}</option>`
@@ -731,7 +731,7 @@
         ${launch(f) ? `${f.direction && f.direction.score ? '' : `<div class="set-row"><span>Music</span>${set('mood', MOODS, f.mood)}</div>`}
         <div class="set-row"><span>Tempo</span>${set('bpm', [[Math.max(70, Math.round(f.bpm * 0.9)), 'Slower'], [f.bpm, `${f.bpm}`], [Math.min(170, Math.round(f.bpm * 1.1)), 'Faster']], f.bpm)}</div>` : ''}
         ${launch(f) ? '' : `<div class="set-row tall"><span>Look</span><div class="looks" data-k="look">${LOOKS.map(([k, w]) => `<button data-v="${k}" aria-pressed="${f.look === k}" ${k === 'product' && !f.product.colours ? 'disabled' : ''}><i data-look="${k}" ${k === 'product' && f.product.colours ? `style="background:${f.product.colours.accent || f.product.colours.ground}"` : ''}></i>${w}</button>`).join('')}</div></div>`}
-        ${launch(f) && !demo(f) ? '' : `<label class="set-row"><span>Voice</span><select class="input" id="setVoice"><optgroup label="On this Mac">${macs}</optgroup>${v.eleven.connected ? `<optgroup label="ElevenLabs">${v.eleven.voices.map(x => opt(`eleven:${x.id}`, x.name)).join('')}</optgroup>` : ''}<optgroup label="Or">${opt('you:', 'You, line by line')}${opt('none:', 'No voice, captions only')}</optgroup></select></label>`}
+        ${launch(f) && !demo(f) ? '' : `<label class="set-row"><span>Voice</span><select class="input" id="setVoice"><optgroup label="On this Mac">${macs || (v.waiting ? "<option disabled>Finding them</option>" : "<option disabled>None found</option>")}</optgroup>${v.eleven.connected ? `<optgroup label="ElevenLabs">${v.eleven.voices.map(x => opt(`eleven:${x.id}`, x.name)).join('')}</optgroup>` : ''}<optgroup label="Or">${opt('you:', 'You, line by line')}${opt('none:', 'No voice, captions only')}</optgroup></select></label>`}
         ${launch(f) ? '' : `<div class="set-row"><span>Music</span>${set('music', [[null, 'None'], ['warm', 'Warm'], ['bright', 'Bright'], ['calm', 'Calm']], f.music)}</div>`}
         ${launch(f) && !demo(f) ? '' : `<div class="set-row"><span>Captions</span>${set('captions', [[true, 'On'], [false, 'Off']], f.captions)}</div>`}
         ${launch(f) ? '' : `<div class="set-row"><span>Shape</span>${set('aspect', Object.entries(SHAPES).map(([k, [w]]) => [k, w]), f.aspect)}</div>`}
